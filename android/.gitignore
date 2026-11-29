@@ -7,3 +7,4 @@ keystore.properties
 *.keystore
 .idea/
 .DS_Store
+!app/ci-signing.keystore

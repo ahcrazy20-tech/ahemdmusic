@@ -24,16 +24,27 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.ahmedsoliman.asmusic"
+        // New app ID: installs beside the old AS Music 3.9 (com.ahmedsoliman.asmusic)
+        // instead of replacing it. The code namespace above stays the same.
+        applicationId = "com.ahmedsoliman.asmusic4"
         minSdk = 24
         targetSdk = 36
         // CI sets VERSION_CODE (100 + run number) so every GitHub build is
         // newer than the 3.9 Arena build (30) and installs as an update.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 30
-        versionName = "3.9"
+        versionName = "4.0"
     }
 
     signingConfigs {
+        // Fallback key committed to the repo so every GitHub build is signed the
+        // same way and installs as an update of the previous one, with no
+        // secrets to set up. Repository secrets (see BUILDING.md) replace it.
+        create("ci") {
+            storeFile = file("ci-signing.keystore")
+            storePassword = "asmusic-ci"
+            keyAlias = "asmusic-ci"
+            keyPassword = "asmusic-ci"
+        }
         if (hasReleaseKey) {
             create("release") {
                 storeFile = releaseStoreFile
@@ -51,18 +62,14 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Real, self-signed release key (10 950 days) -> installs with one tap
-            // and future updates overwrite this install instead of clashing.
+            // Your own key from repository secrets or keystore.properties if
+            // present, otherwise the committed CI key.
             signingConfig =
                 if (hasReleaseKey) signingConfigs.getByName("release")
-                else signingConfigs.getByName("debug")
+                else signingConfigs.getByName("ci")
         }
         debug {
             isMinifyEnabled = false
-            // Installs next to the real app ("AS Music Dev"), so trying a
-            // GitHub build never replaces 3.9 or its downloaded songs.
-            // The "AS Music Dev" name lives in src/debug/res/values/strings.xml.
-            applicationIdSuffix = ".dev"
         }
     }
 

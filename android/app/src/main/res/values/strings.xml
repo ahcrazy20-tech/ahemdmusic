@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AS Music</string>
+    <string name="app_name">AS Music 4</string>
     <string name="widget_name">AS Music player</string>
     <string name="widget_description">Player controls and live download progress</string>
 </resources>

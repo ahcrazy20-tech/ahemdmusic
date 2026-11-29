@@ -8,7 +8,7 @@
     <capability android:name="actions.intent.PLAY_MEDIA">
         <intent
             android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
-            android:targetPackage="com.ahmedsoliman.asmusic"
+            android:targetPackage="com.ahmedsoliman.asmusic4"
             android:targetClass="com.ahmedsoliman.asmusic.MainActivity">
             <parameter
                 android:name="media.@type"
@@ -19,7 +19,7 @@
     <capability android:name="actions.intent.GET_MUSIC_PLAYLIST">
         <intent
             android:action="android.intent.action.SEARCH"
-            android:targetPackage="com.ahmedsoliman.asmusic"
+            android:targetPackage="com.ahmedsoliman.asmusic4"
             android:targetClass="com.ahmedsoliman.asmusic.MainActivity">
             <parameter
                 android:name="musicPlaylist.name"

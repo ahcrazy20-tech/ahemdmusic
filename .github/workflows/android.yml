@@ -40,9 +40,9 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "Release keystore found: the release APK will be signed with it."
+            echo "Keystore secret found: signing with it."
           else
-            echo "No ANDROID_KEYSTORE_BASE64 secret: building the debug APK only."
+            echo "No keystore secret: signing with the committed CI key."
           fi
 
       - name: Build
@@ -54,11 +54,9 @@ jobs:
           chmod +x gradlew
           # Always newer than the Arena 3.9 build (versionCode 30).
           export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
-          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
-            ./gradlew --no-daemon --console=plain :app:assembleRelease
-          else
-            ./gradlew --no-daemon --console=plain :app:assembleDebug
-          fi
+          # Signed with your keystore secrets if set, otherwise with the CI key
+          # committed in android/app/ci-signing.keystore.
+          ./gradlew --no-daemon --console=plain :app:assembleRelease
           mkdir -p ../out
           find app/build/outputs/apk -name '*.apk' -exec cp {} ../out/AS-Music-android.apk \;
           ls -la ../out
