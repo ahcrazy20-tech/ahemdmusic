@@ -59,6 +59,10 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            // Installs next to the real app ("AS Music Dev"), so trying a
+            // GitHub build never replaces 3.9 or its downloaded songs.
+            // The "AS Music Dev" name lives in src/debug/res/values/strings.xml.
+            applicationIdSuffix = ".dev"
         }
     }
 

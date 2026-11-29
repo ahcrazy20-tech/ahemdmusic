@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Assistant / Gemini capabilities. "Play X on AS Music" is routed by the media session,
+  and these shortcuts give the Assistant concrete phrases it can trigger directly.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <capability android:name="actions.intent.PLAY_MEDIA">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="com.ahmedsoliman.asmusic.dev"
+            android:targetClass="com.ahmedsoliman.asmusic.MainActivity">
+            <parameter
+                android:name="media.@type"
+                android:key="query" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.GET_MUSIC_PLAYLIST">
+        <intent
+            android:action="android.intent.action.SEARCH"
+            android:targetPackage="com.ahmedsoliman.asmusic.dev"
+            android:targetClass="com.ahmedsoliman.asmusic.MainActivity">
+            <parameter
+                android:name="musicPlaylist.name"
+                android:key="query" />
+        </intent>
+    </capability>
+
+</shortcuts>

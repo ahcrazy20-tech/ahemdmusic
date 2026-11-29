@@ -22,9 +22,12 @@ Add it to GitHub once: **Settings → Secrets and variables → Actions → New 
 | `ANDROID_KEY_ALIAS` | key alias |
 | `ANDROID_KEY_PASSWORD` | key password |
 
-With the secrets set, CI builds a signed release APK. Without them it builds a
-debug APK, which is signed with a different key: uninstall the current app
-before installing it.
+With the secrets set, CI builds a signed release APK that updates your installed
+app in place and keeps your downloaded songs.
+
+Without them CI builds a debug APK called **AS Music Dev**
+(`com.ahmedsoliman.asmusic.dev`). It installs **next to** your current app
+instead of replacing it, so nothing is lost. It starts with an empty library.
 
 Local builds still work with a `keystore.properties` file next to
 `settings.gradle.kts` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
