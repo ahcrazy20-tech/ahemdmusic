@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.ASMusic" parent="android:Theme.Material.NoActionBar" />
+</resources>
