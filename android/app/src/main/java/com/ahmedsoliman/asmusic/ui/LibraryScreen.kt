@@ -1,0 +1,290 @@
+package com.ahmedsoliman.asmusic.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ahmedsoliman.asmusic.AsMusicApp
+import kotlinx.coroutines.launch
+import com.ahmedsoliman.asmusic.core.Song
+import com.ahmedsoliman.asmusic.core.SortMode
+
+@Composable
+fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
+    val songs by app.library.songs.collectAsState()
+    val favorites by app.library.favorites.collectAsState()
+    val current by app.player.current.collectAsState()
+    val sort by app.prefs.sort.collectAsState()
+    val playlists by app.library.playlists.collectAsState()
+
+    var query by remember { mutableStateOf("") }
+    var menuFor by remember { mutableStateOf<Song?>(null) }
+    var renaming by remember { mutableStateOf<Song?>(null) }
+    var addingTo by remember { mutableStateOf<Song?>(null) }
+    var onlyFavorites by remember { mutableStateOf(false) }
+
+    var smartResult by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
+    var smartBusy by remember { mutableStateOf(false) }
+    var smartNote by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult) {
+        smartResult?.let { return@remember it }
+        app.library.sorted(sort, query).let { list ->
+            if (onlyFavorites) list.filter { favorites.contains(it.id) } else list
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it; smartResult = null; smartNote = "" },
+            singleLine = true,
+            label = { Text("Search your library") },
+            trailingIcon = {
+                // Ask in your own words: "the sad one I got last Ramadan"
+                IconButton(
+                    enabled = !smartBusy && query.isNotBlank(),
+                    onClick = {
+                        smartBusy = true; smartNote = "Thinking…"
+                        scope.launch {
+                            val hits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.ahmedsoliman.asmusic.core.AiBrain.findInLibrary(query, app.library, app.ai)
+                            }
+                            smartBusy = false
+                            smartResult = hits.ifEmpty { null }
+                            smartNote = if (hits.isEmpty()) "Nothing matched that description"
+                            else "${hits.size} matches · tap ✕ to clear"
+                        }
+                    }
+                ) { Icon(AsIcons.Sparkles, contentDescription = "Ask in your own words") }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+        if (smartNote.isNotBlank()) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    smartNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (smartResult != null) TextButton(onClick = { smartResult = null; smartNote = "" }) {
+                    Text("✕")
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SortMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = sort == mode,
+                    onClick = { app.prefs.setSort(mode) },
+                    label = { Text(mode.label) }
+                )
+            }
+            FilterChip(
+                selected = onlyFavorites,
+                onClick = { onlyFavorites = !onlyFavorites },
+                label = { Text("♥ Favourites") }
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "${visible.size} song${if (visible.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Shuffle all",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clickable {
+                        if (visible.isNotEmpty()) {
+                            app.player.play(visible.shuffled(), 0)
+                            openPlayer()
+                        }
+                    }
+                    .padding(start = 8.dp)
+            )
+        }
+
+        if (visible.isEmpty()) {
+            EmptyState(
+                title = if (songs.isEmpty()) "Your library is empty" else "Nothing matches that search",
+                subtitle = if (songs.isEmpty())
+                    "Go to Discover, search for a song and tap the download arrow — it lands here."
+                else "Try a different word, or clear the search box."
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(visible, key = { it.id }) { song ->
+                    SongRow(
+                        song = song,
+                        playing = current?.id == song.id,
+                        favorite = favorites.contains(song.id),
+                        onClick = {
+                            app.player.playSong(song, visible)
+                            openPlayer()
+                        },
+                        onMenu = { menuFor = song }
+                    )
+                }
+                item { Column(Modifier.height(24.dp)) {} }
+            }
+        }
+    }
+
+    menuFor?.let { song ->
+        AlertDialog(
+            onDismissRequest = { menuFor = null },
+            title = { Text(song.title, maxLines = 2) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MenuRow("Play next") {
+                        app.player.addToQueue(song); menuFor = null
+                    }
+                    MenuRow(if (favorites.contains(song.id)) "Remove from favourites" else "Add to favourites") {
+                        app.library.toggleFavorite(song); menuFor = null
+                    }
+                    MenuRow("Add to playlist…") { addingTo = song; menuFor = null }
+                    MenuRow("Edit info & artwork…") { renaming = song; menuFor = null }
+                    MenuRow("Delete (moves to Recently Deleted)") {
+                        app.library.deleteSong(song); menuFor = null
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } }
+        )
+    }
+
+    renaming?.let { song ->
+        var title by remember(song.id) { mutableStateOf(song.title) }
+        var artist by remember(song.id) { mutableStateOf(song.artist) }
+        var genre by remember(song.id) { mutableStateOf(song.genre ?: "") }
+        var artNote by remember(song.id) { mutableStateOf("") }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null) {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val ok = com.ahmedsoliman.asmusic.core.Artwork.saveFromUri(app, song.id, uri)
+                    artNote = if (ok) "Cover updated" else "Could not read that image"
+                }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Edit info & artwork") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SongArt(song = song, size = 72, rounded = 12)
+                        Column(modifier = Modifier.padding(start = 12.dp)) {
+                            TextButton(onClick = { picker.launch("image/*") }) { Text("Pick image") }
+                            TextButton(onClick = {
+                                artNote = "Searching…"
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    com.ahmedsoliman.asmusic.core.Artwork.forget(song.id)
+                                    com.ahmedsoliman.asmusic.core.Artwork.ensure(song)
+                                    artNote = "Looking up cover art…"
+                                }
+                            }) { Text("Find cover online") }
+                        }
+                    }
+                    if (artNote.isNotBlank()) Text(artNote, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") })
+                    OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") })
+                    OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") })
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    app.library.setSongInfo(song, title, artist, genre)
+                    renaming = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } }
+        )
+    }
+
+    addingTo?.let { song ->
+        AlertDialog(
+            onDismissRequest = { addingTo = null },
+            title = { Text("Add to playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (playlists.isEmpty()) {
+                        Text("No playlists yet — create one in the Playlists tab.")
+                    }
+                    playlists.forEach { p ->
+                        MenuRow("${p.name}  ·  ${p.songIds.size}") {
+                            app.library.addToPlaylist(song, p)
+                            addingTo = null
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { addingTo = null }) { Text("Close") } }
+        )
+    }
+}
+
+@Composable
+fun MenuRow(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        style = MaterialTheme.typography.bodyLarge
+    )
+}
+

@@ -1,40 +1,116 @@
 package com.ahmedsoliman.asmusic
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import android.content.Intent
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.ahmedsoliman.asmusic.ui.AppRoot
+import com.ahmedsoliman.asmusic.ui.AsMusicTheme
 
-/**
- * Placeholder screen that proves the GitHub Android build works.
- * Replace this module with the real AS Music Android source (see android/README.md).
- */
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()   // One UI 8.5 / Android 16 draws edge-to-edge by default
         super.onCreate(savedInstanceState)
+        val app = application as AsMusicApp
+        publishShortcuts()
+        handleVoiceIntent(intent, app)
+
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text("AS Music", style = MaterialTheme.typography.headlineMedium)
-                        Text("Android build from GitHub Actions")
-                    }
-                }
+            val accent by app.prefs.accent.collectAsState()
+            val themeMode by app.prefs.themeMode.collectAsState()
+            val dynamic by app.prefs.dynamicColor.collectAsState()
+            val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { }
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                app.library.rescan()
             }
+            val mode = com.ahmedsoliman.asmusic.ui.ThemeMode.from(themeMode)
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkUi = when (mode) {
+                com.ahmedsoliman.asmusic.ui.ThemeMode.LIGHT -> false
+                com.ahmedsoliman.asmusic.ui.ThemeMode.SYSTEM -> systemDark
+                else -> true
+            }
+            LaunchedEffect(darkUi) {
+                // Light theme needs dark status-bar icons, and vice versa.
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    .apply {
+                        isAppearanceLightStatusBars = !darkUi
+                        isAppearanceLightNavigationBars = !darkUi
+                    }
+            }
+            AsMusicTheme(accent, mode, dynamic) { AppRoot(app) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleVoiceIntent(intent, application as AsMusicApp)
+    }
+
+    /**
+     * "Hey Google, play Amr Diab on AS Music" arrives as MEDIA_PLAY_FROM_SEARCH.
+     * Library first, then an online search that starts streaming — so a voice request
+     * works even for a song that was never downloaded.
+     */
+    private fun handleVoiceIntent(intent: Intent?, app: AsMusicApp) {
+        val action = intent?.action ?: return
+        if (action != "android.media.action.MEDIA_PLAY_FROM_SEARCH" &&
+            action != Intent.ACTION_SEARCH
+        ) return
+        val query = (intent.getStringExtra(android.app.SearchManager.QUERY) ?: "").trim()
+        if (query.isBlank()) {
+            val all = app.library.songs.value
+            if (all.isNotEmpty()) app.player.play(all.shuffled(), 0)
+            return
+        }
+        val local = app.library.songs.value.filter {
+            "${it.artist} ${it.title}".contains(query, true)
+        }
+        if (local.isNotEmpty()) {
+            app.player.play(local, 0)
+            return
+        }
+        Thread {
+            val hits = runCatching {
+                com.ahmedsoliman.asmusic.core.SearchEngine.search(query, budgetSec = 12)
+            }.getOrDefault(emptyList())
+            if (hits.isNotEmpty()) runOnUiThread { app.player.playOnline(hits, 0) }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** Long-press the icon on the home screen: straight into Magic DL or a shuffle. */
+    private fun publishShortcuts() = runCatching {
+        fun shortcut(id: String, label: String, tab: Int, icon: Int) =
+            ShortcutInfoCompat.Builder(this, id)
+                .setShortLabel(label)
+                .setLongLabel(label)
+                .setIcon(IconCompat.createWithResource(this, icon))
+                .setIntent(
+                    Intent(this, MainActivity::class.java)
+                        .setAction(Intent.ACTION_VIEW)
+                        .putExtra("tab", tab)
+                )
+                .build()
+        ShortcutManagerCompat.setDynamicShortcuts(
+            this,
+            listOf(
+                shortcut("magic", "Magic DL", 3, android.R.drawable.stat_sys_download),
+                shortcut("shuffle", "Shuffle all", 0, android.R.drawable.ic_media_play)
+            )
+        )
     }
 }

@@ -23,8 +23,6 @@ jobs:
     defaults:
       run:
         working-directory: android
-    env:
-      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,10 +52,12 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          # Always newer than the Arena 3.9 build (versionCode 30).
+          export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
-            ./gradlew --no-daemon assembleRelease
+            ./gradlew --no-daemon --console=plain :app:assembleRelease
           else
-            ./gradlew --no-daemon assembleDebug
+            ./gradlew --no-daemon --console=plain :app:assembleDebug
           fi
           mkdir -p ../out
           find app/build/outputs/apk -name '*.apk' -exec cp {} ../out/AS-Music-android.apk \;

@@ -1,0 +1,134 @@
+package com.ahmedsoliman.asmusic.core
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Backup & restore of everything that isn't the audio itself: song metadata
+ * (titles, artists, genres you fixed by hand), playlists, favourites, play counts
+ * and settings. One JSON file, written through the system file picker so it can
+ * land in Drive, Samsung Cloud or internal storage.
+ *
+ * Audio files are deliberately not included — a backup stays a few kilobytes, and
+ * anything missing after a restore can simply be downloaded again.
+ */
+object Backup {
+
+    private const val VERSION = 1
+
+    fun export(ctx: Context, library: Library, prefs: Prefs, ai: AiCore): String {
+        val root = JSONObject()
+        root.put("version", VERSION)
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put("app", "AS Music")
+
+        root.put("meta", JSONObject(readRaw(ctx, "library.json")))
+        root.put("playlists", JSONArray(library.playlists.value.map { p ->
+            JSONObject()
+                .put("id", p.id)
+                .put("name", p.name)
+                .put("songIds", JSONArray(p.songIds))
+                .put("fileNames", JSONArray(p.songIds.mapNotNull { id ->
+                    library.song(id)?.let { File(it.path).name }
+                }))
+        }))
+        root.put("favorites", JSONArray(library.favorites.value.toList()))
+        root.put("playCounts", JSONObject(library.playCounts.value.mapKeys { it.key } as Map<*, *>))
+
+        val settings = JSONObject()
+            .put("accent", prefs.accent.value)
+            .put("themeMode", prefs.themeMode.value)
+            .put("dynamicColor", prefs.dynamicColor.value)
+            .put("eq", prefs.eq.value.name)
+            .put("loudness", prefs.loudness.value)
+            .put("spatial", prefs.spatial.value)
+            .put("chunks", prefs.chunks.value)
+            .put("quality", prefs.quality.value)
+            .put("crossfade", prefs.crossfade.value)
+            .put("gapless", prefs.gapless.value)
+            .put("replayGain", prefs.replayGain.value)
+            .put("customServer", prefs.customServer.value)
+            .put("aiProvider", ai.provider.value.id)
+        root.put("settings", settings)
+        return root.toString(2)
+    }
+
+    fun writeTo(ctx: Context, uri: Uri, content: String): Boolean = runCatching {
+        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray()) }
+        true
+    }.getOrDefault(false)
+
+    /** Returns a human-readable summary of what came back. */
+    fun import(ctx: Context, uri: Uri, library: Library, prefs: Prefs): String {
+        val text = runCatching {
+            ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        }.getOrNull() ?: return "Could not read that file"
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return "That isn't an AS Music backup"
+
+        var restoredMeta = 0
+        root.optJSONObject("meta")?.let { meta ->
+            writeRaw(ctx, "library.json", meta.toString())
+            restoredMeta = meta.length()
+        }
+
+        var lists = 0
+        root.optJSONArray("playlists")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name", "Restored ${i + 1}")
+                if (library.playlists.value.any { it.name == name }) continue
+                val pl = library.createPlaylist(name)
+                val names = o.optJSONArray("fileNames")
+                val ids = o.optJSONArray("songIds")
+                val wanted = LinkedHashSet<String>()
+                if (names != null) for (j in 0 until names.length()) {
+                    wanted.add(Library.stableId(names.optString(j)))
+                }
+                if (ids != null) for (j in 0 until ids.length()) wanted.add(ids.optString(j))
+                wanted.mapNotNull { library.song(it) }.forEach { library.addToPlaylist(it, pl) }
+                lists++
+            }
+        }
+
+        var favs = 0
+        root.optJSONArray("favorites")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                library.song(arr.optString(i))?.let {
+                    if (!library.isFavorite(it)) { library.toggleFavorite(it); favs++ }
+                }
+            }
+        }
+
+        root.optJSONObject("settings")?.let { st ->
+            prefs.setAccent(st.optInt("accent", prefs.accent.value))
+            prefs.setThemeMode(st.optString("themeMode", prefs.themeMode.value))
+            prefs.setDynamicColor(st.optBoolean("dynamicColor", prefs.dynamicColor.value))
+            prefs.setEq(EqPreset.from(st.optString("eq", prefs.eq.value.name)))
+            prefs.setLoudness(st.optInt("loudness", prefs.loudness.value))
+            prefs.setSpatial(st.optBoolean("spatial", prefs.spatial.value))
+            prefs.setChunks(st.optInt("chunks", prefs.chunks.value))
+            prefs.setQuality(st.optInt("quality", prefs.quality.value))
+            prefs.setCrossfade(st.optInt("crossfade", prefs.crossfade.value))
+            prefs.setGapless(st.optBoolean("gapless", prefs.gapless.value))
+            prefs.setReplayGain(st.optBoolean("replayGain", prefs.replayGain.value))
+            prefs.setCustomServer(st.optString("customServer", prefs.customServer.value))
+        }
+
+        library.rescan()
+        return "Restored $restoredMeta tags, $lists playlists, $favs favourites and your settings"
+    }
+
+    fun suggestedName(): String =
+        "as-music-backup-" +
+            java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
+                .format(java.util.Date()) + ".json"
+
+    private fun readRaw(ctx: Context, name: String): String =
+        runCatching { File(ctx.filesDir, name).readText() }.getOrDefault("{}")
+
+    private fun writeRaw(ctx: Context, name: String, content: String) =
+        runCatching { File(ctx.filesDir, name).writeText(content) }
+}

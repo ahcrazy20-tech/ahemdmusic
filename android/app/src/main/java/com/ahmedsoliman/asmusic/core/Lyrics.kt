@@ -1,0 +1,102 @@
+package com.ahmedsoliman.asmusic.core
+
+import java.io.File
+import java.net.URLEncoder
+
+/**
+ * Synced lyrics, from LRCLIB (free, keyless, no account) with an on-disk cache and
+ * support for a hand-dropped `.lrc` sitting next to the audio file.
+ *
+ * Returned as a list of (timestampMs, line); a plain unsynced lyric sheet comes back
+ * with every timestamp at -1 so the UI can still show it.
+ */
+object Lyrics {
+
+    data class Line(val atMs: Long, val text: String)
+
+    private lateinit var dir: File
+
+    fun init(ctx: android.content.Context) {
+        dir = File(ctx.filesDir, "lyrics").also { it.mkdirs() }
+    }
+
+    private fun cacheFile(songId: String) = File(dir, "$songId.lrc")
+
+    fun cached(songId: String): List<Line>? {
+        val f = cacheFile(songId)
+        if (!f.exists()) return null
+        val text = runCatching { f.readText() }.getOrNull() ?: return null
+        if (text.isBlank()) return emptyList()
+        return parse(text)
+    }
+
+    /** Blocking: call from a background thread. Returns null when nothing was found. */
+    fun fetch(song: Song, durationMs: Long): List<Line>? {
+        cached(song.id)?.let { return it }
+
+        // 1. A .lrc file next to the track wins — the user's own copy.
+        val sidecar = File(song.path.substringBeforeLast('.') + ".lrc")
+        if (sidecar.exists()) {
+            val t = runCatching { sidecar.readText() }.getOrNull()
+            if (!t.isNullOrBlank()) {
+                runCatching { cacheFile(song.id).writeText(t) }
+                return parse(t)
+            }
+        }
+
+        // 2. LRCLIB, exact match first, then a plain search.
+        val artist = URLEncoder.encode(song.artist, "UTF-8")
+        val track = URLEncoder.encode(song.title, "UTF-8")
+        val seconds = (durationMs / 1000).coerceAtLeast(0)
+        val exact = "https://lrclib.net/api/get?artist_name=$artist&track_name=$track" +
+            if (seconds > 0) "&duration=$seconds" else ""
+        val body = Net.getString(exact, 12000)
+            ?: Net.getString("https://lrclib.net/api/search?q=$artist%20$track", 12000)
+        val text = extract(body) ?: run {
+            runCatching { cacheFile(song.id).writeText("") }   // remember the miss
+            return null
+        }
+        runCatching { cacheFile(song.id).writeText(text) }
+        return parse(text)
+    }
+
+    private fun extract(body: String?): String? {
+        if (body.isNullOrBlank()) return null
+        val obj = runCatching { org.json.JSONObject(body) }.getOrNull()
+        if (obj != null) {
+            obj.optString("syncedLyrics", "").ifBlank { null }?.let { return it }
+            obj.optString("plainLyrics", "").ifBlank { null }?.let { return it }
+        }
+        val arr = runCatching { org.json.JSONArray(body) }.getOrNull() ?: return null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            o.optString("syncedLyrics", "").ifBlank { null }?.let { return it }
+        }
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            o.optString("plainLyrics", "").ifBlank { null }?.let { return it }
+        }
+        return null
+    }
+
+    /** `[mm:ss.xx] text` → timed lines; anything else becomes an untimed sheet. */
+    fun parse(raw: String): List<Line> {
+        val stamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+        val out = ArrayList<Line>()
+        raw.lines().forEach { line ->
+            val matches = stamp.findAll(line).toList()
+            val text = line.replace(stamp, "").trim()
+            if (matches.isEmpty()) {
+                if (text.isNotBlank()) out.add(Line(-1, text))
+            } else {
+                matches.forEach { m ->
+                    val min = m.groupValues[1].toLong()
+                    val sec = m.groupValues[2].toLong()
+                    val frac = m.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0
+                    if (text.isNotBlank()) out.add(Line(min * 60_000 + sec * 1000 + frac, text))
+                }
+            }
+        }
+        return out.sortedBy { if (it.atMs < 0) Long.MAX_VALUE else it.atMs }
+    }
+}
