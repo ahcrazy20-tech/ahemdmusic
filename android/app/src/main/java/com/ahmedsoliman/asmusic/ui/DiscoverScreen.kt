@@ -2,6 +2,8 @@
 
 package com.ahmedsoliman.asmusic.ui
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,7 +113,10 @@ fun DiscoverScreen(app: AsMusicApp) {
     var aiBusy by remember { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var focused by remember { mutableStateOf(false) }
-    val tasks by app.downloads.tasks.collectAsState()
+    // progress ticks must not recompose the whole screen: only the set of queued ids matters
+    val queuedVids by remember {
+        app.downloads.tasks.map { l -> l.map { it.vid }.toHashSet() as Set<String> }.distinctUntilChanged()
+    }.collectAsState(initial = emptySet())
     val history by app.prefs.searchHistory.collectAsState()
     val current by app.player.current.collectAsState()
     val scope = rememberCoroutineScope()
@@ -488,7 +493,7 @@ fun DiscoverScreen(app: AsMusicApp) {
                     )
                 }
                 itemsIndexed(shown, key = { i, r -> r.vid + "#" + i }) { rowIndex, r ->
-                    val queued = tasks.any { it.vid == r.vid }
+                    val queued = r.vid in queuedVids
                     ResultRow(
                         r = r,
                         playing = r.vid == nowVid,

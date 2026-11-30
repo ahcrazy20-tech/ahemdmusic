@@ -41,20 +41,24 @@ import com.ahmedsoliman.asmusic.core.Song
  */
 @Composable
 fun SongArt(song: Song, size: Int = 48, rounded: Int = size / 6) {
-    val version = com.ahmedsoliman.asmusic.core.Artwork.version
     // Start from the in-memory cache (free), then decode from disk on IO if needed.
     var bitmap by androidx.compose.runtime.remember(song.id) {
         androidx.compose.runtime.mutableStateOf(
             com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
         )
     }
-    androidx.compose.runtime.LaunchedEffect(song.id, version) {
-        val fromCache = com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
-        if (fromCache != null) { bitmap = fromCache; return@LaunchedEffect }
-        bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
+    androidx.compose.runtime.LaunchedEffect(song.id) {
+        if (bitmap == null) {
+            bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
+            }
         }
-        com.ahmedsoliman.asmusic.core.Artwork.ensure(song)
+        if (bitmap == null) com.ahmedsoliman.asmusic.core.Artwork.ensure(song)
+        // Watch the artwork counter from a flow instead of composition: reading it in
+        // composition recomposed every visible cover each time any one of them loaded.
+        androidx.compose.runtime.snapshotFlow { com.ahmedsoliman.asmusic.core.Artwork.version }.collect {
+            com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)?.let { if (it !== bitmap) bitmap = it }
+        }
     }
     val bmp = bitmap
     if (bmp != null) {

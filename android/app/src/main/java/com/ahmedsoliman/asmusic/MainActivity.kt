@@ -60,14 +60,16 @@ class MainActivity : ComponentActivity() {
             }
             val coverColors by app.prefs.coverColors.collectAsState()
             val nowPlaying by app.player.current.collectAsState()
-            val artVersion = com.ahmedsoliman.asmusic.core.Artwork.version
             var coverAccent by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
             }
-            LaunchedEffect(coverColors, nowPlaying?.id, artVersion) {
+            // read the artwork counter inside a flow, not in composition: reading it here
+            // recomposed the whole app every time any thumbnail finished loading
+            LaunchedEffect(coverColors, nowPlaying?.id) {
                 val song = nowPlaying
-                coverAccent = if (!coverColors || song == null) null else
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (!coverColors || song == null) { coverAccent = null; return@LaunchedEffect }
+                androidx.compose.runtime.snapshotFlow { com.ahmedsoliman.asmusic.core.Artwork.version }.collect {
+                    coverAccent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching {
                             val bmp = com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
                                 ?: com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }.getOrNull()
                     } ?: coverAccent
+                }
             }
             AsMusicTheme(accent, mode, dynamic && coverAccent == null, coverAccent) { AppRoot(app, initialTab = intent?.getIntExtra("tab", 0) ?: 0) }
         }

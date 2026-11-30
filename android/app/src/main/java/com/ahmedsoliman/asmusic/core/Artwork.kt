@@ -31,6 +31,10 @@ object Artwork {
             override fun sizeOf(key: String, value: Bitmap) = value.byteCount
         }
     }
+    // a Discover screen asks for dozens of covers at once: three workers, not one thread each
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(3) { r ->
+        Thread(r, "artwork").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
     private val inFlight = Collections.synchronizedSet(mutableSetOf<String>())
     private val missing = Collections.synchronizedSet(mutableSetOf<String>())
 
@@ -57,7 +61,10 @@ object Artwork {
         memory.get(songId)?.let { return it }
         val f = file(songId)
         if (!f.exists() || f.length() < 512) return null
-        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+            if (f.length() > 180_000) inSampleSize = 2     // big covers: half size is plenty for cards
+        }
         val bmp = runCatching { BitmapFactory.decodeFile(f.absolutePath, opts) }.getOrNull()
             ?: return null
         memory.put(songId, bmp)
@@ -70,10 +77,10 @@ object Artwork {
      */
     fun ensure(song: Song, allowNetwork: Boolean = true) {
         if (cached(song.id) != null || song.id in missing || !inFlight.add(song.id)) return
-        Thread {
+        pool.execute {
             try {
                 // maybe it is already on disk from a previous run
-                if (load(song.id) != null) { versionState.intValue++; return@Thread }
+                if (load(song.id) != null) { versionState.intValue++; return@execute }
                 val ok = extractEmbedded(song) ||
                     (allowNetwork && downloadTo(song.artworkUrl, song.id)) ||
                     (allowNetwork && fetchFromItunes(song))
@@ -89,7 +96,7 @@ object Artwork {
             } finally {
                 inFlight.remove(song.id)
             }
-        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+        }
     }
 
     /** ID3 APIC / embedded picture. */
