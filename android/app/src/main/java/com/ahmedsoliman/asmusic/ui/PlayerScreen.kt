@@ -2,6 +2,7 @@
 
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.ui.text.withStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -383,8 +384,23 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
                         )
                         val sc by animateFloatAsState(if (active) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "ls")
                         Column(Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }.clickable(enabled = line.atMs >= 0) { app.player.seekTo(line.atMs) }) {
+                            val plain = line.text.ifBlank { "♪" }
+                            // active line: words light up one by one (spread by line length unless the file times each word)
+                            val shown = if (active && line.atMs >= 0) {
+                                val end = l.getOrNull(i + 1)?.atMs?.takeIf { it > line.atMs } ?: (line.atMs + 4000)
+                                val dur = minOf(end - line.atMs, 7000L).coerceAtLeast(1000L)
+                                val prog = ((position - line.atMs).toFloat() / dur).coerceIn(0f, 1f)
+                                val words = plain.split(' ')
+                                val lit = kotlin.math.ceil(prog * words.size).toInt()
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    words.forEachIndexed { wi, w ->
+                                        withStyle(androidx.compose.ui.text.SpanStyle(color = if (wi < lit) accent else Color.White.copy(alpha = 0.75f))) { append(w) }
+                                        if (wi < words.lastIndex) append(" ")
+                                    }
+                                }
+                            } else androidx.compose.ui.text.AnnotatedString(plain)
                             Text(
-                                line.text.ifBlank { "♪" }, color = c,
+                                shown, color = c,
                                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp),
                                 fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
                                 textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth()

@@ -74,6 +74,25 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Tarab fills the trip with your road songs so the music ends when you arrive.")
+                    var km by remember { mutableStateOf("") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = km, onValueChange = { km = it.filter { c -> c.isDigit() }.take(4) }, singleLine = true,
+                            label = { Text("or distance in km") }, modifier = Modifier.weight(1f),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                        )
+                        androidx.compose.material3.Button(enabled = km.isNotBlank(), onClick = {
+                            val m = ((km.toIntOrNull() ?: 0) * 60 / 70).coerceAtLeast(5)   // about 70 km/h on average
+                            val q = com.ahmedsoliman.asmusic.core.TripMix.build(app.library, m)
+                            if (q.isNotEmpty()) {
+                                app.player.play(q, 0)
+                                val end = System.currentTimeMillis() + com.ahmedsoliman.asmusic.core.TripMix.totalMs(q)
+                                tripEnds = "$km km ≈ $m min · ${q.size} songs · ends around " +
+                                    android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(end))
+                            } else tripEnds = "Add some songs to your library first"
+                            tripPicking = false
+                        }) { Text("Go") }
+                    }
                     com.ahmedsoliman.asmusic.core.TripMix.LENGTHS.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { m ->

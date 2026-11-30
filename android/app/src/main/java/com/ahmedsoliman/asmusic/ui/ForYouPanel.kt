@@ -132,6 +132,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             }) { Icon(AsIcons.Refresh, contentDescription = "Refresh suggestions") }
         }
 
+        HomeCards(app)
         // ---- quick tools
         var tool by remember { mutableStateOf(0) }
         var albumsFor by remember { mutableStateOf<String?>(null) }

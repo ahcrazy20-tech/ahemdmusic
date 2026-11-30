@@ -53,6 +53,10 @@ class Prefs(ctx: Context) {
     private val _eq = MutableStateFlow(EqPreset.from(p.getString("eq", null)))
     val eq: StateFlow<EqPreset> = _eq
 
+    private val _animBg = MutableStateFlow(p.getBoolean("anim_bg", false))
+    val animBg: StateFlow<Boolean> = _animBg
+    fun setAnimBg(v: Boolean) { _animBg.value = v; p.edit().putBoolean("anim_bg", v).apply() }
+
     private val _btEq = MutableStateFlow(p.getString("bt_eq", "") ?: "")
     /** Preset applied automatically while Bluetooth headphones are connected ("" = off). */
     val btEq: StateFlow<String> = _btEq

@@ -210,3 +210,65 @@ fun NowRadioCard(app: AsMusicApp) {
         }
     }
 }
+
+/** The top of Discover: a greeting for the time of day, where you stopped, and a daily surprise. */
+@Composable
+fun HomeCards(app: AsMusicApp) {
+    val songs by app.library.songs.collectAsState()
+    val counts by app.library.playCounts.collectAsState()
+    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..21 -> "Good evening"; else -> "Late night"
+    }
+    val last = remember(songs.size) {
+        com.ahmedsoliman.asmusic.core.PlayHistory.all().asReversed().firstNotNullOfOrNull { e -> app.library.song(e.songId) }
+    }
+    // one song a day you haven't heard in a long time (or never): same all day, new tomorrow
+    val surprise = remember(songs.size, counts.size) {
+        if (songs.size < 5) null else {
+            val day = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
+            val pool = songs.filter { (counts[it.id] ?: 0) <= 1 }.ifEmpty { songs }
+            pool.getOrNull(java.util.Random(day.toLong() * 31 + songs.size).nextInt(pool.size))
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(greeting, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        val ctx = LocalContext.current
+        val offline = remember {
+            runCatching {
+                val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
+            }.getOrDefault(false)
+        }
+        if (offline) Text(
+            "You're offline. Your library, saved lyrics and saved suggestions still work; downloads resume when the connection returns.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
+        )
+        last?.let { s ->
+            Row(
+                Modifier.fillMaxWidth().glass().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Continue where you left off", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                }
+                GradientButton("Resume", icon = AsIcons.Play) { app.player.play(songs.dropWhile { it.id != s.id }.ifEmpty { listOf(s) }, 0) }
+            }
+        }
+        surprise?.let { s ->
+            Row(
+                Modifier.fillMaxWidth().glass().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Today's surprise", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                }
+                GradientButton("Play", icon = AsIcons.Play) { app.player.play(listOf(s), 0) }
+            }
+        }
+    }
+}

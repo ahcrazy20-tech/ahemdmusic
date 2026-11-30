@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.background
@@ -20,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +54,10 @@ fun ThemePresets(app: AsMusicApp) {
         Preset("Night blue", "Cool and calm", night, ThemeMode.DARK, false, Color(0xFF071A33), Color(0xFF05080F), Color(0xFF4DA3FF), Color(0xFF7FE7FF)),
         Preset("AMOLED black", "Pure black, saves battery", 0, ThemeMode.AMOLED, false, Color.Black, Color.Black, Color(0xFFFF5C8A), Color(0xFFFFB25C)),
         Preset("Cover colours", "Follows the playing song", 0, ThemeMode.DARK, true, Color(0xFF2A1040), Color(0xFF0A0710), Color(0xFFB45CFF), Color(0xFF5CFFD0)),
+        Preset("Ramadan", "Gold and night", AsThemes.indexOfFirst { it.name == "Gold" }.coerceAtLeast(0), ThemeMode.DARK, false, Color(0xFF1E2A12), Color(0xFF0A0F06), Color(0xFFFFC53D), Color(0xFF9BF3D8)),
+        Preset("Eid", "Festive rose gold", AsThemes.indexOfFirst { it.name == "Rose Gold" }.coerceAtLeast(0), ThemeMode.DARK, false, Color(0xFF3A1A24), Color(0xFF130A0C), Color(0xFFF7A7A0), Color(0xFFFFD9C9)),
+        Preset("Winter", "Cold and quiet", AsThemes.indexOfFirst { it.name == "Mono Ink" }.coerceAtLeast(0), ThemeMode.DARK, false, Color(0xFF161B2B), Color(0xFF0B0B0C), Color(0xFFBFD7FF), Color(0xFFE8E8F0)),
+        Preset("Summer", "Warm sunset", AsThemes.indexOfFirst { it.name == "Sunset" }.coerceAtLeast(0), ThemeMode.DARK, false, Color(0xFF3A1A08), Color(0xFF0E0A0A), Color(0xFFFF7A45), Color(0xFFFFC46B)),
         Preset("Light", "Bright and clean", 0, ThemeMode.LIGHT, false, Color(0xFFFFF1F5), Color(0xFFFBF8FC), Color(0xFFE0457B), Color(0xFFE08A2E))
     )
     Row(
@@ -83,6 +92,35 @@ fun ThemePresets(app: AsMusicApp) {
                 }
                 Text(p.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
                 Text(p.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val hijriMonth = remember { runCatching { android.icu.util.IslamicCalendar().get(android.icu.util.Calendar.MONTH) }.getOrDefault(-1) }
+    val season = when (hijriMonth) {
+        8 -> "Ramadan Kareem. Try the Ramadan look above."
+        9 -> "Eid Mubarak. Try the Eid look above."
+        else -> null
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (season != null) Text(season, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        val anim by app.prefs.animBg.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Animated background", style = MaterialTheme.typography.bodyLarge)
+                Text("Slow drifting colours. Uses a little more battery.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = anim, onCheckedChange = { app.prefs.setAnimBg(it) })
+        }
+        Text("App icon (may take a few seconds to change on the home screen)", style = MaterialTheme.typography.bodyMedium)
+        var iconNow by remember { mutableStateOf(com.ahmedsoliman.asmusic.core.AppIcons.current(ctx)) }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.ahmedsoliman.asmusic.core.AppIcons.CHOICES.forEach { (label, alias) ->
+                androidx.compose.material3.FilterChip(
+                    selected = iconNow == alias,
+                    onClick = { runCatching { com.ahmedsoliman.asmusic.core.AppIcons.set(ctx, alias); iconNow = alias } },
+                    label = { Text(label) }
+                )
             }
         }
     }

@@ -105,6 +105,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
     }
 
     Box(modifier = Modifier.fillMaxSize().background(LocalAppGradient.current)) {
+        val animBg by app.prefs.animBg.collectAsState()
+        if (animBg) AuroraBackground()
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,

@@ -482,6 +482,18 @@ class PlaybackService : MediaLibraryService() {
      * the URL resolved up front so the car can start playing straight away.
      */
     private fun voiceSearch(query: String): MutableList<MediaItem> {
+        // "play something calm", "old Amr Diab songs": understood in Arabic and English
+        runCatching {
+            val cmd = VoiceAssistant.parse(query, app.ai)
+            if (cmd.mood.isNotBlank()) {
+                val mood = Smart.dj(cmd.mood, app.library, app.ai)
+                if (mood.isNotEmpty()) return mood.take(30).map(::playable).toMutableList()
+            }
+            if (cmd.artist.isNotBlank()) {
+                val byArtist = app.library.songs.value.filter { Catalog.sameName(it.artist, cmd.artist) }
+                if (byArtist.isNotEmpty()) return byArtist.take(30).map(::playable).toMutableList()
+            }
+        }
         val q = query.trim().lowercase()
         val local = app.library.songs.value.filter {
             "${it.artist} ${it.title}".lowercase().contains(q) ||
