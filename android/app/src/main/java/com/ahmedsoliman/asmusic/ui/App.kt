@@ -68,6 +68,11 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
     pendingShare?.let { sh ->
         SharedLinkDialog(app, sh) { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = null }
     }
+    val update by com.ahmedsoliman.asmusic.core.Updater.available.collectAsState()
+    val updateDismissed by com.ahmedsoliman.asmusic.core.Updater.dismissed.collectAsState()
+    update?.let { u ->
+        if (!updateDismissed) UpdateDialog(u) { com.ahmedsoliman.asmusic.core.Updater.dismissed.value = true }
+    }
 
     LaunchedEffect(flash) {
         flash?.let {

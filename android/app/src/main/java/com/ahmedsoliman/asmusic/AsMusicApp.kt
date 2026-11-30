@@ -100,6 +100,7 @@ class AsMusicApp : Application() {
                 if (fresh.isNotEmpty() && follow.autoDownload) android.os.Handler(mainLooper).post { downloads.enqueueAll(fresh.take(10).map { it.result }) }
             }
         }
+        runCatching { com.ahmedsoliman.asmusic.core.Updater.checkIfDue(this) }
         runCatching { com.ahmedsoliman.asmusic.core.ForYou.refresh(library, ai, follow) }
     }
 }

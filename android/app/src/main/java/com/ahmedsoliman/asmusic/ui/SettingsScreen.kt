@@ -782,6 +782,32 @@ fun SettingsScreen(app: AsMusicApp) {
         }
         }
 
+        if (page == "about") {
+            var upNote by remember { mutableStateOf("") }
+            var upAuto by remember { mutableStateOf(com.ahmedsoliman.asmusic.core.Updater.autoCheck(ctx)) }
+            MenuRowPadded(if (upNote.isBlank()) "Check for updates" else upNote) {
+                upNote = "Checking…"
+                scope.launch {
+                    val found = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { com.ahmedsoliman.asmusic.core.Updater.check(ctx) }.getOrNull()
+                    }
+                    if (found != null) {
+                        com.ahmedsoliman.asmusic.core.Updater.dismissed.value = false
+                        upNote = "Build ${found.code} available"
+                    } else upNote = "You're up to date"
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Check automatically", modifier = Modifier.weight(1f))
+                Switch(checked = upAuto, onCheckedChange = {
+                    upAuto = it; com.ahmedsoliman.asmusic.core.Updater.setAutoCheck(ctx, it)
+                })
+            }
+        }
+
         if (page == "car") {
             SectionHeader("Car mode")
             MenuRowPadded("Open car mode") { showCar = true }
@@ -917,109 +943,7 @@ fun SettingsScreen(app: AsMusicApp) {
         )
     }
 
-    if (showListen) {
-        val ctxLocal = ctx
-        var result by remember { mutableStateOf<com.ahmedsoliman.asmusic.core.Recognizer.Match?>(null) }
-        var stage by remember { mutableStateOf("") }
-        var busy by remember { mutableStateOf(false) }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-        ) { }
-        val token by app.prefs.auddToken.collectAsState()
-
-        AlertDialog(
-            onDismissRequest = { showListen = false },
-            title = { Text("What song is this?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Songs playing on this phone are found instantly. Songs around you need the mic and a free AudD token.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (!com.ahmedsoliman.asmusic.core.Recognizer.hasNotificationAccess(ctxLocal)) {
-                        TextButton(onClick = {
-                            com.ahmedsoliman.asmusic.core.Recognizer.openNotificationAccess(ctxLocal)
-                        }) { Text("Allow reading what other apps play") }
-                    }
-                    Button(
-                        enabled = !busy,
-                        onClick = {
-                            busy = true; stage = "Checking this phone…"; result = null
-                            scope.launch {
-                                val onPhone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    com.ahmedsoliman.asmusic.core.Recognizer.nowPlayingOnPhone(ctxLocal)
-                                }
-                                if (onPhone != null) { result = onPhone; busy = false; stage = ""; return@launch }
-                                if (token.isBlank()) {
-                                    stage = "Nothing playing. Add an AudD token to use the mic."
-                                    busy = false; return@launch
-                                }
-                                if (!com.ahmedsoliman.asmusic.core.Recognizer.canUseMic(ctxLocal)) {
-                                    micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                                    stage = "Grant the microphone, then tap again."
-                                    busy = false; return@launch
-                                }
-                                val heard = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    com.ahmedsoliman.asmusic.core.Recognizer.listen(ctxLocal, token) { stage = it }
-                                }
-                                result = heard
-                                stage = if (heard == null) "Could not identify that" else ""
-                                busy = false
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (busy) stage.ifBlank { "Working…" } else "Identify now") }
-
-                    if (stage.isNotBlank() && !busy) Text(
-                        stage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    result?.let { m ->
-                        Text("${m.artist} — ${m.title}", fontWeight = FontWeight.Bold)
-                        Text(
-                            "found via ${m.source}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                scope.launch {
-                                    val hits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        com.ahmedsoliman.asmusic.core.SearchEngine
-                                            .search("${m.artist} ${m.title}", budgetSec = 10)
-                                    }
-                                    if (hits.isNotEmpty()) app.player.playOnline(hits, 0)
-                                }
-                                showListen = false
-                            }) { Text("Play it") }
-                            androidx.compose.material3.OutlinedButton(onClick = {
-                                scope.launch {
-                                    val hits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        com.ahmedsoliman.asmusic.core.SearchEngine
-                                            .search("${m.artist} ${m.title}", budgetSec = 10)
-                                    }
-                                    hits.firstOrNull()?.let { app.downloads.enqueue(it) }
-                                }
-                                showListen = false
-                            }) { Text("Download") }
-                        }
-                    }
-                    var tok by remember(token) { mutableStateOf(token) }
-                    OutlinedTextField(
-                        value = tok,
-                        onValueChange = { tok = it; app.prefs.setAuddToken(it) },
-                        label = { Text("AudD token (free at audd.io)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { showListen = false }) { Text("Close") } }
-        )
-    }
+    if (showListen) IdentifyDialog(app) { showListen = false }
 
     if (showLog) {
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current

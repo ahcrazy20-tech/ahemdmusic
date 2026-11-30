@@ -83,7 +83,7 @@ object Recognizer {
      * Returns null when the token is missing, the upload fails, or nothing matched.
      */
     fun listen(ctx: Context, token: String, seconds: Int = 7, onStage: (String) -> Unit = {}): Match? {
-        if (token.isBlank() || !canUseMic(ctx)) return null
+        if (!canUseMic(ctx)) return null
         val file = File(ctx.cacheDir, "listen.m4a")
         if (file.exists()) file.delete()
 
@@ -131,7 +131,7 @@ object Recognizer {
                     out.write(value.toByteArray())
                     out.writeBytes("\r\n")
                 }
-                field("api_token", token)
+                if (token.isNotBlank()) field("api_token", token)
                 field("return", "apple_music,spotify")
                 out.writeBytes("--$boundary\r\n")
                 out.writeBytes(
