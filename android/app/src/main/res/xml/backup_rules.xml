@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Automatic Google backup (Android 6-11): tags, playlists, history and settings; never the audio. -->
+<full-backup-content>
+    <exclude domain="external" path="." />
+    <exclude domain="file" path="art/" />
+    <exclude domain="file" path="lyrics/" />
+</full-backup-content>

@@ -1,0 +1,986 @@
+package com.ahmedsoliman.asmusic.core
+
+import android.content.Context
+import android.content.Intent
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Port of the playback half of MusicManager.swift onto ExoPlayer:
+ * queue, shuffle, repeat, speed, seek, EQ presets, loudness boost and the
+ * "spatial" widener. Background playback + lock-screen controls come from
+ * PlaybackService, which shares this exact player instance.
+ */
+@OptIn(UnstableApi::class)
+class PlayerController(private val ctx: Context, private val library: Library, private val prefs: Prefs) {
+
+    /**
+     * Streaming needs per-host request headers: a cnv.cx tunnel answers 403 without
+     * `Referer: https://mp3youtube.cc/`. ResolvingDataSource lets us attach the right
+     * header once the URI is known, which plain DefaultHttpDataSource cannot do.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory = run {
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(Net.MOBILE_UA)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(20000)
+            .setReadTimeoutMs(30000)
+        val base = androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)
+        androidx.media3.datasource.ResolvingDataSource.Factory(base) { spec ->
+            val host = spec.uri.host ?: ""
+            val referer = when {
+                host.contains("yt-dl.click") || host.contains("cnv.cx") -> "https://mp3youtube.cc/"
+                host.contains("cnvmp3") -> "https://cnvmp3.com/"
+                host.contains("sndcdn") || host.contains("soundcloud") -> "https://soundcloud.com/"
+                else -> null
+            }
+            if (referer == null) spec
+            else spec.withRequestHeaders(mapOf("Referer" to referer))
+        }
+    }
+
+    /**
+     * Read-through cache for streaming (1.5 GB, least-recently-used eviction).
+     *
+     * Converter links change on every resolve, so caching by URL would never hit. Each
+     * stream MediaItem carries `customCacheKey = "stream:<videoId>"`, which ExoPlayer
+     * passes down as the DataSpec key — so replaying a track you heard an hour ago is
+     * instant and offline even though the URL is brand new. Nothing is written to the
+     * music library: listening and downloading stay separate.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private val cachedFactory: androidx.media3.datasource.DataSource.Factory =
+        androidx.media3.datasource.cache.CacheDataSource.Factory()
+            .setCache(streamCache(ctx))
+            .setUpstreamDataSourceFactory(dataSourceFactory)
+            .setCacheWriteDataSinkFactory(
+                androidx.media3.datasource.cache.CacheDataSink.Factory()
+                    .setCache(streamCache(ctx))
+                    .setFragmentSize(java.lang.Long.MAX_VALUE)
+            )
+            .setFlags(
+                androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
+            )
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    val player: ExoPlayer = ExoPlayer.Builder(ctx, object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+            // Karaoke: the vocal remover sits in the audio chain and passes audio
+            // through untouched until it is switched on.
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): androidx.media3.exoplayer.audio.AudioSink? =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(Karaoke.processor))
+                    .build()
+        })
+        .setMediaSourceFactory(
+            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cachedFactory)
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            /* handleAudioFocus = */ true
+        )
+        .build()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val _current = MutableStateFlow<Song?>(null)
+    val current: StateFlow<Song?> = _current
+
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying
+
+    private val _position = MutableStateFlow(0L)
+    val position: StateFlow<Long> = _position
+
+    private val _duration = MutableStateFlow(0L)
+    val duration: StateFlow<Long> = _duration
+
+    private val _shuffle = MutableStateFlow(false)
+    val shuffle: StateFlow<Boolean> = _shuffle
+
+    private val _repeat = MutableStateFlow(RepeatMode.OFF)
+    val repeat: StateFlow<RepeatMode> = _repeat
+
+    private val _speed = MutableStateFlow(1.0f)
+    val speed: StateFlow<Float> = _speed
+
+    private val _queue = MutableStateFlow<List<Song>>(emptyList())
+    val queue: StateFlow<List<Song>> = _queue
+
+    /** Volume the current track should play at once ReplayGain is applied. */
+    private var trackVolume = 1f
+
+    /** Lowered while the DJ voice talks over the start of a song. */
+    @Volatile private var duck = 1f
+
+    /** Fade/crossfade + ReplayGain, driven from the position ticker. */
+    private fun applyVolumeCurve() {
+        val fade = prefs.crossfade.value
+        val base = (if (prefs.replayGain.value) trackVolume else 1f) * duck
+        if (fade <= 0) {
+            if (_sleepLeft.value == 0) player.volume = base
+            return
+        }
+        val pos = player.currentPosition
+        val dur = player.duration
+        val fadeMs = fade * 1000L
+        val factor = when {
+            dur <= 0 -> 1f
+            pos < fadeMs -> (pos.toFloat() / fadeMs).coerceIn(0f, 1f)          // fade in
+            dur - pos < fadeMs -> ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f) // fade out
+            else -> 1f
+        }
+        if (_sleepLeft.value == 0) player.volume = base * factor
+    }
+
+    /** Minutes left on the sleep timer, 0 = off. */
+    private val _sleepLeft = MutableStateFlow(0)
+    val sleepLeft: StateFlow<Int> = _sleepLeft
+    private var sleepJob: kotlinx.coroutines.Job? = null
+    private val timerScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main
+    )
+
+    /** Sleep timer with a 20-second fade-out so it never cuts a song dead. */
+    fun startSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes <= 0) { _sleepLeft.value = 0; player.volume = 1f; return }
+        _sleepLeft.value = minutes
+        sleepJob = timerScope.launch {
+            var left = minutes * 60
+            while (left > 0) {
+                kotlinx.coroutines.delay(1000)
+                left--
+                _sleepLeft.value = (left + 59) / 60
+                if (left in 1..20) player.volume = left / 20f
+            }
+            player.pause()
+            player.volume = 1f
+            _sleepLeft.value = 0
+        }
+    }
+
+    fun cancelSleepTimer() = startSleepTimer(0)
+
+    private var equalizer: Equalizer? = null
+    private var loudness: LoudnessEnhancer? = null
+    private var virtualizer: Virtualizer? = null
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                    noteInterruption()
+                } else if (playWhenReady) {
+                    pausedByInterruption = false
+                }
+            }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+                runCatching {
+                    com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, player.currentPosition, player.duration.coerceAtLeast(0L), playing)
+                }
+                if (!playing) saveSession()
+                if (playing) idleJob?.cancel() else scheduleIdleRelease()
+                _isPlaying.value = playing
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+                val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
+                _current.value = song
+                song?.let { s ->
+                    if (!s.id.startsWith("stream:")) library.notePlayed(s)
+                    // Reading ID3 ReplayGain tags opens the file and scans up to 512 KB —
+                    // never on the UI thread. Volume snaps in when it is ready.
+                    trackVolume = 1f
+                    if (prefs.replayGain.value) scope.launch {
+                        val v = withContext(Dispatchers.IO) { ReplayGain.volumeFor(s) }
+                        if (_current.value?.id == s.id) trackVolume = v
+                    }
+                    com.ahmedsoliman.asmusic.core.Artwork.ensure(s)
+                    if (DjVoice.enabled && player.playWhenReady) {
+                        val ai = aiForRadio
+                        scope.launch(Dispatchers.IO) { DjVoice.introduce(s, ai) }
+                    }
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (!_streaming.value) return
+                val r = currentStreamResult ?: return
+                Resolver.invalidate(r.vid)               // the link was dead or expired
+                if (streamAttempt == 0) startStream(r, attempt = 1)
+                else if (!streamNext(1)) {
+                    _buffering.value = "Could not play that track"
+                    scope.launch { delay(2500); _buffering.value = null }
+                }
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED && _streaming.value) streamNext(1)
+                if (state == Player.STATE_READY) {
+                    _duration.value = player.duration.coerceAtLeast(0L)
+                    attachEffects()
+                }
+            }
+        })
+
+        DjVoice.onDuck = { v ->
+            scope.launch {
+                duck = v
+                if (_sleepLeft.value == 0) player.volume = (if (prefs.replayGain.value) trackVolume else 1f) * v
+            }
+        }
+
+        scope.launch {
+            var ticks = 0
+            while (true) {
+                if (player.isPlaying) {
+                    _position.value = player.currentPosition.coerceAtLeast(0L)
+                    val d = player.duration
+                    if (d > 0) _duration.value = d
+                    applyVolumeCurve()
+                    if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
+                    runCatching {
+                        com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, _position.value, _duration.value, true)
+                    }
+                }
+                delay(250)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- playback
+
+    /**
+     * media3 only posts the media notification (lock screen, Now Bar, Bluetooth,
+     * Android Auto) while its MediaSessionService is actually running. The UI drives
+     * the ExoPlayer directly, so nothing ever started that service — this connects a
+     * MediaController to it once, which starts it and keeps the session published.
+     */
+    private var mediaSessionStarted = false
+
+    /** Held on purpose: the binding keeps PlaybackService alive across a pause. */
+    private var sessionController: androidx.media3.session.MediaController? = null
+
+    fun ensureMediaSession() {
+        if (mediaSessionStarted) return
+        mediaSessionStarted = true
+        runCatching {
+            ctx.startService(android.content.Intent(ctx, PlaybackService::class.java))
+            val token = androidx.media3.session.SessionToken(
+                ctx, android.content.ComponentName(ctx, PlaybackService::class.java)
+            )
+            val future = androidx.media3.session.MediaController.Builder(ctx, token).buildAsync()
+            future.addListener(
+                { runCatching { sessionController = future.get() } },
+                androidx.core.content.ContextCompat.getMainExecutor(ctx)
+            )
+        }.onFailure { mediaSessionStarted = false }
+    }
+
+    // ------------------------------------------------- interruptions (calls)
+    //
+    // A phone call takes audio focus. Samsung's dialer often takes it *permanently*
+    // rather than transiently, so ExoPlayer pauses and never resumes — which is why
+    // playback only came back after unlocking and reopening the app.
+    //
+    // Fix: remember that the pause came from focus loss, then watch the audio mode.
+    // When the device leaves MODE_IN_CALL / MODE_IN_COMMUNICATION, resume by ourselves.
+
+    private val audioManager =
+        ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+
+    @Volatile
+    private var pausedByInterruption = false
+    private var modeWatcher: kotlinx.coroutines.Job? = null
+
+    private fun inCall(): Boolean = audioManager.mode.let { m ->
+        m == android.media.AudioManager.MODE_IN_CALL ||
+            m == android.media.AudioManager.MODE_IN_COMMUNICATION ||
+            m == android.media.AudioManager.MODE_RINGTONE
+    }
+
+    /**
+     * Only a **phone call** may trigger the auto-resume.
+     *
+     * Audio focus is also lost whenever another app starts playing — YouTube, a video in
+     * a chat, a voice note. The first version of this watched the audio mode only, so
+     * after YouTube took focus it saw "not in a call", assumed the call had ended and
+     * resumed, stealing playback back and pausing the video. Now the pause is ignored
+     * unless the device really is ringing or in a call.
+     */
+    private fun noteInterruption() {
+        if (!prefs.resumeAfterCall.value) return
+        scope.launch {
+            var call = inCall()
+            var waited = 0
+            // a call can be signalled a moment after the focus loss
+            while (!call && waited < 2000) {
+                delay(250); waited += 250; call = inCall()
+            }
+            if (!call) {
+                CrashLog.note("focus lost to another app — staying paused (correct)")
+                pausedByInterruption = false
+                return@launch
+            }
+            pausedByInterruption = true
+            CrashLog.note("playback paused by a call — will resume afterwards")
+            startModeWatch()
+        }
+    }
+
+    /**
+     * API 31+ gets a real callback; everything else polls the audio mode gently, and
+     * only while an interruption is actually outstanding.
+     */
+    private fun startModeWatch() {
+        if (modeWatcher?.isActive == true) return
+        val pausedAt = System.currentTimeMillis()
+        modeWatcher = scope.launch {
+            var waited = 0
+            var clearSamples = 0
+            while (pausedByInterruption && waited < 60 * 60) {
+                delay(1500)
+                waited += 2
+
+                if (inCall()) {
+                    clearSamples = 0            // still ringing / talking
+                    continue
+                }
+
+                // The mode dips to NORMAL for a moment while a call moves from ringing
+                // to connected, which used to look like "the call ended" and made the
+                // music burst in two seconds into the call. Require it to stay clear.
+                clearSamples++
+                if (clearSamples < 3) continue
+
+                if (audioManager.isMusicActive) {
+                    CrashLog.note("another app is playing — not resuming")
+                    pausedByInterruption = false
+                    return@launch
+                }
+                // A call that lasted for hours should not end with music suddenly
+                // starting in your pocket.
+                if (System.currentTimeMillis() - pausedAt > 2 * 60 * 60 * 1000) {
+                    CrashLog.note("interruption too old — not resuming")
+                    pausedByInterruption = false
+                    return@launch
+                }
+                resumeAfterInterruption()
+                return@launch
+            }
+        }
+    }
+
+    /**
+     * While our MediaSession is alive it stays a candidate for media buttons — a car or
+     * a headset "play" can land on us instead of the app the user was actually using.
+     * So after a few idle minutes the session is released; the next real play rebuilds
+     * it instantly. Skipped while a call interruption is pending.
+     */
+    private var idleJob: kotlinx.coroutines.Job? = null
+
+    private fun scheduleIdleRelease() {
+        idleJob?.cancel()
+        if (!prefs.releaseSessionWhenIdle.value) return
+        idleJob = scope.launch {
+            delay(3 * 60 * 1000)
+            if (player.isPlaying || pausedByInterruption) return@launch
+            runCatching {
+                sessionController?.release()
+                sessionController = null
+                ctx.stopService(android.content.Intent(ctx, PlaybackService::class.java))
+                mediaSessionStarted = false
+                CrashLog.note("idle: media session released (other apps own the play button)")
+            }
+        }
+    }
+
+    private fun resumeAfterInterruption() {
+        if (!pausedByInterruption) return
+        pausedByInterruption = false
+        if (audioManager.isMusicActive) return      // never talk over another app
+        runCatching {
+            ensureMediaSession()
+            if (player.mediaItemCount > 0 && !player.isPlaying) {
+                player.playWhenReady = true
+                player.play()
+                CrashLog.note("AUTO-START: resumed after a call")
+            }
+        }
+    }
+
+    // --------------------------------------------------------- online play
+    //
+    // "Listen now" — a search result is resolved to a real audio URL (cnv.cx first,
+    // ~1 s) and handed straight to ExoPlayer. Nothing is written to storage, but the
+    // track can be saved to the library at any moment with [saveCurrentStream].
+
+    private val streamSongs = HashMap<String, Song>()      // id -> pseudo-Song
+    private val _streamQueue = MutableStateFlow<List<SearchResult>>(emptyList())
+    val streamQueue: StateFlow<List<SearchResult>> = _streamQueue
+    private var streamIndex = 0
+
+    private val _streaming = MutableStateFlow(false)
+    val streaming: StateFlow<Boolean> = _streaming
+
+    private val _buffering = MutableStateFlow<String?>(null)
+    val buffering: StateFlow<String?> = _buffering
+
+    /** The result currently streaming, so the UI can offer "save to library". */
+    @Volatile
+    var currentStreamResult: SearchResult? = null
+        private set
+
+    fun playOnline(results: List<SearchResult>, index: Int) {
+        if (results.isEmpty()) return
+        ensureMediaSession()
+        _streamQueue.value = results
+        streamIndex = index.coerceIn(0, results.lastIndex)
+        startStream(results[streamIndex])
+    }
+
+    private var streamAttempt = 0
+
+    private fun startStream(result: SearchResult, attempt: Int = 0) {
+        _streaming.value = true
+        streamAttempt = attempt
+        _buffering.value = if (attempt == 0) "Connecting to \"${result.title}\"…"
+        else "Stream failed — trying another source…"
+        currentStreamResult = result
+        scope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                if (result.directUrl != null) Sources.resolveDirect(result.directUrl)
+                // Parallel race with a short budget: never wait for a slow engine when
+                // a fast one can answer in about a second.
+                else Resolver.resolveForStream(result.vid, budgetSec = if (attempt == 0) 30 else 45) { stage ->
+                    _buffering.value = stage
+                }
+            }
+            if (resolved == null) {
+                _buffering.value = "Could not stream that track — tap ↓ to download it instead"
+                delay(3000)
+                _buffering.value = null
+                return@launch
+            }
+            val id = "stream:" + result.vid.ifBlank { result.title.hashCode().toString() }
+            val song = Song(
+                id = id,
+                title = resolved.title ?: result.title,
+                artist = result.artist,
+                path = resolved.url,
+                artworkUrl = result.thumbnail
+            )
+            if (streamSongs.size > 60) streamSongs.clear()
+            streamSongs[id] = song
+            val item = MediaItem.Builder()
+                .setMediaId(id)
+                .setUri(Uri.parse(Net.sanitize(resolved.url)))
+                .setCustomCacheKey(id)          // stable across re-resolves
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song.title)
+                        .setArtist(song.artist)
+                        .setArtworkUri(song.artworkUrl?.let { Uri.parse(it) })
+                        .build()
+                )
+                .build()
+            applyRepeatToPlayer()            // force REPEAT_OFF so the station can advance
+            player.setMediaItem(item)
+            player.prepare()
+            player.playWhenReady = true
+            _current.value = song
+            _buffering.value = null
+            ctx.startService(Intent(ctx, PlaybackService::class.java))
+
+            // Warm the next track so skipping forward is instant.
+            val q = _streamQueue.value
+            q.getOrNull(streamIndex + 1)?.let { nxt ->
+                if (nxt.directUrl == null) Resolver.prefetch(nxt.vid)
+            }
+        }
+    }
+
+    /** Endless radio: keep the online queue topped up instead of stopping. */
+    private val _radioMode = MutableStateFlow(true)
+    val radioMode: StateFlow<Boolean> = _radioMode
+    fun setRadioMode(on: Boolean) { _radioMode.value = on }
+
+    private var extending = false
+
+    /** The AI picks what fits your taste; plain search is the safety net. */
+    var aiForRadio: AiCore? = null
+
+    private fun extendRadio() {
+        if (extending || !_radioMode.value) return
+        extending = true
+        val seed = currentStreamResult
+        scope.launch {
+            val more = withContext(Dispatchers.IO) {
+                val owned = runCatching { ForYou.Owned(library) }.getOrNull()
+                runCatching {
+                    val played = _streamQueue.value.map { it.vid }.toSet()
+                    aiForRadio?.let { ai ->
+                        val smart = AiBrain.radioPicks(seed, library, ai, played)
+                        if (smart.isNotEmpty()) return@runCatching smart
+                    }
+                    val queries = buildList {
+                        seed?.artist?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        seed?.title?.split(" ")?.take(3)?.joinToString(" ")?.let { add(it) }
+                    }.ifEmpty { listOf("top songs") }
+                    queries.flatMap { SearchEngine.search(it, budgetSec = 10) }
+                        .filter { it.vid.isNotBlank() && it.vid !in played }
+                        .distinctBy { it.vid }
+                        .shuffled()
+                        .take(10)
+                }.getOrDefault(emptyList())
+                    .filter { owned == null || !owned.has(it) }      // never suggest songs you already have
+            }
+            if (more.isNotEmpty()) {
+                // endless radio must not grow the queue (and memory) without bound
+                var merged = _streamQueue.value + more
+                if (merged.size > 200) {
+                    val drop = merged.size - 200
+                    merged = merged.drop(drop)
+                    streamIndex = (streamIndex - drop).coerceAtLeast(0)
+                }
+                _streamQueue.value = merged
+            }
+            extending = false
+        }
+    }
+
+    /** Advance inside the online queue (called on track end and by next()). */
+    private fun streamNext(step: Int = 1): Boolean {
+        val q = _streamQueue.value
+        if (!_streaming.value || q.isEmpty()) return false
+
+        // repeat, implemented here because the player only holds one streamed item
+        if (step > 0 && _repeat.value == RepeatMode.ONE) {
+            q.getOrNull(streamIndex)?.let { startStream(it); return true }
+        }
+        if (step > 0 && _repeat.value == RepeatMode.ALL && streamIndex + 1 >= q.size) {
+            streamIndex = 0
+            startStream(q[0])
+            return true
+        }
+
+        val next = streamIndex + step
+        // Near the end of the queue? Fetch more so the music never stops.
+        if (step > 0 && next >= q.size - 2) extendRadio()
+        if (next !in q.indices) {
+            if (!_radioMode.value) return false
+            // the extension is still loading — wait briefly, then try once more
+            scope.launch {
+                delay(2500)
+                val q2 = _streamQueue.value
+                if (next in q2.indices) { streamIndex = next; startStream(q2[next]) }
+            }
+            return true
+        }
+        streamIndex = next
+        startStream(q[next])
+        return true
+    }
+
+    /** Jump to a specific entry of the online queue (Up Next list). */
+    fun playOnlineAt(index: Int) {
+        val q = _streamQueue.value
+        if (index !in q.indices) return
+        streamIndex = index
+        startStream(q[index])
+    }
+
+    fun removeFromStreamQueue(index: Int) {
+        val q = _streamQueue.value.toMutableList()
+        if (index !in q.indices || index == streamIndex) return
+        q.removeAt(index)
+        if (index < streamIndex) streamIndex--
+        _streamQueue.value = q
+    }
+
+    /** Index of the track playing inside [streamQueue], for the Up Next list. */
+    fun currentStreamIndex(): Int = streamIndex
+
+    /** Keep what you are listening to: queues the same track as a normal download. */
+    fun saveCurrentStream(downloads: DownloadCenter): Boolean {
+        val r = currentStreamResult ?: return false
+        downloads.enqueue(r)
+        return true
+    }
+
+    // ------------------------------------------------------------- resume
+
+    private val sessionPrefs = ctx.getSharedPreferences("asmusic_session", android.content.Context.MODE_PRIVATE)
+
+    /**
+     * Remembers the local queue, the track and the position, so the next launch opens
+     * where you stopped (paused, not playing). Streams aren't saved: their links expire.
+     */
+    fun saveSession() = runCatching {
+        if (_streaming.value) return@runCatching
+        val q = _queue.value
+        val cur = _current.value ?: return@runCatching
+        if (q.isEmpty() || cur.id.startsWith("stream:")) return@runCatching
+        sessionPrefs.edit()
+            .putString("ids", q.joinToString("\n") { it.id })
+            .putString("current", cur.id)
+            .putLong("pos", player.currentPosition.coerceAtLeast(0L))
+            .apply()
+    }
+
+    /** Loads the saved session paused. Does nothing if something is already playing. */
+    fun restoreSession() = runCatching {
+        if (_current.value != null) return@runCatching
+        val ids = sessionPrefs.getString("ids", null)?.split('\n')?.filter { it.isNotBlank() } ?: return@runCatching
+        val songs = ids.mapNotNull { library.song(it) }
+        if (songs.isEmpty()) return@runCatching
+        val curId = sessionPrefs.getString("current", null)
+        val index = songs.indexOfFirst { it.id == curId }.coerceAtLeast(0)
+        val pos = sessionPrefs.getLong("pos", 0L)
+        _streaming.value = false
+        _queue.value = songs
+        player.setMediaItems(songs.map(::itemFor), index, pos)
+        player.prepare()
+        player.playWhenReady = false
+        _current.value = songs[index]
+        _position.value = pos
+        CrashLog.note("restored last session at ${songs[index].title} · ${pos / 1000}s")
+    }
+
+    /**
+     * Cover for the notification, lock screen and Bluetooth displays: the cached cover
+     * file when there is one (most downloads), otherwise the web thumbnail. Before, only
+     * the web URL was passed, so downloaded songs showed no cover there.
+     */
+    private fun coverUri(s: Song): Uri? {
+        val f = Artwork.file(s.id)
+        if (f.exists()) return Uri.fromFile(f)
+        return s.artworkUrl?.let { Uri.parse(it) }
+    }
+
+    private fun itemFor(s: Song): MediaItem {
+        val b = MediaItem.Builder()
+            .setMediaId(s.id)
+            .setUri(Uri.fromFile(File(s.path)))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(s.title)
+                    .setArtist(s.artist)
+                    .setArtworkUri(coverUri(s))
+                    .build()
+            )
+        // Audio editor: trimmed start/end points play without touching the file.
+        AudioEdit.get(s.id)?.takeIf { it.trimmed }?.let { e ->
+            val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(e.startMs)
+            if (e.endMs > e.startMs) clip.setEndPositionMs(e.endMs)
+            b.setClippingConfiguration(clip.build())
+        }
+        return b.build()
+    }
+
+    /** Re-applies a song's trim right away if it is the one playing. */
+    fun refreshEdits(song: Song) {
+        if (_streaming.value) return
+        val idx = _queue.value.indexOfFirst { it.id == song.id }
+        if (idx < 0 || idx >= player.mediaItemCount) return
+        val wasCurrent = player.currentMediaItemIndex == idx
+        val pos = player.currentPosition
+        player.replaceMediaItem(idx, itemFor(song))
+        if (wasCurrent) {
+            val e = AudioEdit.get(song.id)
+            player.seekTo(idx, if (e?.trimmed == true) 0L else pos)
+        }
+        ReplayGain.forget()
+        if (_current.value?.id == song.id && prefs.replayGain.value) trackVolume = ReplayGain.volumeFor(song)
+    }
+
+    /** Puts a song right after the one playing (the old "Play next" added it at the end). */
+    fun playNext(song: Song) {
+        if (_streaming.value || _current.value == null) { play(listOf(song), 0); return }
+        val at = (player.currentMediaItemIndex + 1).coerceIn(0, player.mediaItemCount)
+        val q = _queue.value.toMutableList()
+        q.add(at.coerceAtMost(q.size), song)
+        _queue.value = q
+        player.addMediaItem(at, itemFor(song))
+    }
+
+    fun play(songs: List<Song>, startIndex: Int) {
+        _streaming.value = false
+        currentStreamResult = null
+        _streamQueue.value = emptyList()
+        streamSongs.clear()
+        applyRepeatToPlayer()               // back to the user's real repeat setting
+        ensureMediaSession()
+        if (songs.isEmpty()) return
+        _queue.value = songs
+        val items = songs.map { s -> itemFor(s) }
+        player.setMediaItems(items, startIndex.coerceIn(0, songs.lastIndex), 0L)
+        player.prepare()
+        player.playWhenReady = true
+        _current.value = songs[startIndex.coerceIn(0, songs.lastIndex)]
+        library.notePlayed(songs[startIndex.coerceIn(0, songs.lastIndex)])
+        ctx.startService(Intent(ctx, PlaybackService::class.java))
+    }
+
+    fun playSong(song: Song, inList: List<Song>) {
+        val idx = inList.indexOfFirst { it.id == song.id }
+        play(inList, if (idx >= 0) idx else 0)
+    }
+
+    /** The car's Bluetooth connected: pick up where you left off, or shuffle everything. */
+    fun resumeForCar() {
+        if (player.isPlaying) return
+        restoreSession()
+        if (_current.value == null) {
+            val all = library.songs.value
+            if (all.isEmpty()) return
+            play(all.shuffled(), 0)
+            return
+        }
+        runCatching { ensureMediaSession() }
+        player.play()
+        runCatching { ctx.startService(Intent(ctx, PlaybackService::class.java)) }
+    }
+
+    fun toggle() {
+        pausedByInterruption = false
+        if (player.isPlaying) player.pause() else {
+            player.play()
+            ctx.startService(Intent(ctx, PlaybackService::class.java))
+        }
+    }
+
+    fun next() {
+        if (_streaming.value && streamNext(1)) return
+        player.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        if (_streaming.value) {
+            if (player.currentPosition < 4000 && streamNext(-1)) return
+            player.seekTo(0)                 // first track (or mid-song): restart it
+            return
+        }
+        if (player.currentPosition > 4000) player.seekTo(0) else player.seekToPreviousMediaItem()
+    }
+
+    fun seekTo(ms: Long) {
+        player.seekTo(ms)
+        _position.value = ms
+    }
+
+    fun toggleShuffle() {
+        _shuffle.value = !_shuffle.value
+        player.shuffleModeEnabled = _shuffle.value
+        com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+
+        // Streaming keeps its queue outside the player, so shuffling has to happen here.
+        if (_streaming.value && _shuffle.value) {
+            val q = _streamQueue.value
+            if (q.size > 2) {
+                val current = q.getOrNull(streamIndex)
+                val rest = q.filterIndexed { i, _ -> i != streamIndex }.shuffled()
+                _streamQueue.value = (listOfNotNull(current) + rest)
+                streamIndex = 0
+            }
+        }
+    }
+
+    fun cycleRepeat() {
+        _repeat.value = when (_repeat.value) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        applyRepeatToPlayer()
+        com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+    }
+
+    /**
+     * While streaming, ExoPlayer holds a **single** item, so REPEAT_ALL or REPEAT_ONE
+     * would loop that one track and `STATE_ENDED` would never fire — the online station
+     * could never advance. Repeat is therefore forced OFF on the player during streaming
+     * and honoured by [streamNext] instead; local playback keeps the native behaviour.
+     */
+    private fun applyRepeatToPlayer() {
+        player.repeatMode = if (_streaming.value) Player.REPEAT_MODE_OFF
+        else when (_repeat.value) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        }
+    }
+
+    /** Same 1.0 -> 1.25 -> 1.5 -> 2.0 -> 0.75 cycle as `cyclePlaybackRate()`. */
+    fun cycleSpeed() {
+        val next = when (_speed.value) {
+            1.0f -> 1.25f
+            1.25f -> 1.5f
+            1.5f -> 2.0f
+            2.0f -> 0.75f
+            else -> 1.0f
+        }
+        _speed.value = next
+        player.setPlaybackSpeed(next)
+    }
+
+    /** Jump straight to a position in the current (local) queue. */
+    fun jumpTo(index: Int) {
+        if (index !in _queue.value.indices) return
+        runCatching {
+            player.seekTo(index, 0L)
+            player.playWhenReady = true
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        val q = _queue.value.toMutableList()
+        if (index !in q.indices) return
+        if (index == player.currentMediaItemIndex) return   // never yank the playing track
+        q.removeAt(index)
+        runCatching { player.removeMediaItem(index) }
+        _queue.value = q
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val q = _queue.value.toMutableList()
+        if (from !in q.indices || to !in q.indices) return
+        q.add(to, q.removeAt(from))
+        runCatching { player.moveMediaItem(from, to) }
+        _queue.value = q
+    }
+
+    fun currentQueueIndex(): Int = runCatching { player.currentMediaItemIndex }.getOrDefault(0)
+
+    /** Stop when the current song finishes, instead of after N minutes. */
+    fun sleepAtEndOfTrack() {
+        sleepJob?.cancel()
+        _sleepLeft.value = 1
+        sleepJob = timerScope.launch {
+            while (player.isPlaying) {
+                val left = player.duration - player.currentPosition
+                if (player.duration > 0 && left in 1..1200) break
+                kotlinx.coroutines.delay(500)
+            }
+            player.pause()
+            player.volume = 1f
+            _sleepLeft.value = 0
+        }
+    }
+
+    fun addToQueue(song: Song) {
+        _queue.value = _queue.value + song
+        player.addMediaItem(itemFor(song))
+    }
+
+    fun stopAndClear() {
+        player.stop()
+        player.clearMediaItems()
+        _current.value = null
+        _queue.value = emptyList()
+    }
+
+    // -------------------------------------------------------------- effects
+
+    fun applyAudioSettings() = attachEffects()
+
+    private var effectsSession: Int = C.AUDIO_SESSION_ID_UNSET
+
+    private fun attachEffects() {
+        // Gapless is automatic in ExoPlayer for same-format tracks; this trims the
+        // silent padding many converted MP3s carry, which is what makes it audible.
+        runCatching { player.skipSilenceEnabled = prefs.gapless.value }
+        val sessionId = player.audioSessionId
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        // The session id can change between tracks; effects bound to the old one keep
+        // running silently, which is why the EQ sometimes "stopped working".
+        if (effectsSession != sessionId) {
+            runCatching { equalizer?.release() }
+            runCatching { loudness?.release() }
+            runCatching { virtualizer?.release() }
+            equalizer = null; loudness = null; virtualizer = null
+            effectsSession = sessionId
+        }
+        runCatching {
+            if (equalizer == null) equalizer = Equalizer(0, sessionId).apply { enabled = true }
+            val eq = equalizer ?: return@runCatching
+            val bands = eq.numberOfBands.toInt()
+            val gains = prefs.eq.value.gains
+            val range = eq.bandLevelRange
+            for (b in 0 until bands) {
+                val src = if (bands == 1) 0 else b * (gains.size - 1) / (bands - 1)
+                val mb = (gains[src] * 100).toShort()
+                val clamped = mb.coerceIn(range[0], range[1])
+                eq.setBandLevel(b.toShort(), clamped)
+            }
+        }
+        runCatching {
+            if (loudness == null) loudness = LoudnessEnhancer(sessionId)
+            loudness?.setTargetGain(prefs.loudness.value * 100)
+            loudness?.enabled = prefs.loudness.value > 0
+        }
+        runCatching {
+            if (virtualizer == null) virtualizer = Virtualizer(0, sessionId)
+            virtualizer?.enabled = prefs.spatial.value
+            if (prefs.spatial.value) virtualizer?.setStrength(800)
+        }
+    }
+
+    fun release() {
+        runCatching { equalizer?.release() }
+        runCatching { loudness?.release() }
+        runCatching { virtualizer?.release() }
+        player.release()
+    }
+}
+
+/** One SimpleCache per process — instantiating it twice on the same folder throws. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private var streamCacheInstance: androidx.media3.datasource.cache.SimpleCache? = null
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Synchronized
+private fun streamCache(ctx: Context): androidx.media3.datasource.cache.SimpleCache {
+    streamCacheInstance?.let { return it }
+    val dir = java.io.File(ctx.cacheDir, "stream-cache")
+    val created = androidx.media3.datasource.cache.SimpleCache(
+        dir,
+        androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(1_500_000_000L),
+        androidx.media3.database.StandaloneDatabaseProvider(ctx)
+    )
+    streamCacheInstance = created
+    return created
+}

@@ -1,0 +1,181 @@
+package com.ahmedsoliman.asmusic.core
+
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Tiny HTTP helper — the Android twin of the URLSession calls in ExtractorKit.swift. */
+object Net {
+
+    const val MOBILE_UA =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/122.0.0.0 Mobile Safari/537.36"
+
+    fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null): String? = try {
+        val c = open(url, timeoutMs, referer)
+        if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
+    } catch (_: Throwable) {
+        null
+    }
+
+    fun getJson(url: String, timeoutMs: Int = 12000, referer: String? = null): JSONObject? =
+        getString(url, timeoutMs, referer)?.let { parseObj(it) }
+
+    /** POST a JSON body and read a JSON reply (used by cnvmp3, APInex, Gemini, InnerTube). */
+    fun postJson(
+        url: String,
+        body: String,
+        timeoutMs: Int = 30000,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap()
+    ): JSONObject? = postRaw(url, body, timeoutMs, referer, headers)?.let { parseObj(it) }
+
+    fun postRaw(
+        url: String,
+        body: String,
+        timeoutMs: Int = 30000,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap()
+    ): String? = postFull(url, body, timeoutMs, referer, headers).second
+
+    /** Same as [postRaw] but keeps the HTTP status (429 handling needs it). */
+    fun postFull(
+        url: String,
+        body: String,
+        timeoutMs: Int = 30000,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap()
+    ): Pair<Int, String?> {
+        var c: HttpURLConnection? = null
+        return try {
+            c = open(url, timeoutMs, referer)
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Accept", "application/json, */*")
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            code to stream?.bufferedReader()?.use { it.readText() }
+        } catch (_: Throwable) {
+            0 to null
+        } finally {
+            c?.disconnect()
+        }
+    }
+
+    fun parseObj(s: String): JSONObject? = try {
+        if (s.trimStart().startsWith("[")) JSONObject("{\"items\":$s}") else JSONObject(s)
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * Range probe — the port of `DownloadCenter.probeForAudio`: a candidate only
+     * counts if the server answers with real media bytes, not an HTML error page.
+     */
+    fun probeForAudio(url: String, referer: String? = null, timeoutMs: Int = 10000): Boolean = try {
+        val c = open(url, timeoutMs, referer)
+        c.setRequestProperty("Range", "bytes=0-2047")
+        val code = c.responseCode
+        val type = (c.contentType ?: "").lowercase()
+        val len = c.contentLengthLong
+        c.disconnect()
+        code in 200..299 &&
+            !type.contains("text/html") &&
+            !type.contains("application/json") &&
+            (len < 0 || len > 1024)
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Streams a URL to disk, reporting 0..1 progress. Returns the byte count,
+     * or null if the transfer failed / was cancelled / produced junk.
+     */
+    fun download(
+        url: String,
+        target: File,
+        referer: String? = null,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Float) -> Unit = {}
+    ): Long? {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = open(url, 30000, referer)
+            if (conn.responseCode !in 200..299) return null
+            val type = (conn.contentType ?: "").lowercase()
+            if (type.contains("text/html")) return null
+            val total = conn.contentLengthLong
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, target.name + ".part")
+            var written = 0L
+            BufferedInputStream(conn.inputStream, 64 * 1024).use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (isCancelled()) {
+                            tmp.delete(); return null
+                        }
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        written += n
+                        if (total > 0) onProgress((written.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                    out.flush()
+                }
+            }
+            if (written < 64 * 1024) { // an error page pretending to be audio
+                tmp.delete(); return null
+            }
+            if (target.exists()) target.delete()
+            tmp.renameTo(target)
+            onProgress(1f)
+            return written
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+
+    /**
+     * cnvmp3 hands back links with spaces and Arabic characters in them
+     * ("…/download.php?file=/البخت_62290.mp3"). curl copes; Java's HTTP stack
+     * does not, so anything non-ASCII gets percent-encoded here. URLs that are
+     * already pure ASCII are left untouched, so nothing gets double-encoded.
+     */
+    fun sanitize(raw: String): String {
+        if (raw.none { it.code > 127 || it == ' ' }) return raw
+        return try {
+            val u = URL(raw)
+            java.net.URI(u.protocol, u.userInfo, u.host, u.port, u.path, u.query, u.ref).toASCIIString()
+        } catch (_: Throwable) {
+            raw
+        }
+    }
+
+    private fun open(url: String, timeoutMs: Int, referer: String?): HttpURLConnection {
+        val c = URL(sanitize(url)).openConnection() as HttpURLConnection
+        c.connectTimeout = timeoutMs
+        c.readTimeout = timeoutMs
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", MOBILE_UA)
+        c.setRequestProperty("Accept", "*/*")
+        c.setRequestProperty("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
+        if (referer != null) {
+            c.setRequestProperty("Referer", referer)
+            c.setRequestProperty("Origin", referer.trimEnd('/').let {
+                Regex("^(https?://[^/]+)").find(it)?.groupValues?.get(1) ?: it
+            })
+        }
+        return c
+    }
+}

@@ -1,0 +1,429 @@
+package com.ahmedsoliman.asmusic.core
+
+import org.json.JSONObject
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * The download resolver — Android port of `DownloadCenter.startFastRace` and its
+ * fallback ladder (SmartDownloader.swift), re-ordered after live-testing every
+ * backend on 2026-09-26:
+ *
+ *   1. cnvmp3      POST get_video_data -> download_video_ucep  ✅ returns a real
+ *                  160 kbps MP3 with ID3 tags (this is the one that works today)
+ *   2. CF worker   the mp3juice worker (?m=i&v=…) with progress polling
+ *   3. Piped       /streams m4a — currently blocked by YouTube's "confirm you're
+ *                  not a bot" wall on datacenter IPs, but often fine on a phone
+ *   4. Invidious   /latest_version?itag=140
+ *   5. Your own    BYO yt-dlp server from Settings (CustomExtractor.swift)
+ *
+ * 1 and 2 are raced in parallel (first validated URL wins); 3-5 run in order.
+ * Every candidate must survive `Net.probeForAudio`, so an HTML error page can
+ * never be saved as a song again.
+ */
+object Resolver {
+
+    data class Resolved(
+        val url: String,
+        val ext: String,
+        val backend: String,
+        val referer: String?,
+        val title: String? = null
+    )
+
+    private val pool = Executors.newCachedThreadPool { r ->
+        Thread(r, "resolve").apply { isDaemon = true }
+    }
+
+    private const val WORKER = "https://fancy-sea-5d3d.holy-breeze-fec5.workers.dev/?m=i"
+    private const val CNV_INFO = "https://cnvmp3.com/get_video_data.php"
+    private const val CNV_CONVERT = "https://cnvmp3.com/download_video_ucep.php"
+    private const val CNV_REFERER = "https://cnvmp3.com/v55"
+
+    @Volatile var customServer: String = ""
+
+    /** Your own cobalt instance (see SELF-HOSTED-SERVER.md) — tried first when set. */
+    @Volatile var cobaltUrl: String = ""
+    @Volatile var cobaltKey: String = ""
+
+    /** cnvmp3 quality id: 0 = best (320k) … 4 = 128k (what the iOS app sends). */
+    @Volatile var quality: Int = 4
+
+    /** Converter links expire within minutes, so the cache is deliberately short. */
+    private val linkCache = java.util.Collections.synchronizedMap(HashMap<String, Pair<Long, Resolved>>())
+    private const val CACHE_TTL_MS = 90_000L
+    private const val CNVCX_REFERER = "https://mp3youtube.cc/"
+
+    /**
+     * cnvmp3 bans bursts (measured: >2 rapid calls -> 403, then 429 on everything).
+     * Two conversions at a time, at least 1.2 s apart, keeps it happy while still
+     * overlapping conversions across the queue.
+     */
+    private val cnvGate = java.util.concurrent.Semaphore(1, true)
+    private var lastCnvCall = 0L
+    private val cnvLock = Any()
+
+    private fun cnvSpace() {
+        synchronized(cnvLock) {
+            val since = System.currentTimeMillis() - lastCnvCall
+            if (since < 2500) Thread.sleep(2500 - since)
+            lastCnvCall = System.currentTimeMillis()
+        }
+    }
+
+    fun resolve(vid: String, onStage: (String) -> Unit = {}): Resolved? {
+        linkCache[vid]?.let { (at, r) ->
+            if (System.currentTimeMillis() - at < CACHE_TTL_MS) {
+                onStage("Reusing fresh link…")
+                return r
+            }
+            linkCache.remove(vid)
+        }
+
+        // Fastest-measured backend first (BackendHealth), parked ones last.
+        // A private instance you control has no rate limit and no shared-IP block,
+        // so it always goes first when one is configured.
+        val chain = ArrayList<String>()
+        if (cobaltUrl.isNotBlank()) chain.add("My cobalt")
+        // cnv.cx is pinned ahead of the scored list: measured 1.1 s vs cnvmp3's 11.7 s,
+        // and it does not rate-limit. Health scoring still orders everything after it.
+        if (!BackendHealth.isParked("cnv.cx")) chain.add("cnv.cx")
+        chain.addAll(
+            BackendHealth.order(
+                listOf("cnvmp3", "Mp3Juice", "Piped", "Invidious", "My server")
+            )
+        )
+        val order = chain
+        for (backend in order) {
+            if (BackendHealth.isParked(backend)) continue
+            onStage("Trying $backend…")
+            val r = when (backend) {
+                "cnvmp3" -> cnvmp3(vid)
+                "Mp3Juice" -> worker(vid)
+                "Piped" -> pipedAudio(vid)
+                "Invidious" -> invidiousAudio(vid)
+                "My cobalt" -> cobalt(vid)
+                "cnv.cx" -> cnvcx(vid)
+                "My server" -> if (customServer.isNotBlank()) customExtractor(vid) else null
+                else -> null
+            }
+            if (r != null) {
+                linkCache[vid] = System.currentTimeMillis() to r
+                return r
+            }
+            BackendHealth.recordFailure(backend)
+        }
+
+        // Last resort: race whatever is left, in case a slow one wakes up.
+        onStage("Racing every backend…")
+        return fastRace(vid)?.also { linkCache[vid] = System.currentTimeMillis() to it }
+    }
+
+    /**
+     * **cnv.cx** — the engine behind mp3youtube.cc, and the best public route found in
+     * the September 2026 sweep: measured **1.1 s** to convert (cnvmp3 takes ~12 s),
+     * **320 kbps** output (cnvmp3 gives 128), and four conversions back to back with no
+     * rate limiting at all.
+     *
+     * Two steps, mirroring their frontend exactly:
+     *   1. `GET  /v2/sanity/key?id=<videoId>`  → `{"key": "..."}` (per-video token)
+     *   2. `POST /v2/converter` with that key in a **`key` header** and a form body
+     *      → `{"status":"tunnel","url":"https://dlNN.yt-dl.click/tunnel?…","filename":"…"}`
+     *
+     * The tunnel link needs `Referer: https://mp3youtube.cc/` or it answers 403, and it
+     * expires quickly, so the transfer starts immediately.
+     */
+    private fun cnvcx(vid: String): Resolved? {
+        val key = Net.getJson(
+            "https://cnv.cx/v2/sanity/key?id=$vid", 20000, CNVCX_REFERER
+        )?.optString("key", "")?.ifBlank { null } ?: return null
+
+        val form = "link=" + java.net.URLEncoder.encode("https://www.youtube.com/watch?v=$vid", "UTF-8") +
+            "&format=mp3&audioBitrate=320&videoQuality=1080&vCodec=h264"
+
+        val (code, body) = Net.postFull(
+            "https://cnv.cx/v2/converter",
+            form,
+            120000,
+            CNVCX_REFERER,
+            mapOf(
+                "key" to key,
+                "Content-Type" to "application/x-www-form-urlencoded",
+                "Origin" to "https://mp3youtube.cc"
+            )
+        )
+        if (code == 429) { BackendHealth.park("cnv.cx", 60); return null }
+        val j = body?.let { Net.parseObj(it) } ?: return null
+        if (j.optBoolean("error", false)) return null
+        val url = j.optString("url", "").ifBlank { return null }
+        val name = j.optString("filename", "").removeSuffix(".mp3").ifBlank { null }
+        return Resolved(url, "mp3", "cnv.cx", CNVCX_REFERER, name)
+    }
+
+    /**
+     * Streaming resolve: every fast engine fired **at once** with a short budget, first
+     * answer wins. Sequential fallback is fine for a download queue, but when someone
+     * taps "listen" they must not wait ~12 s for cnvmp3 before a 1 s engine is tried.
+     */
+    fun resolveForStream(vid: String, budgetSec: Long = 30, onStage: (String) -> Unit = {}): Resolved? {
+        linkCache[vid]?.let { (at, r) ->
+            if (System.currentTimeMillis() - at < CACHE_TTL_MS) return r
+            linkCache.remove(vid)
+        }
+        onStage("Connecting…")
+        val ecs = ExecutorCompletionService<Resolved?>(pool)
+        val jobs = ArrayList<Callable<Resolved?>>()
+        if (cobaltUrl.isNotBlank()) jobs.add(Callable { cobalt(vid) })
+        jobs.add(Callable { cnvcx(vid) })
+        jobs.add(Callable { worker(vid) })
+        jobs.add(Callable { cnvmp3(vid) })
+
+        val futures = jobs.map { ecs.submit(it) }
+        var answer: Resolved? = null
+        val deadline = System.currentTimeMillis() + budgetSec * 1000
+        try {
+            repeat(jobs.size) {
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0 || answer != null) return@repeat
+                val f = ecs.poll(left, TimeUnit.MILLISECONDS) ?: return@repeat
+                val r = runCatching { f.get() }.getOrNull()
+                if (r != null && answer == null) answer = r
+            }
+        } catch (_: Throwable) {
+        } finally {
+            futures.forEach { it.cancel(true) }
+        }
+        answer?.let { linkCache[vid] = System.currentTimeMillis() to it }
+        return answer
+    }
+
+    /** Warm the cache in the background so the next tap plays instantly. */
+    fun prefetch(vid: String) {
+        if (vid.isBlank() || linkCache.containsKey(vid)) return
+        Thread {
+            runCatching { resolveForStream(vid, budgetSec = 25) }
+        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    /** Drop a cached link that turned out to be dead. */
+    fun invalidate(vid: String) {
+        linkCache.remove(vid)
+    }
+
+    /** cnvmp3 and the Cloudflare worker at the same time; first valid answer wins. */
+    private fun fastRace(vid: String): Resolved? {
+        val ecs = ExecutorCompletionService<Resolved?>(pool)
+        val jobs = listOf<Callable<Resolved?>>(
+            Callable { cnvcx(vid) },
+            Callable { cnvmp3(vid) },
+            Callable { worker(vid) }
+        )
+        val futures = jobs.map { ecs.submit(it) }
+        var answer: Resolved? = null
+        try {
+            repeat(jobs.size) {
+                val f = ecs.poll(150, TimeUnit.SECONDS) ?: return@repeat
+                val r = runCatching { f.get() }.getOrNull()
+                if (r != null && answer == null) answer = r
+                if (answer != null) return@repeat
+            }
+        } catch (_: Throwable) {
+        } finally {
+            futures.forEach { it.cancel(true) }
+        }
+        return answer
+    }
+
+    // ------------------------------------------------------------- cnvmp3
+
+    private fun cnvmp3(vid: String): Resolved? = cnvGate.let { gate ->
+        gate.acquire()
+        try { cnvmp3Inner(vid) } finally { gate.release() }
+    }
+
+    private fun cnvmp3Inner(vid: String): Resolved? {
+        val watch = "https://www.youtube.com/watch?v=$vid"
+
+        cnvSpace()
+        val (infoCode, infoBody) = Net.postFull(
+            CNV_INFO,
+            JSONObject().put("url", watch).put("token", "1234").toString(),
+            timeoutMs = 20000,
+            referer = CNV_REFERER
+        )
+        if (infoCode == 429) {
+            BackendHealth.park("cnvmp3", 90); return null
+        }
+        val title = infoBody?.let { Net.parseObj(it) }?.optString("title", "")?.ifBlank { null }
+
+        // Preferred quality first, then the safe 128k rung the iOS app uses.
+        val ladder = if (quality == 4) listOf(4) else listOf(quality, 4)
+        var conv: JSONObject? = null
+        for (q in ladder) {
+            cnvSpace()
+            val (code, body) = Net.postFull(
+                CNV_CONVERT,
+                JSONObject()
+                    .put("url", watch)
+                    .put("quality", q)
+                    .put("title", title ?: vid)
+                    .put("formatValue", 1)   // 1 = mp3
+                    .toString(),
+                timeoutMs = 150000,
+                referer = CNV_REFERER
+            )
+            if (code == 429) {
+                BackendHealth.park("cnvmp3", 90); return null
+            }
+            val j = body?.let { Net.parseObj(it) }
+            if (j != null && j.optBoolean("success", false)) {
+                conv = j; break
+            }
+        }
+        if (conv == null) return null
+        val link = conv.optString("download_link", "").ifBlank { return null }
+        // No probe here on purpose: converter links expire fast, so the first
+        // request against them should be the real download.
+        return Resolved(link, "mp3", "cnvmp3", "https://cnvmp3.com/", title)
+    }
+
+    // ------------------------------------------------- Cloudflare worker
+
+    private fun worker(vid: String): Resolved? {
+        val ts = System.currentTimeMillis()
+        val first = Net.getJson("$WORKER&v=$vid&f=mp3&_=$ts", 25000) ?: return null
+        if (first.optInt("error", 0) != 0) return null
+
+        first.optString("downloadURL", "").ifBlank { null }?.let { dl ->
+            val decoded = decodeWorkerUrl(dl)
+            return if (Net.probeForAudio(decoded, "https://mp3juice.sc/")) {
+                Resolved(decoded, "mp3", "Mp3Juice", "https://mp3juice.sc/")
+            } else null
+        }
+
+        val progress = first.optString("progressURL", "").ifBlank { null } ?: return null
+        // Poll like `workerPoll`: 1.5 s ticks, generous ceiling for long encodes.
+        repeat(200) {
+            Thread.sleep(1500)
+            val p = Net.getJson(progress, 15000) ?: return@repeat
+            if (p.optInt("error", 0) != 0) return null
+            if (p.optString("status", "") == "download") {
+                val dl = p.optString("downloadURL", "").ifBlank { return null }
+                val decoded = decodeWorkerUrl(dl)
+                return if (Net.probeForAudio(decoded, "https://mp3juice.sc/")) {
+                    Resolved(decoded, "mp3", "Mp3Juice", "https://mp3juice.sc/")
+                } else null
+            }
+        }
+        return null
+    }
+
+    /** Port of `decodeWorkerURL`: the real link hides base64-encoded in `?u=`. */
+    private fun decodeWorkerUrl(s: String): String {
+        if (!s.contains("m=d&u=") && !s.contains("m=p&u=")) return s
+        val u = Regex("[?&]u=([^&]+)").find(s)?.groupValues?.get(1) ?: return s
+        return try {
+            val padded = u + "=".repeat((4 - u.length % 4) % 4)
+            String(android.util.Base64.decode(padded, android.util.Base64.DEFAULT))
+        } catch (_: Throwable) {
+            s
+        }
+    }
+
+    // -------------------------------------------------------------- Piped
+
+    private fun pipedAudio(vid: String): Resolved? {
+        for (base in Registry.piped().take(8)) {
+            val j = Net.getJson("$base/streams/$vid", 9000) ?: continue
+            if (j.has("error")) continue
+            val arr = j.optJSONArray("audioStreams") ?: continue
+            var best: JSONObject? = null
+            var bestScore = -1
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val container = o.optString("container", "").lowercase()
+                val codec = o.optString("codec", "").lowercase()
+                val bonus = if (container.contains("m4a") || container.contains("mp4") ||
+                    codec.contains("aac") || codec.contains("mp4a")
+                ) 1_000_000 else 0
+                val score = bonus + o.optInt("bitrate", 0)
+                if (score > bestScore) {
+                    bestScore = score; best = o
+                }
+            }
+            val url = best?.optString("url", "")?.ifBlank { null } ?: continue
+            if (!Net.probeForAudio(url, "https://piped.video/")) continue
+            val container = best.optString("container", "m4a").lowercase()
+            val ext = if (container.contains("webm") || container.contains("opus")) "webm" else "m4a"
+            return Resolved(url, ext, "Piped", "https://piped.video/", j.optString("title", "").ifBlank { null })
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------- Invidious
+
+    private fun invidiousAudio(vid: String): Resolved? {
+        for (base in Registry.invidious().take(6)) {
+            listOf(
+                "$base/latest_version?id=$vid&itag=140",
+                "$base/latest_version?id=$vid&itag=140&local=true"
+            ).forEach { c ->
+                if (Net.probeForAudio(c, "https://piped.video/", 12000)) {
+                    return Resolved(c, "m4a", "Invidious", "https://piped.video/")
+                }
+            }
+        }
+        return null
+    }
+
+    // ------------------------------------------------- your own yt-dlp box
+
+    /** GET {base}/extract?v={vid} -> {"url": "...", "ext": "m4a"} — CustomExtractor.swift. */
+    /**
+     * cobalt v10/v11 API — `POST /` with `{url, downloadMode:"audio"}`.
+     *
+     * The public instances now demand a Turnstile JWT, but a **self-hosted** instance
+     * does not: it answers `status:"tunnel"|"redirect"` with a direct URL. Pair it with
+     * the bgutil PO-token provider (see SELF-HOSTED-SERVER.md) and YouTube keeps working
+     * even from a datacenter address.
+     */
+    private fun cobalt(vid: String): Resolved? {
+        val base = cobaltUrl.trim().trimEnd('/')
+        if (base.isBlank()) return null
+        val headers = HashMap<String, String>()
+        headers["Accept"] = "application/json"
+        if (cobaltKey.isNotBlank()) headers["Authorization"] = "Api-Key $cobaltKey"
+
+        val body = JSONObject()
+            .put("url", "https://www.youtube.com/watch?v=$vid")
+            .put("downloadMode", "audio")
+            .put("audioFormat", "mp3")
+            .put("filenameStyle", "basic")
+            .toString()
+
+        val (code, raw) = Net.postFull(base, body, 90000, null, headers)
+        if (code == 429) { BackendHealth.park("My cobalt", 60); return null }
+        val j = raw?.let { Net.parseObj(it) } ?: return null
+        val status = j.optString("status", "")
+        val url = when (status) {
+            "tunnel", "redirect", "stream" -> j.optString("url", "")
+            "picker" -> j.optJSONArray("picker")?.optJSONObject(0)?.optString("url", "") ?: ""
+            "local-processing" -> j.optJSONArray("tunnel")?.optString(0) ?: ""
+            else -> ""
+        }
+        if (url.isBlank()) return null
+        return Resolved(url, "mp3", "My cobalt", null, j.optString("filename", "").ifBlank { null })
+    }
+
+    private fun customExtractor(vid: String): Resolved? {
+        val base = customServer.trim().trimEnd('/')
+        if (base.isBlank()) return null
+        val j = Net.getJson("$base/extract?v=$vid", 25000) ?: return null
+        val url = j.optString("url", "").ifBlank { return null }
+        val ext = j.optString("ext", "m4a").ifBlank { "m4a" }
+        if (!Net.probeForAudio(url, null, 15000)) return null
+        return Resolved(url, ext, "My server", null)
+    }
+}
