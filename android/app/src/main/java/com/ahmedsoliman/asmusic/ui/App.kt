@@ -235,8 +235,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                 }
             }
             Box(modifier = Modifier.fillMaxSize()) {
-            androidx.compose.animation.Crossfade(targetState = tab, animationSpec = androidx.compose.animation.core.tween(220), label = "tab") { tab ->
-            when (tab) {
+            androidx.compose.animation.Crossfade(targetState = tab, animationSpec = androidx.compose.animation.core.tween(220), label = "tab") { shown ->
+            when (shown) {
                 0 -> LibraryScreen(app) { showPlayer = true }
                 1 -> DiscoverScreen(app)
                 2 -> PlaylistsScreen(app)
