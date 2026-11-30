@@ -164,7 +164,7 @@ object Catalog {
      * Find a streamable copy of a catalogue track. The search result must still be the
      * same song (title words line up), and the catalogue cover replaces the thumbnail.
      */
-    fun toPlayable(t: Track, budgetSec: Int = 8): SearchResult? {
+    fun toPlayable(t: Track, budgetSec: Long = 8): SearchResult? {
         val hits = runCatching { SearchEngine.search("${t.artist} ${t.title}", budgetSec) }
             .getOrDefault(emptyList())
         val hit = hits.firstOrNull { r ->
