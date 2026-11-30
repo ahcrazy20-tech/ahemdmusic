@@ -81,16 +81,46 @@ object ForYou {
     }
 
     /** True when the library already has this song. */
-    class Owned(library: Library) {
-        private val keys = library.songs.value.map { Dedupe.key(it) }.toHashSet()
-        private val titles = library.songs.value.map { Dedupe.normalize(TitleDoctor.rules(it.title, it.artist).first) }
-            .filter { it.length >= 4 }.toHashSet()
+    /**
+     * Everything the person already has: library songs plus downloads in the queue. A
+     * candidate counts as owned by source video id, by normalised title + artist, by the
+     * same words in another order, or by a near-identical title under the same artist
+     * (also under its Arabic/English alias spellings once the sources have been asked).
+     */
+    class Owned(
+        library: Library,
+        extra: List<Pair<String, String>> = emptyList(),
+        extraVids: Collection<String> = emptyList()
+    ) {
+        private val songs = library.songs.value
+        private val vids = (songs.mapNotNull { it.sourceVid } + extraVids).filter { it.isNotBlank() }.toHashSet()
+        private val pairs = songs.map { it.title to it.artist } + extra
+        private val keys = pairs.map { Dedupe.key(it.first, it.second) }.toHashSet()
+        private val clean = pairs.map { (t, a) -> Dedupe.normalize(TitleDoctor.rules(t, a).first) to Intel.nameKey(a) }
+        private val titles = clean.map { it.first }.filter { it.length >= 4 }.toHashSet()
+        private val tokens = clean.map { tokenKey(it.first) }.filter { it.contains(' ') }.toHashSet()
+        private val byArtist: Map<String, List<Set<String>>> = clean.groupBy({ it.second }, { Catalog.words(it.first) })
+
+        private fun tokenKey(t: String) = t.split(' ').filter { it.isNotBlank() }.sorted().joinToString(" ")
+
         fun has(title: String, artist: String): Boolean {
             if (Dedupe.key(title, artist) in keys) return true
             val t = Dedupe.normalize(TitleDoctor.rules(title, artist).first)
-            return t.length >= 4 && t in titles
+            if (t.length >= 4 && t in titles) return true
+            if (tokenKey(t).let { it.contains(' ') && it in tokens }) return true
+            val w = Catalog.words(t)
+            if (w.size < 2) return false
+            val ak = HashSet<String>()
+            ak.add(Intel.nameKey(artist))
+            Intel.cachedInfo(artist)?.let { ak.addAll(it.keys) }
+            return ak.any { k ->
+                byArtist[k]?.any { o ->
+                    kotlin.math.abs(o.size - w.size) <= 1 && o.intersect(w).size.toDouble() / minOf(o.size, w.size) >= 0.85
+                } == true
+            }
         }
-        fun has(r: SearchResult) = has(r.title, r.artist)
+
+        fun has(r: SearchResult): Boolean = (r.vid.isNotBlank() && r.vid in vids) || has(r.title, r.artist)
     }
 
     // --------------------------------------------------------------- refresh

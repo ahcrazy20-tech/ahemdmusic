@@ -97,11 +97,31 @@ class Follow(ctx: Context) {
 
     fun removeFromFeed(item: FeedItem) = saveFeed(_feed.value.filterNot { it.result.vid == item.result.vid && it.result.title == item.result.title })
 
+    /** "Hamaki - Ewaa Tensany | Official … - حماقي" → "Ewaa Tensany", artist kept clean. */
+    private fun tidy(r: SearchResult, artistName: String): SearchResult {
+        var (t, a) = TitleDoctor.rules(r.title, r.artist.ifBlank { artistName })
+        if (t.any { it in 'A'..'Z' || it in 'a'..'z' }) {
+            t = t.replace(Regex("\\s*[-–|]\\s*[\\u0600-\\u06FF\\s]{2,40}$"), "")
+        }
+        t = t.replace(Regex("[\\s.…]+$"), "")
+        val (t2, a2) = TitleParse.split(t, a, false)
+        return r.copy(
+            title = t2.ifBlank { r.title },
+            artist = if (TagFixer.suspicious(a2)) artistName else a2
+        )
+    }
+
+    /** Drops what the person already owns or downloaded (called after every download). */
+    fun pruneOwned(owned: ForYou.Owned) {
+        val keep = _feed.value.filterNot { owned.has(it.result) }
+        if (keep.size != _feed.value.size) saveFeed(keep)
+    }
+
     private fun loadFeed(): List<FeedItem> = runCatching {
         val arr = JSONArray(p.getString("feed", "[]"))
         (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
             FeedItem(
-                ForYou.resultFrom(o.getJSONObject("r")),
+                tidy(ForYou.resultFrom(o.getJSONObject("r")), o.optString("a")),
                 o.optString("a"), o.optString("d"), o.optString("k"),
                 o.optLong("f"), o.optBoolean("n")
             )
@@ -141,8 +161,6 @@ class Follow(ctx: Context) {
             val newSeen = ArrayList<String>()
             val found = ArrayList<FeedItem>()
             val now = System.currentTimeMillis()
-            val cutoff = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                .format(java.util.Date(now - 120L * 86_400_000))
             val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
 
             names.forEachIndexed { i, name ->
@@ -150,18 +168,34 @@ class Follow(ctx: Context) {
                 val a = Catalog.findArtist(name)
                 var got = 0
                 if (a != null) {
-                    Catalog.releases(a, 12)
-                        .filter { it.date >= cutoff && "rel:${it.id}" !in known }
-                        .take(3)
-                        .forEach { rel ->
-                            newSeen.add("rel:${rel.id}")
-                            val tracks = Catalog.albumTracks(rel, if (rel.type == "single") 1 else 3)
-                            tracks.filterNot { owned.has(it.title, it.artist) }.forEach { t ->
-                                Catalog.toPlayable(t)?.let { r ->
-                                    found.add(FeedItem(r, a.name, rel.date, rel.type, now, true)); got++
+                    // newest first; a release whose songs you already have is skipped and
+                    // the search keeps going further back until fresh songs turn up
+                    for (rel in Catalog.releases(a, 40).filter { "rel:${it.id}" !in known }.take(10)) {
+                        if (got >= 4) break
+                        newSeen.add("rel:${rel.id}")
+                        val tracks = Catalog.albumTracks(rel, if (rel.type == "single") 1 else 3)
+                        for (t in tracks.filterNot { owned.has(it.title, it.artist) }) {
+                            Catalog.toPlayable(t)?.let { r ->
+                                if (!owned.has(r)) {
+                                    found.add(FeedItem(tidy(r, a.name), a.name, rel.date, rel.type, now, true)); got++
                                 }
                             }
                         }
+                    }
+                    if (got == 0) {
+                        // nothing new in the albums: songs of theirs you don't have yet
+                        for (t in Catalog.topTracks(a, 40)) {
+                            val k = "trk:${a.id}:${Dedupe.normalize(t.title)}"
+                            if (got >= 3) break
+                            if (k in known || owned.has(t.title, t.artist)) continue
+                            Catalog.toPlayable(t)?.let { r ->
+                                if (!owned.has(r)) {
+                                    newSeen.add(k)
+                                    found.add(FeedItem(tidy(r, a.name), a.name, "", "song", now, true)); got++
+                                }
+                            }
+                        }
+                    }
                 }
                 if (a == null || (got == 0 && known.none { it.startsWith("art:${a.id}") })) {
                     // fallback for names the catalogue doesn't know
@@ -172,7 +206,7 @@ class Follow(ctx: Context) {
                             it.vid.ifBlank { it.title } !in known && !owned.has(it)
                     }.take(if (a == null) 4 else 2).forEach { r ->
                         newSeen.add(r.vid.ifBlank { r.title })
-                        found.add(FeedItem(r, name, "", "song", now, true))
+                        found.add(FeedItem(tidy(r, name), name, "", "song", now, true))
                     }
                 }
                 if (a != null) newSeen.add("art:${a.id}")
@@ -180,9 +214,9 @@ class Follow(ctx: Context) {
             markSeen(newSeen)
             p.edit().putLong("last_check", now).apply()
             val existing = _feed.value
-            val fresh = found.filter { f -> existing.none { it.result.vid == f.result.vid && f.result.vid.isNotBlank() } }
+            val fresh = found.filter { f -> existing.none { it.result.vid == f.result.vid && f.result.vid.isNotBlank() } && !owned.has(f.result) }
                 .distinctBy { it.result.vid.ifBlank { it.result.title } }
-            if (fresh.isNotEmpty()) saveFeed(fresh + existing)
+            saveFeed((fresh + existing).filterNot { owned.has(it.result) })
             return fresh
         } finally {
             checking = false

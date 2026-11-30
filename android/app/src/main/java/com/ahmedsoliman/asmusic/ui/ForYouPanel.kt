@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
+import com.ahmedsoliman.asmusic.core.DlState
 import com.ahmedsoliman.asmusic.core.Catalog
 import com.ahmedsoliman.asmusic.core.ForYou
 import com.ahmedsoliman.asmusic.core.SearchResult
@@ -70,7 +71,7 @@ fun LazyListScope.forYouItems(app: AsMusicApp, onSearch: (String) -> Unit) {
 private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
     val feed by ForYou.feed.collectAsState()
     val busy by ForYou.busy.collectAsState()
-    val releases by app.follow.feed.collectAsState()
+    val rawReleases by app.follow.feed.collectAsState()
     val followed by app.follow.followed.collectAsState()
     val songs by app.library.songs.collectAsState()
     val tasks by app.downloads.tasks.collectAsState()
@@ -87,10 +88,25 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         if (ForYou.stale()) withContext(Dispatchers.IO) { ForYou.refresh(app.library, app.ai, app.follow) }
     }
     // Seeing the feed clears its "new" marks (and the notification count).
-    LaunchedEffect(releases.count { it.fresh }) {
-        if (releases.any { it.fresh }) { delay(4000); app.follow.markFeedSeen() }
+    LaunchedEffect(rawReleases.count { it.fresh }) {
+        if (rawReleases.any { it.fresh }) { delay(4000); app.follow.markFeedSeen() }
     }
 
+    val ownedNow = remember(songs, tasks) {
+        val live = tasks.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }
+        ForYou.Owned(app.library, live.map { it.title to it.artist }, live.map { it.vid })
+    }
+    val releases = remember(rawReleases, ownedNow) { rawReleases.filterNot { ownedNow.has(it.result) } }
+    // everything shown was downloaded: go and find the next songs
+    LaunchedEffect(releases.isEmpty(), followed.size, songs.size) {
+        if (releases.isEmpty() && followed.isNotEmpty() && !checking &&
+            System.currentTimeMillis() - app.follow.lastCheck() > 10 * 60_000L
+        ) {
+            checking = true
+            withContext(Dispatchers.IO) { runCatching { app.follow.checkReleases(app.library) { } } }
+            checking = false
+        }
+    }
     val nowVid = (app.player.currentStreamResult?.vid).takeIf { current?.id?.startsWith("stream:") == true }
     val queued = remember(tasks) { tasks.map { it.vid }.toHashSet() }
     fun play(list: List<SearchResult>, i: Int) { app.player.setRadioMode(true); app.player.playOnline(list, i) }
@@ -250,7 +266,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                 if (songs.isEmpty()) "Play a few songs and Tarab learns your taste." else "Tap refresh to build them."
             )
         } else {
-            f.sections.forEach { sec ->
+            f.sections.map { it.copy(items = it.items.filterNot { r -> ownedNow.has(r) }) }.filter { it.items.isNotEmpty() }.forEach { sec ->
                 SectionTitle(sec.title, sec.subtitle) {
                     Row {
                         IconButton(onClick = { play(sec.items, 0) }) {

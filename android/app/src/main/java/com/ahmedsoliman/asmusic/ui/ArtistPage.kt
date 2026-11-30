@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ahmedsoliman.asmusic.AsMusicApp
+import com.ahmedsoliman.asmusic.core.Dedupe
 import com.ahmedsoliman.asmusic.core.Catalog
 import com.ahmedsoliman.asmusic.core.ForYou
 import com.ahmedsoliman.asmusic.core.SearchResult
@@ -80,7 +81,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
             val a = Catalog.findArtist(name)
             artist = a
             if (a != null) {
-                top = Catalog.topTracks(a, 12)
+                top = Catalog.topTracks(a, 40)
                 albums = Catalog.releases(a, 20)
             } else { top = emptyList(); albums = emptyList() }
         }
@@ -154,7 +155,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                     }
 
                     item { Text("Top songs", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 6.dp)) }
-                    val t = top
+                    val t = top?.filterNot { owned.has(it.title, it.artist) }?.take(12)
                     if (t == null) items(5) { SkeletonRow() }
                     else if (t.isEmpty()) item { FancyEmpty(AsIcons.Search, "No catalogue info", "Couldn't find $name online.") }
                     else items(t.size) { i ->
@@ -168,7 +169,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                             Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(28.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(tr.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                tr.album?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                (tr.album?.takeIf { Dedupe.normalize(it) != Dedupe.normalize(tr.title) } ?: name).let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (have) Icon(AsIcons.Check, "In your library", tint = MaterialTheme.colorScheme.primary)
                             else IconButton(onClick = { resolve(tr) { r -> app.downloads.enqueue(r); note = "Downloading ${tr.title}" } }) {
