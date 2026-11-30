@@ -1,26 +1,44 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +47,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
@@ -38,6 +61,7 @@ import com.ahmedsoliman.asmusic.core.SearchEngine
 import com.ahmedsoliman.asmusic.core.SearchResult
 import com.ahmedsoliman.asmusic.core.formatDuration
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,11 +80,22 @@ private object DiscoverStore {
     var aiNote by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
     var lastQuery by mutableStateOf("")
+    var aiMode by mutableStateOf(false)
+    var filter by mutableStateOf(0)
 
     fun clear() {
         query = ""; results = emptyList(); aiPrompt = ""; aiNote = null; error = null; lastQuery = ""
+        filter = 0
     }
 }
+
+/** Result filters: label and test. */
+private val resultFilters: List<Pair<String, (SearchResult) -> Boolean>> = listOf(
+    "All" to { _ -> true },
+    "Songs" to { r -> r.durationSec == 0 || r.durationSec in 60..600 },
+    "Long mixes" to { r -> r.durationSec > 600 },
+    "Direct download" to { r -> r.source == "SoundCloud" || r.source == "Archive" || r.source == "cnv.cx" }
+)
 
 @Composable
 fun DiscoverScreen(app: AsMusicApp) {
@@ -69,18 +104,34 @@ fun DiscoverScreen(app: AsMusicApp) {
     var aiPrompt by DiscoverStore::aiPrompt
     var aiNote by DiscoverStore::aiNote
     var error by DiscoverStore::error
+    var aiMode by DiscoverStore::aiMode
+    var filter by DiscoverStore::filter
     var searching by remember { mutableStateOf(false) }
     var aiBusy by remember { mutableStateOf(false) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var focused by remember { mutableStateOf(false) }
     val tasks by app.downloads.tasks.collectAsState()
+    val history by app.prefs.searchHistory.collectAsState()
+    val current by app.player.current.collectAsState()
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
 
-    fun runSearch() {
-        val q = query.trim()
+    fun runSearch(text: String = query) {
+        val q = text.trim()
         if (q.isEmpty() || searching) return
+        query = q
         searching = true
         error = null
+        filter = 0
+        app.prefs.addSearch(q)
         scope.launch {
-            val found = withContext(Dispatchers.IO) { SearchEngine.search(q) }
+            // Results appear as each engine answers (YouTube's own API is usually
+            // first, in about a second); the final list replaces them when all are in.
+            val found = withContext(Dispatchers.IO) {
+                SearchEngine.searchProgressive(q) { partial ->
+                    scope.launch(Dispatchers.Main) { if (searching) results = partial }
+                }
+            }
             results = found
             DiscoverStore.lastQuery = q
             searching = false
@@ -165,137 +216,220 @@ fun DiscoverScreen(app: AsMusicApp) {
         }
     }
 
+    // Live suggestions while typing (debounced; only in search mode).
+    LaunchedEffect(query, aiMode, focused) {
+        if (aiMode || !focused || query.trim().length < 2) { suggestions = emptyList(); return@LaunchedEffect }
+        delay(250)
+        suggestions = withContext(Dispatchers.IO) { SearchEngine.suggest(query) }
+    }
+
+    fun submit() {
+        focus.clearFocus()
+        suggestions = emptyList()
+        if (aiMode) runAi() else runSearch()
+    }
+
+    // Speak the command instead of typing it — the recogniser is the system one,
+    // so it handles Arabic and English without any extra permission.
+    val speech = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val said = res.data
+            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+        if (!said.isNullOrBlank()) {
+            if (aiMode) { aiPrompt = said; runAi() } else runSearch(said)
+        }
+    }
+
+    val shown = remember(results, filter) { results.filter(resultFilters[filter].second) }
+    val nowVid = current?.id?.removePrefix("stream:")
+
     Column(modifier = Modifier.fillMaxSize()) {
+        // ---------------------------------------------------------------- header
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = aiPrompt,
-                onValueChange = { aiPrompt = it },
-                singleLine = true,
-                label = { Text("Ask AI: \"شغّل حاجة هادية\" · \"download El Ayam\"") },
-                modifier = Modifier.weight(1f)
-            )
-            // Speak the command instead of typing it — the recogniser is the system
-            // one, so it handles Arabic and English without any extra permission.
-            val speech = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-            ) { res ->
-                val said = res.data
-                    ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-                    ?.firstOrNull()
-                    ?.trim()
-                if (!said.isNullOrBlank()) {
-                    aiPrompt = said
-                    runAi()
-                }
-            }
-            IconButton(onClick = {
-                val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(
-                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                    )
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "قول أمرك…")
-                runCatching { speech.launch(i) }
-            }) {
-                Icon(AsIcons.Search, contentDescription = "Speak a command")
-            }
-            Button(onClick = { runAi() }, enabled = !aiBusy) {
-                Icon(AsIcons.Sparkles, contentDescription = "Ask AI")
-            }
-        }
-        aiNote?.let {
             Text(
-                it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-            )
-        }
-        if (aiBusy) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text("Search songs to download") },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                        Icon(AsIcons.Close, contentDescription = "Clear the box")
-                    }
-                },
+                "Discover",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
                 modifier = Modifier.weight(1f)
             )
-            Button(onClick = { runSearch() }, enabled = !searching) {
-                Icon(AsIcons.Search, contentDescription = "Search")
-            }
-            // Results now survive leaving the tab, so there is an explicit way to drop them.
-            if (results.isNotEmpty() || query.isNotEmpty()) {
-                OutlinedButton(onClick = { DiscoverStore.clear() }) { Text("Clear") }
+            if (results.isNotEmpty() || query.isNotEmpty() || aiNote != null) {
+                TextButton(onClick = { DiscoverStore.clear(); suggestions = emptyList() }) { Text("Clear") }
             }
         }
 
-        if (results.isNotEmpty()) {
+        // Search / Ask AI switch
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ModeChip("Search", AsIcons.Search, !aiMode) { aiMode = false }
+            ModeChip("Ask AI", AsIcons.Sparkles, aiMode) { aiMode = true }
+        }
+
+        // ---------------------------------------------------------------- search bar
+        val text = if (aiMode) aiPrompt else query
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp)
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.padding(start = 18.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "${results.size} results",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    if (aiMode) AsIcons.Sparkles else AsIcons.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
                 )
-                OutlinedButton(onClick = { app.downloads.enqueueAll(results.take(10)) }) {
-                    Text("Download top 10")
+                Box(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    if (text.isEmpty()) {
+                        Text(
+                            if (aiMode) "شغّل حاجة هادية · download El Ayam" else "Songs, artists, أغاني…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = text,
+                        onValueChange = { if (aiMode) aiPrompt = it else query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submit() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focused = it.isFocused }
+                    )
+                }
+                if (text.isNotEmpty()) {
+                    IconButton(onClick = { if (aiMode) aiPrompt = "" else query = "" }) {
+                        Icon(AsIcons.Close, contentDescription = "Clear the box", modifier = Modifier.size(20.dp))
+                    }
+                }
+                IconButton(onClick = {
+                    val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(
+                            android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                        )
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "قول أمرك…")
+                    runCatching { speech.launch(i) }
+                }) {
+                    Icon(AsIcons.Mic, contentDescription = "Speak", tint = MaterialTheme.colorScheme.primary)
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !searching && !aiBusy) { submit() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (searching || aiBusy) CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        ) else Icon(AsIcons.Arrow, contentDescription = "Go", modifier = Modifier.size(22.dp))
+                    }
                 }
             }
+        }
+
+        // Autocomplete
+        AnimatedVisibility(visible = suggestions.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column {
+                    suggestions.forEach { s ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { focus.clearFocus(); suggestions = emptyList(); runSearch(s) }
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                AsIcons.Search, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Text(s, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        aiNote?.let {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        AsIcons.Sparkles, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (aiBusy || (searching && results.isNotEmpty())) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(CircleShape)
+            )
         }
 
         when {
-            searching -> Column(
-                modifier = Modifier.fillMaxWidth().padding(32.dp),
+            searching && results.isEmpty() -> Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 CircularProgressIndicator()
-                Text("Racing mirrors…", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Searching YouTube, SoundCloud, Archive and mirrors…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
-            error != null -> EmptyState("Nothing came back", error!!)
+            error != null && results.isEmpty() -> EmptyState("Nothing came back", error!!)
 
-            results.isEmpty() -> EmptyState(
-                "Discover",
-                "Type an artist or a song and hit search — results come from YouTube's own API " +
-                    "with Piped, Invidious and mp3juice racing alongside it. Or ask the AI for ideas " +
-                    "and it will queue the searches for you."
+            results.isEmpty() -> StartPanel(
+                history = history,
+                onPick = { runSearch(it) },
+                onRemove = { app.prefs.removeSearch(it) },
+                onClearAll = { app.prefs.clearSearchHistory() }
             )
 
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
                     // Pre-resolve the first few hits in the background: tapping one
                     // then starts playing immediately instead of resolving on demand.
-                    androidx.compose.runtime.LaunchedEffect(results.firstOrNull()?.vid) {
+                    LaunchedEffect(results.firstOrNull()?.vid) {
                         results.take(3).forEach { r ->
                             if (r.directUrl == null) com.ahmedsoliman.asmusic.core.Resolver.prefetch(r.vid)
                         }
@@ -303,84 +437,236 @@ fun DiscoverScreen(app: AsMusicApp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        resultFilters.forEachIndexed { i, (label, test) ->
+                            val n = results.count(test)
+                            if (i == 0 || n > 0) FilterChip(
+                                selected = filter == i,
+                                onClick = { filter = i },
+                                label = { Text(if (i == 0) "$label · ${results.size}" else "$label · $n") },
+                                shape = CircleShape,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(onClick = { app.player.playOnline(results, 0) }) {
-                            Icon(AsIcons.Play, contentDescription = null)
-                            Text("  Play all online")
+                        FilledTonalButton(
+                            onClick = { app.player.playOnline(shown, 0) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("  Play all")
                         }
-                        OutlinedButton(onClick = { app.downloads.enqueueAll(results.take(20)) }) {
-                            Icon(AsIcons.Download, contentDescription = null)
-                            Text("  Download all")
+                        OutlinedButton(onClick = { app.downloads.enqueueAll(shown.take(10)) }) {
+                            Icon(AsIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(" Top 10")
+                        }
+                        OutlinedButton(onClick = { app.downloads.enqueueAll(shown.take(20)) }) {
+                            Text("All")
                         }
                     }
                     Text(
                         "Tap a song to listen instantly — nothing is saved unless you tap ↓.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
                 }
-                itemsIndexed(results, key = { i, r -> r.vid + "#" + i }) { rowIndex, r ->
+                itemsIndexed(shown, key = { i, r -> r.vid + "#" + i }) { rowIndex, r ->
                     val queued = tasks.any { it.vid == r.vid }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { app.player.playOnline(results, rowIndex) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ArtTile(seed = r.title, size = 46)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 12.dp)
-                        ) {
-                            Text(
-                                r.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.Medium,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                if (r.durationSec > 0) "${r.artist} · ${formatDuration(r.durationSec)}" else r.artist,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            // Which source this came from — SoundCloud and Archive
-                            // results download directly, with no converter involved.
-                            if (r.source == "SoundCloud" || r.source == "Archive") {
-                                Text(
-                                    "${r.source} · direct download",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        IconButton(onClick = { app.player.playOnline(results, rowIndex) }) {
-                            Icon(
-                                AsIcons.Play,
-                                contentDescription = "Play online",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(onClick = { app.downloads.enqueue(r) }, enabled = !queued) {
-                            Icon(
-                                if (queued) AsIcons.Check else AsIcons.Download,
-                                contentDescription = "Download",
-                                tint = if (queued) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                    ResultRow(
+                        r = r,
+                        playing = r.vid == nowVid,
+                        queued = queued,
+                        onPlay = { app.player.playOnline(shown, rowIndex) },
+                        onDownload = { app.downloads.enqueue(r) }
+                    )
                 }
-                item { Column(Modifier.height(24.dp)) {} }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
+    }
+}
+
+@Composable
+private fun ModeChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, fontWeight = FontWeight.SemiBold) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+        )
+    )
+}
+
+/** What Discover shows before a search: recent searches and a short how-to. */
+@Composable
+private fun StartPanel(
+    history: List<String>,
+    onPick: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (history.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Recent searches",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onClearAll) { Text("Clear all") }
+                }
+            }
+            itemsIndexed(history, key = { _, h -> h }) { _, h ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(h) }
+                        .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        AsIcons.History, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(h, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = { onRemove(h) }) {
+                        Icon(
+                            AsIcons.Close, contentDescription = "Remove",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Find any song", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Search runs YouTube's own API, SoundCloud, Internet Archive and several mirrors " +
+                            "at once, then puts the best matches first. Arabic spelling variants count as " +
+                            "the same word.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Switch to Ask AI to say what you want: \"شغّل حاجة هادية\", \"radio Amr Diab\", " +
+                            "\"download El Ayam\". The mic works in both modes.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(
+    r: SearchResult,
+    playing: Boolean,
+    queued: Boolean,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else androidx.compose.ui.graphics.Color.Transparent
+            )
+            .clickable(onClick = onPlay)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ResultArt(r, size = 56)
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                r.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    r.artist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (r.source.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    SourceBadge(r.source)
+                }
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = if (queued) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (queued) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(42.dp).clip(CircleShape).clickable(enabled = !queued, onClick = onDownload)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (queued) AsIcons.Check else AsIcons.Download,
+                    contentDescription = if (queued) "Queued" else "Download",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceBadge(source: String) {
+    val direct = source == "SoundCloud" || source == "Archive" || source == "cnv.cx"
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (direct) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        contentColor = if (direct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Text(
+            source,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            maxLines = 1
+        )
     }
 }

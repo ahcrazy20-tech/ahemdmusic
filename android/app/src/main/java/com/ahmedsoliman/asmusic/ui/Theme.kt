@@ -13,6 +13,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * A theme here is a full palette, not just an accent: two gradient stops for the
@@ -120,9 +124,41 @@ fun AsMusicTheme(
     }
 
     CompositionLocalProvider(LocalAppGradient provides gradient) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = AsTypography, shapes = AsShapes) {
+            // The screens sit on the gradient Box, not on a Surface, so without this
+            // every Text that doesn't set a colour fell back to black — that is what
+            // made song titles in Discover and the mini player nearly invisible.
+            CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides scheme.onBackground,
+                content = content
+            )
+        }
     }
 }
+
+private val baseType = androidx.compose.material3.Typography()
+
+/** Bolder, tighter headings; body text unchanged so Arabic stays easy to read. */
+val AsTypography = androidx.compose.material3.Typography(
+    displaySmall = baseType.displaySmall.copy(fontWeight = FontWeight.Black),
+    headlineLarge = baseType.headlineLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
+    headlineMedium = baseType.headlineMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
+    headlineSmall = baseType.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.25).sp),
+    titleLarge = baseType.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = baseType.titleMedium.copy(fontWeight = FontWeight.Bold),
+    titleSmall = baseType.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = baseType.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    labelMedium = baseType.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+)
+
+/** Softer, rounder corners everywhere (buttons, cards, dialogs, sheets). */
+val AsShapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
+)
 
 private fun Color.blend(other: Color, f: Float) = Color(
     red + (other.red - red) * f,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,11 +64,19 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            "Library",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
+        )
         OutlinedTextField(
             value = query,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            leadingIcon = { Icon(AsIcons.Search, contentDescription = null) },
             onValueChange = { query = it; smartResult = null; smartNote = "" },
             singleLine = true,
-            label = { Text("Search your library") },
+            placeholder = { Text("Search your library") },
             trailingIcon = {
                 // Ask in your own words: "the sad one I got last Ramadan"
                 IconButton(
@@ -131,27 +140,40 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 "${visible.size} song${if (visible.size == 1) "" else "s"}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                "Shuffle all",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clickable {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = {
+                        if (visible.isNotEmpty()) {
+                            app.player.play(visible, 0)
+                            openPlayer()
+                        }
+                    },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Play")
+                }
+                Button(
+                    onClick = {
                         if (visible.isNotEmpty()) {
                             app.player.play(visible.shuffled(), 0)
                             openPlayer()
                         }
-                    }
-                    .padding(start = 8.dp)
-            )
+                    },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Icon(AsIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Shuffle")
+                }
+            }
         }
 
         if (visible.isEmpty()) {

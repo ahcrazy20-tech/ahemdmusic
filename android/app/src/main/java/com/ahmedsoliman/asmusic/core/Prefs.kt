@@ -18,6 +18,31 @@ class Prefs(ctx: Context) {
     private val _dynamicColor = MutableStateFlow(p.getBoolean("dynamic_color", false))
     val dynamicColor: StateFlow<Boolean> = _dynamicColor
 
+    // Recent Discover searches, newest first (one per line in prefs).
+    private val _searchHistory = MutableStateFlow(
+        (p.getString("search_history", "") ?: "").split('\n').filter { it.isNotBlank() }
+    )
+    val searchHistory: StateFlow<List<String>> = _searchHistory
+
+    fun addSearch(q: String) {
+        val t = q.trim()
+        if (t.isEmpty()) return
+        val list = (listOf(t) + _searchHistory.value.filterNot { it.equals(t, ignoreCase = true) }).take(12)
+        _searchHistory.value = list
+        p.edit().putString("search_history", list.joinToString("\n")).apply()
+    }
+
+    fun removeSearch(q: String) {
+        val list = _searchHistory.value.filterNot { it == q }
+        _searchHistory.value = list
+        p.edit().putString("search_history", list.joinToString("\n")).apply()
+    }
+
+    fun clearSearchHistory() {
+        _searchHistory.value = emptyList()
+        p.edit().remove("search_history").apply()
+    }
+
     fun setThemeMode(v: String) { _themeMode.value = v; p.edit().putString("theme_mode", v).apply() }
     fun setDynamicColor(v: Boolean) { _dynamicColor.value = v; p.edit().putBoolean("dynamic_color", v).apply() }
 

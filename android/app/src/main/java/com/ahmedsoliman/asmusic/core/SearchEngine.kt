@@ -27,7 +27,19 @@ object SearchEngine {
     private val deadMirrors = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /** Runs all engines at once; returns as soon as they finish or the budget expires. */
-    fun search(query: String, budgetSec: Long = 12): List<SearchResult> {
+    fun search(query: String, budgetSec: Long = 12): List<SearchResult> =
+        searchProgressive(query, budgetSec, null)
+
+    /**
+     * Same engines and budget as [search], but [onPartial] gets the merged, ranked list
+     * every time another engine answers, so the screen can show YouTube's results in
+     * about a second instead of waiting for the slowest mirror. Called on a worker thread.
+     */
+    fun searchProgressive(
+        query: String,
+        budgetSec: Long = 12,
+        onPartial: ((List<SearchResult>) -> Unit)?
+    ): List<SearchResult> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
 
@@ -41,25 +53,117 @@ object SearchEngine {
             Callable { runCatching { Sources.Archive.search(q) }.getOrDefault(emptyList()) }
         )
 
-        val results = ArrayList<List<SearchResult>>()
-        try {
-            val futures = pool.invokeAll(jobs, budgetSec, TimeUnit.SECONDS)
-            futures.forEach { f ->
-                results.add(runCatching { if (f.isCancelled) emptyList() else f.get() }.getOrDefault(emptyList()))
+        // Keep each engine's answer in its own slot so the merge order stays the
+        // original source order no matter which engine finishes first.
+        val slots = arrayOfNulls<List<SearchResult>>(jobs.size)
+        val done = java.util.concurrent.ExecutorCompletionService<Pair<Int, List<SearchResult>>>(pool)
+        val futures = try {
+            jobs.mapIndexed { i, job ->
+                done.submit {
+                    i to runCatching { job.call() }.getOrDefault(emptyList())
+                }
             }
         } catch (_: Throwable) {
             return emptyList()
         }
 
-        val seen = HashSet<String>()
-        val out = ArrayList<SearchResult>()
-        results.forEach { list ->
-            list.forEach { r ->
-                if (seen.add(r.vid)) out.add(r)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(budgetSec)
+        repeat(jobs.size) {
+            val left = deadline - System.nanoTime()
+            if (left <= 0) return@repeat
+            val f = runCatching { done.poll(left, TimeUnit.NANOSECONDS) }.getOrNull() ?: return@repeat
+            val (i, list) = runCatching { f.get() }.getOrNull() ?: return@repeat
+            slots[i] = list
+            if (onPartial != null && list.isNotEmpty()) {
+                val partial = rank(q, slots.filterNotNull())
+                runCatching { onPartial(partial) }
             }
         }
-        return out
+        futures.forEach { if (!it.isDone) it.cancel(true) }
+        return rank(q, slots.filterNotNull())
     }
+
+    // ------------------------------------------------------- ranking
+
+    private val junkWords = listOf(
+        "live", "cover", "remix", "karaoke", "instrumental", "8d", "slowed", "reverb",
+        "sped up", "nightcore", "reaction", "lyrics video", "tutorial", "بث مباشر",
+        "كاريوكي", "ريمكس", "موسيقى فقط", "بدون موسيقى", "حفلة", "لايف"
+    )
+
+    /**
+     * Merges every engine's list (de-duplicated by video id, exactly as before) and then
+     * orders it by how well each hit matches what was typed: words of the query found in
+     * the title/artist (Arabic spelling variants count as the same word), a song-like
+     * length, being returned by several engines, and not being a cover/live/remix unless
+     * the query asked for one. Engine order breaks ties, so nothing is ever dropped.
+     */
+    fun rank(query: String, lists: List<List<SearchResult>>): List<SearchResult> {
+        val seen = LinkedHashMap<String, SearchResult>()
+        val hits = HashMap<String, Int>()
+        lists.forEach { list ->
+            list.forEach { r ->
+                if (!seen.containsKey(r.vid)) seen[r.vid] = r
+                hits[r.vid] = (hits[r.vid] ?: 0) + 1
+            }
+        }
+        // A song uploaded by several channels shows up under several ids; count those too.
+        val keyHits = HashMap<String, Int>()
+        seen.values.forEach { r ->
+            val k = Dedupe.normalize(r.title)
+            keyHits[k] = (keyHits[k] ?: 0) + 1
+        }
+
+        val nq = Dedupe.normalize(query)
+        val words = nq.split(' ').filter { it.length >= 2 }
+        val qLower = query.lowercase()
+        val askedForJunk = junkWords.filter { qLower.contains(it) }.toSet()
+
+        val scored = seen.values.mapIndexed { order, r ->
+            val hay = Dedupe.normalize(r.title + " " + r.artist)
+            var score = 0.0
+            if (words.isNotEmpty()) {
+                val matched = words.count { hay.contains(it) }
+                score += 10.0 * matched / words.size
+                if (hay.contains(nq)) score += 4.0
+            }
+            val d = r.durationSec
+            score += when {
+                d == 0 -> 0.0
+                d in 90..480 -> 2.0
+                d in 60..720 -> 0.5
+                d > 1200 -> -2.0
+                else -> -0.5
+            }
+            score += 1.5 * ((hits[r.vid] ?: 1) - 1).coerceAtMost(3)
+            score += 0.5 * ((keyHits[Dedupe.normalize(r.title)] ?: 1) - 1).coerceAtMost(4)
+            val tLower = r.title.lowercase()
+            if (junkWords.any { it !in askedForJunk && tLower.contains(it) }) score -= 3.0
+            if (tLower.contains("official") || r.title.contains("رسمي")) score += 1.0
+            // Earlier engines are the more reliable ones; keep that as a gentle tiebreak.
+            score -= order * 0.01
+            r to score
+        }
+        return scored.sortedByDescending { it.second }.map { it.first }
+    }
+
+    // ------------------------------------------------------- suggestions
+
+    /** YouTube's own autocomplete, for the suggestions under the search box. */
+    fun suggest(query: String): List<String> {
+        val q = query.trim()
+        if (q.length < 2) return emptyList()
+        val raw = Net.getString(
+            "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&ie=utf-8&oe=utf-8&q=${Net.enc(q)}",
+            4000
+        ) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw).optJSONArray(1) ?: return emptyList()
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.take(8)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun hasArabic(s: String) = s.any { it in '\u0600'..'\u06FF' }
 
     // ------------------------------------------------------- 1. YouTube InnerTube
 
@@ -72,8 +176,10 @@ object SearchEngine {
                     "client", JSONObject()
                         .put("clientName", "WEB")
                         .put("clientVersion", "2.20240401.00.00")
-                        .put("hl", "en")
-                        .put("gl", "US")
+                        // Arabic queries get Arabic-region results (Egypt has the
+                        // biggest Arabic music catalogue); everything else stays US.
+                        .put("hl", if (hasArabic(query)) "ar" else "en")
+                        .put("gl", if (hasArabic(query)) "EG" else "US")
                 )
             )
             .put("query", query)

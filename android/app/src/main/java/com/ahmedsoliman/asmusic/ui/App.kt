@@ -2,6 +2,7 @@ package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
@@ -77,7 +78,7 @@ fun AppRoot(app: AsMusicApp) {
         Triple("Library", AsIcons.LibraryMusic, 0),
         Triple("Discover", AsIcons.Search, 1),
         Triple("Lists", AsIcons.Playlist, 2),
-        Triple("Magic", AsIcons.Download, 3),
+        Triple("Downloads", AsIcons.Download, 3),
         Triple("Browser", AsIcons.Globe, 4),
         Triple("Settings", AsIcons.Settings, 5)
     )
@@ -94,7 +95,12 @@ fun AppRoot(app: AsMusicApp) {
                 val buffering by app.player.buffering.collectAsState()
                 val streaming by app.player.streaming.collectAsState()
                 if (buffering != null) {
-                    Surface(color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
                         Text(
                             buffering!!,
                             modifier = Modifier
@@ -105,7 +111,12 @@ fun AppRoot(app: AsMusicApp) {
                         )
                     }
                 } else if (streaming && current != null) {
-                    Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -141,7 +152,12 @@ fun AppRoot(app: AsMusicApp) {
                 }
                 val sleepLeft by app.player.sleepLeft.collectAsState()
                 if (sleepLeft > 0) {
-                    Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -165,52 +181,19 @@ fun AppRoot(app: AsMusicApp) {
                     }
                 }
                 current?.let { song ->
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), tonalElevation = 3.dp) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showPlayer = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SongArt(song = song, size = 40)
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 10.dp)
-                            ) {
-                                Text(
-                                    song.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    song.artist,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { app.player.toggle() }) {
-                                Icon(
-                                    if (isPlaying) AsIcons.Pause else AsIcons.Play,
-                                    contentDescription = "Play/Pause",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            IconButton(onClick = { app.player.next() }) {
-                                Icon(AsIcons.Next, contentDescription = "Next")
-                            }
-                            IconButton(onClick = { showUpNext = true }) {
-                                Icon(AsIcons.Playlist, contentDescription = "Queue")
-                            }
-                        }
-                    }
+                    MiniPlayer(
+                        app = app,
+                        song = song,
+                        isPlaying = isPlaying,
+                        onOpen = { showPlayer = true },
+                        onQueue = { showUpNext = true }
+                    )
                 }
-                if (!wide) NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)) {
+                if (!wide) NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp
+                ) {
                     navItems.forEach { (label, icon, index) ->
                         val badge = index == 3 && downloadBusy
                         NavigationBarItem(
@@ -394,6 +377,106 @@ fun AppRoot(app: AsMusicApp) {
     }
 }
 
+/**
+ * The floating now-playing card above the tab bar: artwork, title, play/pause in a
+ * filled circle, next, queue, and a thin progress line. Lives in its own composable
+ * so the position ticks only recompose this card, not the whole screen.
+ */
+@Composable
+private fun MiniPlayer(
+    app: AsMusicApp,
+    song: com.ahmedsoliman.asmusic.core.Song,
+    isPlaying: Boolean,
+    onOpen: () -> Unit,
+    onQueue: () -> Unit
+) {
+    val position by app.player.position.collectAsState()
+    val duration by app.player.duration.collectAsState()
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpen)
+                    .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SongArt(song = song, size = 44, rounded = 10)
+                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(
+                        song.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        song.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    IconButton(onClick = { app.player.toggle() }) {
+                        Icon(
+                            if (isPlaying) AsIcons.Pause else AsIcons.Play,
+                            contentDescription = "Play/Pause",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = { app.player.next() }) {
+                    Icon(AsIcons.Next, contentDescription = "Next")
+                }
+                IconButton(onClick = onQueue) {
+                    Icon(AsIcons.Playlist, contentDescription = "Queue")
+                }
+            }
+            val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+            )
+        }
+    }
+}
+
+/** Average colour of the cover, used to tint the full player's background. */
+@Composable
+private fun rememberArtColor(song: com.ahmedsoliman.asmusic.core.Song): androidx.compose.ui.graphics.Color {
+    val fallback = MaterialTheme.colorScheme.primary
+    val version = com.ahmedsoliman.asmusic.core.Artwork.version
+    var color by remember(song.id) { mutableStateOf(fallback) }
+    LaunchedEffect(song.id, version) {
+        val c = withContext(Dispatchers.IO) {
+            runCatching {
+                val bmp = com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
+                    ?: com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
+                    ?: return@runCatching null
+                val px = android.graphics.Bitmap.createScaledBitmap(bmp, 1, 1, true).getPixel(0, 0)
+                androidx.compose.ui.graphics.Color(px)
+            }.getOrNull()
+        }
+        if (c != null) color = c
+    }
+    return color
+}
+
 @Composable
 private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
     val song by app.player.current.collectAsState()
@@ -408,10 +491,26 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
 
     val s = song ?: return
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val artColor = rememberArtColor(s)
+    val tint by androidx.compose.animation.animateColorAsState(artColor, label = "art tint")
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            tint.copy(alpha = 0.55f),
+                            tint.copy(alpha = 0.18f),
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -448,8 +547,14 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
             }
 
             if (!showLyrics) {
-                Box(modifier = Modifier.clickable { showLyrics = true }) {
-                    SongArt(song = s, size = 220, rounded = 22)
+                val artSize = (LocalConfiguration.current.screenWidthDp - 72).coerceIn(200, 340)
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                    shadowElevation = 18.dp,
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    modifier = Modifier.clickable { showLyrics = true }
+                ) {
+                    SongArt(song = s, size = artSize, rounded = 28)
                 }
             } else {
                 val lines = lyrics
@@ -463,7 +568,7 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp)
+                        .height(300.dp)
                         .clickable { showLyrics = false }
                 ) {
                     if (lines.isNullOrEmpty()) {
@@ -553,14 +658,15 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
                 Surface(
                     shape = androidx.compose.foundation.shape.CircleShape,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(68.dp)
+                    shadowElevation = 10.dp,
+                    modifier = Modifier.size(76.dp)
                 ) {
                     IconButton(onClick = { app.player.toggle() }) {
                         Icon(
                             if (isPlaying) AsIcons.Pause else AsIcons.Play,
                             contentDescription = "Play/Pause",
-                            tint = androidx.compose.ui.graphics.Color.Black,
-                            modifier = Modifier.size(34.dp)
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(38.dp)
                         )
                     }
                 }
