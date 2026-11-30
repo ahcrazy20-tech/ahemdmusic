@@ -207,6 +207,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+                runCatching {
+                    com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, player.currentPosition, player.duration.coerceAtLeast(0L), playing)
+                }
                 if (!playing) saveSession()
                 if (playing) idleJob?.cancel() else scheduleIdleRelease()
                 _isPlaying.value = playing
@@ -269,6 +272,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     if (d > 0) _duration.value = d
                     applyVolumeCurve()
                     if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
+                    runCatching {
+                        com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, _position.value, _duration.value, true)
+                    }
                 }
                 delay(250)
             }

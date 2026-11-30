@@ -4,5 +4,7 @@
     <string name="widget_name">Tarab player</string>
     <string name="widget_description">Player controls and live download progress</string>
     <string name="widget_compact_name">Tarab mini player</string>
+    <string name="widget_lyrics_name">Tarab lyrics</string>
+    <string name="widget_lyrics_description">The lyrics of the playing song, line by line</string>
     <string name="widget_compact_description">One-row player: cover, title, play and next</string>
 </resources>

@@ -128,6 +128,18 @@
                 android:resource="@xml/widget_compact_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.LyricsWidget"
+            android:label="@string/widget_lyrics_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyrics_info" />
+        </receiver>
+
         <!-- Cover art for Android Auto: the car app runs in another process and can't
              read file:// paths inside this app, so covers are shared as content:// -->
         <receiver

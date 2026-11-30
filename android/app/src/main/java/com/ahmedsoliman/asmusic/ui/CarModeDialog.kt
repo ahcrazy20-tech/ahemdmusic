@@ -65,6 +65,36 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
         }
     }
     var picking by remember { mutableStateOf(false) }
+    var tripPicking by remember { mutableStateOf(false) }
+    var tripEnds by remember { mutableStateOf("") }
+    if (tripPicking) {
+        AlertDialog(
+            onDismissRequest = { tripPicking = false },
+            title = { Text("How long is the drive?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tarab fills the trip with your road songs so the music ends when you arrive.")
+                    com.ahmedsoliman.asmusic.core.TripMix.LENGTHS.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { m ->
+                                androidx.compose.material3.Button(onClick = {
+                                    val q = com.ahmedsoliman.asmusic.core.TripMix.build(app.library, m)
+                                    if (q.isNotEmpty()) {
+                                        app.player.play(q, 0)
+                                        val end = System.currentTimeMillis() + com.ahmedsoliman.asmusic.core.TripMix.totalMs(q)
+                                        tripEnds = "${q.size} songs · ends around " +
+                                            android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(end))
+                                    } else tripEnds = "Add some songs to your library first"
+                                    tripPicking = false
+                                }) { Text("$m min", fontSize = 18.sp) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { tripPicking = false }) { Text("Cancel") } }
+        )
+    }
     var device by remember { mutableStateOf(CarBluetooth.device(ctx)) }
     val btPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -115,7 +145,9 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
                     BigButton(AsIcons.Shuffle, "Shuffle all", 80) {
                         app.library.songs.value.takeIf { it.isNotEmpty() }?.let { app.player.play(it.shuffled(), 0) }
                     }
+                    BigButton(AsIcons.Car, "Trip timer", 80) { tripPicking = true }
                 }
+                if (tripEnds.isNotBlank()) Text(tripEnds, fontSize = 16.sp, color = androidx.compose.ui.graphics.Color(0xFF9BE7A0))
                 Text(
                     device?.let { "Auto-play when ${it.second} connects · change" } ?: "Auto-play when the car's Bluetooth connects · set up",
                     fontSize = 15.sp,

@@ -412,6 +412,10 @@ class PlaybackService : MediaLibraryService() {
         val counts = app.library.playCounts.value
         val favs = app.library.favorites.value
 
+        if (id.startsWith("trip")) {
+            val min = id.removePrefix("trip").toIntOrNull() ?: 30
+            return TripMix.build(app.library, min)
+        }
         val base = when (id) {
             "favourites" -> all.filter { favs.contains(it.id) }
             "drive" -> all.sortedByDescending { (counts[it.id] ?: 0) }.take(40)
@@ -594,6 +598,9 @@ class PlaybackService : MediaLibraryService() {
 
         private val STATIONS = listOf(
             "drive" to "Drive",
+            "trip20" to "20-min trip",
+            "trip45" to "45-min trip",
+            "trip90" to "90-min trip",
             "chill" to "Chill",
             "hype" to "Hype",
             "arabic" to "Arabic",

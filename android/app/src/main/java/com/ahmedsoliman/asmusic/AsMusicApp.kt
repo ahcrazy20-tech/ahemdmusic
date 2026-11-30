@@ -71,6 +71,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
         com.ahmedsoliman.asmusic.core.AudioEdit.init(this)
+        com.ahmedsoliman.asmusic.core.TripMix.init(this)
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
         com.ahmedsoliman.asmusic.core.DjVoice.init(this)
         library = Library(this)
@@ -103,6 +104,7 @@ class AsMusicApp : Application() {
         }
         runCatching { com.ahmedsoliman.asmusic.core.Updater.checkIfDue(this) }
         runCatching { com.ahmedsoliman.asmusic.core.Sync.syncIfDue(this, library) }
+        runCatching { com.ahmedsoliman.asmusic.core.TripMix.warm(library) }
         runCatching { com.ahmedsoliman.asmusic.core.ForYou.refresh(library, ai, follow) }
     }
 }

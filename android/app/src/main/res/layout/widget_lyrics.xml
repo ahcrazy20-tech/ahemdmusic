@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wl_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/wl_song"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="#B3FFFFFF"
+            android:textSize="12sp"
+            android:text="Tarab lyrics" />
+
+        <ImageButton
+            android:id="@+id/wl_play"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/widget_play_bg"
+            android:src="@drawable/ic_w_play"
+            android:scaleType="centerInside"
+            android:padding="8dp"
+            android:contentDescription="Play or pause" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/wl_prev"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:textColor="#66FFFFFF"
+        android:textSize="13sp"
+        android:text="" />
+
+    <TextView
+        android:id="@+id/wl_line"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:maxLines="3"
+        android:ellipsize="end"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:text="Play a song to see its lyrics here" />
+
+    <TextView
+        android:id="@+id/wl_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:textColor="#99FFFFFF"
+        android:textSize="14sp"
+        android:text="" />
+</LinearLayout>

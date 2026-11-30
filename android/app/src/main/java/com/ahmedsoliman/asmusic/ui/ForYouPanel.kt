@@ -110,11 +110,16 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 
         // ---- quick tools
         var tool by remember { mutableStateOf(0) }
+        var albumsFor by remember { mutableStateOf<String?>(null) }
+        albumsFor?.let { n -> AlbumsDialog(app, n) { albumsFor = null } }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val tools = listOf("Wrapped" to AsIcons.Sparkles, "Car mode" to AsIcons.Play, "Party" to AsIcons.Playlist)
+            val tools = listOf(
+                "Identify" to AsIcons.Mic, "Live stats" to AsIcons.Chart, "Wrapped" to AsIcons.Sparkles,
+                "Car mode" to AsIcons.Car, "Party" to AsIcons.Playlist, "Sync" to AsIcons.Cloud
+            )
             itemsIndexed(tools, key = { _, t -> "tool" + t.first }) { i, (label, icon) ->
                 Surface(
                     shape = CircleShape,
@@ -130,9 +135,12 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             }
         }
         when (tool) {
-            1 -> WrappedDialog(app) { tool = 0 }
-            2 -> CarModeDialog(app) { tool = 0 }
-            3 -> PartyDialog(app) { tool = 0 }
+            1 -> IdentifyDialog(app) { tool = 0 }
+            2 -> LiveStatsDialog(app) { tool = 0 }
+            3 -> WrappedDialog(app) { tool = 0 }
+            4 -> CarModeDialog(app) { tool = 0 }
+            5 -> PartyDialog(app) { tool = 0 }
+            6 -> SyncDialog(app) { tool = 0 }
         }
 
         // ---- new releases from followed artists
@@ -268,7 +276,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                     itemsIndexed(f.artists, key = { _, a -> "art" + a.name }) { _, a ->
                         val following = followed.any { Catalog.sameName(it, a.name) }
                         Column(
-                            modifier = Modifier.width(96.dp),
+                            modifier = Modifier.width(112.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(modifier = Modifier.clip(CircleShape).clickable { onSearch(a.name) }) {
@@ -295,6 +303,9 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                                 }
                                 IconButton(onClick = { startRadio(app, scope, a.name) { note = it } }, modifier = Modifier.size(36.dp)) {
                                     Icon(AsIcons.Sparkles, contentDescription = "Radio", modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = { albumsFor = a.name }, modifier = Modifier.size(36.dp)) {
+                                    Icon(AsIcons.Download, contentDescription = "Albums", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
