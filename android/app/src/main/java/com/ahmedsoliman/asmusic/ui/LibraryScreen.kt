@@ -2,6 +2,16 @@
 
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.ui.draw.shadow
+
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.background
+
+import androidx.compose.foundation.layout.Box
+
+import androidx.compose.foundation.layout.width
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -108,12 +118,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Library",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.weight(1f)
-            )
+            BrandTitle("Library", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
             TextButton(onClick = { runCatching { folderPicker.launch(null) } }) {
                 Icon(AsIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(" Import from phone")
@@ -400,17 +405,11 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                     Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(" Play")
                 }
-                Button(
-                    onClick = {
-                        if (visible.isNotEmpty()) {
-                            app.player.play(visible.shuffled(), 0)
-                            openPlayer()
-                        }
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Icon(AsIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(" Shuffle")
+                GradientButton("Shuffle", icon = AsIcons.Shuffle) {
+                    if (visible.isNotEmpty()) {
+                        app.player.play(visible.shuffled(), 0)
+                        openPlayer()
+                    }
                 }
             }
         }
@@ -424,6 +423,30 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             )
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
+                val browsing = query.isBlank() && smartResult == null && pickedArtist == null && pickedGenre == null && pickedAlbum == null && !onlyFavorites
+                if (browsing && songs.size >= 6) item(key = "\u0000carousels") {
+                    val recent = remember(songs.size, current?.id) {
+                        val seen = LinkedHashSet<String>()
+                        com.ahmedsoliman.asmusic.core.PlayHistory.all().asReversed()
+                            .mapNotNull { e -> app.library.song(e.songId) }
+                            .filter { seen.add(it.id) }.take(12)
+                    }
+                    val counts by app.library.playCounts.collectAsState()
+                    val top = remember(songs.size, counts.size) {
+                        songs.filter { (counts[it.id] ?: 0) > 1 }.sortedByDescending { counts[it.id] ?: 0 }.take(12)
+                    }
+                    val fresh = remember(songs.size) { songs.sortedByDescending { it.addedAt }.take(12) }
+                    Column {
+                        if (recent.size >= 3) LibCarousel("Jump back in", recent, current?.id) { app.player.playSong(it, recent); openPlayer() }
+                        if (top.size >= 3) LibCarousel("On repeat", top, current?.id) { app.player.playSong(it, top); openPlayer() }
+                        LibCarousel("Just added", fresh, current?.id) { app.player.playSong(it, fresh); openPlayer() }
+                        Text(
+                            "All songs",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp)
+                        )
+                    }
+                }
                 items(visible, key = { it.id }) { song ->
                     SongRow(
                         song = song,
@@ -588,5 +611,42 @@ internal fun startRadio(
         app.player.setRadioMode(true)
         app.player.playOnline(found, 0)
         note("Radio started from \"${seed.take(40)}\" — it keeps going")
+    }
+}
+
+
+/** A row of big covers ("Jump back in", "On repeat"…). */
+@Composable
+private fun LibCarousel(title: String, list: List<Song>, playingId: String?, onPlay: (Song) -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        items(list, key = { title + it.id }) { song ->
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+            Column(Modifier.width(148.dp).bounceClick { onPlay(song) }) {
+                Box(
+                    Modifier
+                        .size(148.dp)
+                        .shadow(10.dp, shape)
+                        .clip(shape)
+                ) {
+                    SongArt(song = song, size = 148, rounded = 22)
+                    if (song.id == playingId) Box(
+                        Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f)),
+                        contentAlignment = Alignment.Center
+                    ) { MiniBars(Modifier.size(30.dp)) }
+                }
+                Text(
+                    song.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    song.artist, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

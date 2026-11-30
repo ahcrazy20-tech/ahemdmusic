@@ -1,5 +1,11 @@
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.background
+
+import androidx.compose.foundation.layout.Box
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,7 +62,7 @@ fun DownloadsScreen(app: AsMusicApp) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("Downloads", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                BrandTitle("Downloads", style = MaterialTheme.typography.headlineMedium)
                 val speed = app.downloads.totalSpeedBps()
                 Text(
                     "${app.downloads.activeCount()} active · ${tasks.count { it.state == DlState.DONE }} saved" +
@@ -69,10 +75,7 @@ fun DownloadsScreen(app: AsMusicApp) {
         }
 
         if (tasks.isEmpty()) {
-            EmptyState(
-                "No downloads yet",
-                "Search in Discover and tap ↓."
-            )
+            FancyEmpty(AsIcons.Download, "No downloads yet", "Search in Discover and tap ↓.")
         } else {
             var link by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
@@ -197,7 +200,9 @@ fun DownloadsScreen(app: AsMusicApp) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .glass(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ResultArt(
@@ -257,12 +262,17 @@ fun DownloadsScreen(app: AsMusicApp) {
                         }
                         if (t.state == DlState.DOWNLOADING || t.state == DlState.RESOLVING) {
                             if (t.state == DlState.DOWNLOADING && t.progress > 0f) {
-                                LinearProgressIndicator(
-                                    progress = { t.progress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp)
-                                )
+                                Box(
+                                    Modifier.fillMaxWidth().padding(top = 10.dp).height(5.dp)
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth(t.progress.coerceIn(0f, 1f)).height(5.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                            .background(brandBrush())
+                                    )
+                                }
                             } else {
                                 LinearProgressIndicator(
                                     modifier = Modifier

@@ -1,5 +1,13 @@
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.foundation.lazy.items
+
+import androidx.compose.foundation.border
+
+import androidx.compose.ui.graphics.Brush
+
+import androidx.compose.ui.draw.shadow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +101,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("For you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                BrandTitle("For you", style = MaterialTheme.typography.headlineMedium)
                 busy?.let {
                     Text(
                         it, style = MaterialTheme.typography.bodySmall,
@@ -226,20 +234,17 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 
         val f = feed
         if (f == null) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            ) {
-                Text(
-                    if (busy != null) "Building your suggestions…"
-                    else if (songs.isEmpty()) "Play a few songs to get suggestions."
-                    else "Tap refresh to get suggestions.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
+            if (busy != null) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    userScrollEnabled = false
+                ) { items(4) { SkeletonCard(160.dp) } }
+            } else FancyEmpty(
+                AsIcons.Sparkles,
+                if (songs.isEmpty()) "Your mix starts here" else "Suggestions",
+                if (songs.isEmpty()) "Play a few songs and Tarab learns your taste." else "Tap refresh to build them."
+            )
         } else {
             f.sections.forEach { sec ->
                 SectionTitle(sec.title, sec.subtitle) {
@@ -328,7 +333,7 @@ private fun SectionTitle(title: String, subtitle: String, action: (@Composable (
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) Text(
                 subtitle, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -347,58 +352,67 @@ private fun ForYouCard(
     onPlay: () -> Unit,
     onDownload: () -> Unit
 ) {
-    Column(
+    val shape = RoundedCornerShape(24.dp)
+    Box(
         modifier = Modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
-            .clickable(onClick = onPlay)
-            .padding(6.dp)
+            .width(160.dp)
+            .height(208.dp)
+            .shadow(if (playing) 18.dp else 8.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary)
+            .clip(shape)
+            .bounceClick(onClick = onPlay)
     ) {
-        Box {
-            ResultArt(r, size = 136)
-            if (badge != null) Text(
-                badge,
-                color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+        ResultArt(r.copy(durationSec = 0), size = 208)
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f))
             )
-            Surface(
-                shape = CircleShape,
-                color = if (queued) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f),
-                contentColor = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = !queued, onClick = onDownload)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (queued) AsIcons.Check else AsIcons.Download,
-                        contentDescription = if (queued) "Queued" else "Download",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+        )
+        if (playing) Box(Modifier.matchParentSize().border(2.dp, brandBrush(), shape))
+        if (badge != null) Text(
+            badge,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(brandBrush())
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (queued) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f))
+                .bounceClick(enabled = !queued, onClick = onDownload),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (queued) AsIcons.Check else AsIcons.Download,
+                contentDescription = if (queued) "Queued" else "Download",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
         }
-        Text(
-            r.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
-            color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-        Text(
-            r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    r.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, color = Color.White
+                )
+                Text(
+                    r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f)
+                )
+            }
+            if (playing) MiniBars(Modifier.size(18.dp))
+        }
     }
 }
 

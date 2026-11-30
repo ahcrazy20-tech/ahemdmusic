@@ -102,6 +102,8 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black, contentColor = androidx.compose.ui.graphics.Color.White) {
+          Box(Modifier.fillMaxSize()) {
+            CoverBackdrop(current, Modifier.fillMaxSize(), dim = 0.72f)
             Column(
                 modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -159,6 +161,7 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
                     }.padding(8.dp)
                 )
             }
+          }
         }
     }
 

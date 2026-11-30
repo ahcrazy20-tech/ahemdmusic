@@ -65,9 +65,10 @@ fun SettingText(title: String, description: String, modifier: Modifier = Modifie
 @Composable
 fun IconTile(icon: ImageVector, tint: Color) {
     Box(
-        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)),
+        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.6f)))),
         contentAlignment = Alignment.Center
-    ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp)) }
+    ) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
@@ -91,19 +92,14 @@ fun SettingsCard(title: String?, content: @Composable () -> Unit) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 6.dp, bottom = 6.dp, top = 8.dp)
         )
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth()
-        ) { Column { content() } }
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp))) { content() }
     }
 }
 
 @Composable
 fun NavRow(item: NavItem, last: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().bounceClick(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconTile(item.icon, item.tint)
@@ -129,19 +125,26 @@ fun SettingsHome(songCount: Int, aiLabel: String, themeLabel: String, onOpen: (S
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = Color.Transparent,
+        shadowElevation = 14.dp,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier
-                .background(Brush.linearGradient(listOf(c.primary, c.tertiary)))
-                .clickable { onOpen("about") }
+                .background(brandBrush())
+                .bounceClick { onOpen("about") }
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center
-            ) { Icon(AsIcons.LibraryMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.ahmedsoliman.asmusic.R.drawable.ic_launcher_foreground),
+                    contentDescription = null,
+                    modifier = Modifier.size(54.dp)
+                )
+            }
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("Tarab", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
@@ -185,16 +188,14 @@ val settingsPageTitles = mapOf(
 /** Tappable row inside a settings page: looks like an option, with a chevron. */
 @Composable
 fun ActionRow(label: String, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .bounceClick(onClick = onClick).glass(RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Chevron()
-        }
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Chevron()
     }
 }
 

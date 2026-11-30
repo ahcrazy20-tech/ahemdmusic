@@ -254,12 +254,7 @@ fun DiscoverScreen(app: AsMusicApp) {
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Discover",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.weight(1f)
-            )
+            BrandTitle("Discover", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
             if (results.isNotEmpty() || query.isNotEmpty() || aiNote != null) {
                 TextButton(onClick = { DiscoverStore.clear(); suggestions = emptyList() }) { Text("Clear") }
             }

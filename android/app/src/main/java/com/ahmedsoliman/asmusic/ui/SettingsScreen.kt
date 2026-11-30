@@ -130,10 +130,9 @@ fun SettingsScreen(app: AsMusicApp) {
     ) {
         androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
         if (page == null) {
-            Text(
+            BrandTitle(
                 "Settings",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
                 modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
             )
             SettingsHome(
