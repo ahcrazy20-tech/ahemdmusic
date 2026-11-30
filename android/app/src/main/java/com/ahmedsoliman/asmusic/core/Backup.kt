@@ -122,9 +122,29 @@ object Backup {
     }
 
     fun suggestedName(): String =
-        "as-music-backup-" +
+        "tarab-backup-" +
             java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
                 .format(java.util.Date()) + ".json"
+
+    /**
+     * Back up to Google Drive through Android's share sheet (Drive's "Save to Drive").
+     * No Google sign-in or API key is needed; the Drive app does the upload.
+     */
+    fun shareToDrive(ctx: Context, library: Library, prefs: Prefs, ai: AiCore) {
+        val f = File(ShareKit.shareDir(ctx), suggestedName())
+        f.writeText(export(ctx, library, prefs, ai))
+        val uri = ShareKit.uriFor(ctx, f)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "Tarab backup")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val drive = android.content.Intent(send).setPackage("com.google.android.apps.docs")
+        val ok = runCatching { ctx.startActivity(drive) }.isSuccess
+        if (!ok) ctx.startActivity(android.content.Intent.createChooser(send, "Save backup").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     private fun readRaw(ctx: Context, name: String): String =
         runCatching { File(ctx.filesDir, name).readText() }.getOrDefault("{}")

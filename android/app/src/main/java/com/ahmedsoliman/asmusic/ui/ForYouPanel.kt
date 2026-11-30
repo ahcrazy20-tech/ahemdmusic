@@ -107,6 +107,33 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             }) { Icon(AsIcons.Refresh, contentDescription = "Refresh suggestions") }
         }
 
+        // ---- quick tools
+        var tool by remember { mutableStateOf(0) }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val tools = listOf("Wrapped" to AsIcons.Sparkles, "Car mode" to AsIcons.Play, "Party" to AsIcons.Playlist)
+            itemsIndexed(tools, key = { _, t -> "tool" + t.first }) { i, (label, icon) ->
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clip(CircleShape).clickable { tool = i + 1 }
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Text(" $label", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        when (tool) {
+            1 -> WrappedDialog(app) { tool = 0 }
+            2 -> CarModeDialog(app) { tool = 0 }
+            3 -> PartyDialog(app) { tool = 0 }
+        }
+
         // ---- new releases from followed artists
         if (followed.isNotEmpty() || releases.isNotEmpty()) {
             SectionTitle(
@@ -166,7 +193,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 
         // ---- artist radio from your top artists
         if (topArtists.isNotEmpty()) {
-            SectionTitle("Artist radio", "Endless mix that starts from a singer you love", null)
+            SectionTitle("Artist radio", "Endless mix from a singer you love", null)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -201,9 +228,9 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
             ) {
                 Text(
-                    if (busy != null) "Building your suggestions… this takes about a minute the first time."
-                    else if (songs.isEmpty()) "Download or play a few songs and your suggestions show up here."
-                    else "Tap refresh to build suggestions from what you play.",
+                    if (busy != null) "Building your suggestions…"
+                    else if (songs.isEmpty()) "Play a few songs to get suggestions."
+                    else "Tap refresh to get suggestions.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(16.dp)
                 )

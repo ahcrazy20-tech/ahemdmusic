@@ -137,7 +137,7 @@ fun DiscoverScreen(app: AsMusicApp) {
             results = found
             DiscoverStore.lastQuery = q
             searching = false
-            if (found.isEmpty()) error = "No results — every mirror was busy or blocked. Try again."
+            if (found.isEmpty()) error = "No results. Try again in a moment."
         }
     }
 
@@ -486,7 +486,7 @@ fun DiscoverScreen(app: AsMusicApp) {
                         }
                     }
                     Text(
-                        "Tap a song to listen instantly — nothing is saved unless you tap ↓.",
+                        "Tap to listen · ↓ to download",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
@@ -583,15 +583,12 @@ private fun StartPanel(
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Find any song", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Search runs YouTube's own API, SoundCloud, Internet Archive and several mirrors " +
-                            "at once, then puts the best matches first. Arabic spelling variants count as " +
-                            "the same word.",
+                        "Searches YouTube, SoundCloud and more at once. Arabic spellings match.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Switch to Ask AI to say what you want: \"شغّل حاجة هادية\", \"radio Amr Diab\", " +
-                            "\"download El Ayam\". The mic works in both modes.",
+                        "Or use Ask AI: \"شغّل حاجة هادية\", \"radio Amr Diab\".",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -64,6 +64,10 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
     val flash by app.downloads.flash.collectAsState()
     val tasks by app.downloads.tasks.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val pendingShare by com.ahmedsoliman.asmusic.core.ShareLinks.pending.collectAsState()
+    pendingShare?.let { sh ->
+        SharedLinkDialog(app, sh) { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = null }
+    }
 
     LaunchedEffect(flash) {
         flash?.let {
@@ -105,7 +109,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Safe mode · started without extras after a crash. Settings → App log has the details.",
+                                "Safe mode after a crash. Details in Settings → App log.",
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.weight(1f)
                             )
@@ -317,7 +321,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Endless radio", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Keep finding similar songs when the queue runs out",
+                                "Keep playing similar songs",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -581,6 +585,20 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
             var showLyrics by remember { mutableStateOf(false) }
             var lyrics by remember(s.id) { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Lyrics.Line>?>(null) }
             var lyricNote by remember(s.id) { mutableStateOf("Loading lyrics…") }
+            var showTr by remember { mutableStateOf(false) }
+            var translation by remember(s.id) { mutableStateOf<List<String>?>(null) }
+            var trBusy by remember(s.id) { mutableStateOf(false) }
+            LaunchedEffect(s.id, showTr, lyrics) {
+                val l = lyrics
+                if (showTr && translation == null && !l.isNullOrEmpty()) {
+                    trBusy = true
+                    translation = withContext(Dispatchers.IO) {
+                        runCatching { com.ahmedsoliman.asmusic.core.Lyrics.translate(s.id, l, app.ai) }.getOrNull()
+                    }
+                    trBusy = false
+                    if (translation == null) showTr = false
+                }
+            }
             LaunchedEffect(s.id, showLyrics, duration) {
                 if (showLyrics && lyrics == null) {
                     val got = withContext(Dispatchers.IO) {
@@ -632,6 +650,8 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
                         ) {
                             itemsIndexed(lines) { i, line ->
                                 val active = i == currentIndex
+                                val tr = if (showTr) translation?.getOrNull(i) else null
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     line.text,
                                     modifier = Modifier
@@ -645,16 +665,38 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
                                     color = if (active) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (!tr.isNullOrBlank() && tr != "·") Text(
+                                    tr,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                )
+                                }
                             }
                         }
                     }
                 }
             }
-            Text(
-                if (showLyrics) "tap to show artwork" else "tap artwork for lyrics",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (showLyrics) "Tap to show cover" else "Tap cover for lyrics",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (showLyrics && !lyrics.isNullOrEmpty()) {
+                    TextButton(onClick = { showTr = !showTr }) {
+                        Text(
+                            when {
+                                trBusy -> "Translating…"
+                                showTr -> "Hide translation"
+                                else -> "Translate"
+                            },
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
 
             Text(

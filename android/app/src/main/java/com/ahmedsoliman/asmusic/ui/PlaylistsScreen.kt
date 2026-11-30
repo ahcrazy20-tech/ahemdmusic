@@ -103,9 +103,15 @@ fun PlaylistsScreen(app: AsMusicApp) {
             ) {
                 Text("Playlists", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     androidx.compose.material3.OutlinedButton(
-                        onClick = { m3uImporter.launch(arrayOf("*/*")) }
-                    ) { Text("Import .m3u") }
+                        onClick = {
+                            val text = clipboard.getText()?.text.orEmpty()
+                            val shared = com.ahmedsoliman.asmusic.core.ShareLinks.decode(text)
+                            if (shared != null) com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = shared
+                            else m3uImporter.launch(arrayOf("*/*"))
+                        }
+                    ) { Text("Import") }
                     Button(onClick = { creating = true }) {
                         Icon(AsIcons.Add, contentDescription = "New playlist")
                         Text("  New")
@@ -134,10 +140,27 @@ fun PlaylistsScreen(app: AsMusicApp) {
                                 )
                             }
                             Text(
-                                "Describe a mood and the DJ orders a set from the songs you already own.",
+                                "Type a mood. The DJ builds a set from your songs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            run {
+                                var voice by remember { mutableStateOf(com.ahmedsoliman.asmusic.core.DjVoice.enabled) }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("DJ voice", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            "Short spoken intro before each song",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    androidx.compose.material3.Switch(checked = voice, onCheckedChange = {
+                                        voice = it
+                                        com.ahmedsoliman.asmusic.core.DjVoice.setEnabled(ctx, it)
+                                    })
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = djMood,
@@ -336,7 +359,7 @@ fun PlaylistsScreen(app: AsMusicApp) {
                     item {
                         EmptyState(
                             "No playlists yet",
-                            "Tap New, name it, then add songs from the Library tab's ⋮ menu."
+                            "Tap New, then add songs from Library ⋮."
                         )
                     }
                 }
@@ -402,11 +425,14 @@ fun PlaylistsScreen(app: AsMusicApp) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                var sharing by remember { mutableStateOf(false) }
+                TextButton(enabled = list.isNotEmpty(), onClick = { sharing = true }) { Text("Share") }
                 Button(onClick = { if (list.isNotEmpty()) app.player.play(list, 0) }) { Text("Play") }
+                if (sharing) ShareListDialog(opened.name, com.ahmedsoliman.asmusic.core.ShareLinks.fromSongs(list)) { sharing = false }
             }
 
             if (list.isEmpty()) {
-                EmptyState("Empty playlist", "Add songs from the Library tab: ⋮ → Add to playlist.")
+                EmptyState("Empty playlist", "Add songs from Library ⋮.")
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(list, key = { it.id }) { song ->

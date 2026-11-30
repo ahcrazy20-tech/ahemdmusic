@@ -81,7 +81,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
             main.post {
                 s.fixes = result
                 s.scanning = false
-                s.note = if (result.isEmpty()) "Every song already has a clean title and artist." else ""
+                s.note = if (result.isEmpty()) "All songs already look good." else ""
             }
         }
     }
@@ -116,7 +116,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                         )
                         Text(
-                            "You can close this screen; the scan keeps going and the results wait here.",
+                            "You can close this; the scan keeps going.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -127,11 +127,10 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            "Finds the real singer for every song (and cleans the title and album) so your " +
-                                "library groups properly by artist. Nothing changes until you review the list.",
+                            "Finds the real singer, title and album for every song. You review before anything changes.",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        OptionRow("Look songs up online", "Music catalogue match, only when the title really lines up", online) { online = it }
+                        OptionRow("Look songs up online", "Only exact title matches", online) { online = it }
                         OptionRow(
                             "Ask the AI for the rest",
                             if (app.ai.isConfigured()) "For songs the catalogue doesn't know" else "Set up AI in Settings to use this",
@@ -152,7 +151,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                         FilledTonalButton(
                             onClick = {
                                 val (c, u) = ArtistPlaylists.syncAll(ctx, app.library)
-                                s.note = "Artist playlists: $c created, $u updated (artists with 2+ songs)"
+                                s.note = "Artist playlists: $c new, $u updated"
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Make a playlist for every artist") }
@@ -164,7 +163,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                         val artistFixes = fixes.count { it.artistChanged }
                         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                             Text(
-                                "${fixes.size} songs can be improved · $artistFixes with a new artist. Untick anything that looks wrong.",
+                                "${fixes.size} songs to fix · $artistFixes new artists. Untick any mistakes.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +218,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                                 onClick = {
                                     val n = TagFixer.apply(ctx, app.library, picked)
                                     undoCount = n
-                                    var msg = "Fixed $n songs. You can undo this from this screen."
+                                    var msg = "Fixed $n songs. Undo is here if needed."
                                     if (makeLists) {
                                         val (c, u) = ArtistPlaylists.syncAll(ctx, app.library)
                                         msg += " Playlists: $c new, $u updated."

@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         val app = application as AsMusicApp
         publishShortcuts()
         handleVoiceIntent(intent, app)
+        handleShareLink(intent)
 
         setContent {
             val accent by app.prefs.accent.collectAsState()
@@ -85,6 +86,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleVoiceIntent(intent, application as AsMusicApp)
+        handleShareLink(intent)
+    }
+
+    /** tarab:// links (from a QR code or a chat) open the shared playlist / party / request. */
+    private fun handleShareLink(intent: Intent?) {
+        val data = intent?.dataString ?: return
+        if (!data.startsWith("tarab://")) return
+        com.ahmedsoliman.asmusic.core.ShareLinks.decode(data)?.let { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = it }
     }
 
     /**

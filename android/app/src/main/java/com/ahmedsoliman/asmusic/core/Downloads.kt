@@ -326,6 +326,8 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         if (saved != null) {
             Artwork.ensure(saved)
             if (prefs.autoTag.value) runCatching { AutoTag.enrich(library, saved) }
+            // keep lyrics with the song so they work offline
+            runCatching { Lyrics.fetch(library.song(saved.id) ?: saved, 0) }
         }
         task.playlistId?.let { pid ->
             val pl = library.playlists.value.firstOrNull { it.id == pid }

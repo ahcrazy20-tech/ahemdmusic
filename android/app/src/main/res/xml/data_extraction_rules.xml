@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Automatic Google backup (Android 12+): tags, playlists, history and settings; never the audio. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="." />
+        <exclude domain="file" path="art/" />
+        <exclude domain="file" path="lyrics/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="art/" />
+    </device-transfer>
+</data-extraction-rules>

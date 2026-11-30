@@ -71,6 +71,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
+        com.ahmedsoliman.asmusic.core.DjVoice.init(this)
         library = Library(this)
         player = PlayerController(this, library, prefs)
         downloads = DownloadCenter(this, library, prefs)

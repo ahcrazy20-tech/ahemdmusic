@@ -64,6 +64,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     var smartBusy by remember { mutableStateOf(false) }
     var smartNote by remember { mutableStateOf("") }
     var showFixer by remember { mutableStateOf(false) }
+    var ringtoneFor by remember { mutableStateOf<Song?>(null) }
     val followed by app.follow.followed.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -196,7 +197,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 else -> albumGroups ?: emptyList()
             }
             if (view == 3 && albumGroups == null) {
-                EmptyState("Reading album tags…", "This runs once; after that albums open instantly.")
+                EmptyState("Reading album tags…", "Only the first time.")
                 return@Column
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -214,7 +215,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "Fix names finds the real singer for every song, then one tap makes a playlist per artist.",
+                                "Find the real singer for every song, then make a playlist per artist.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -335,7 +336,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                                 else {
                                     app.player.setRadioMode(true)
                                     app.player.playOnline(found, 0)
-                                    smartNote = "Playing ${found.size} songs by $artist you don't have yet"
+                                    smartNote = "Playing ${found.size} new songs by $artist"
                                 }
                             }
                         },
@@ -410,8 +411,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             EmptyState(
                 title = if (songs.isEmpty()) "Your library is empty" else "Nothing matches that search",
                 subtitle = if (songs.isEmpty())
-                    "Go to Discover, search for a song and tap the download arrow — it lands here."
-                else "Try a different word, or clear the search box."
+                    "Find songs in Discover and tap ↓."
+                else "Try a different word."
             )
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -433,6 +434,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     }
 
     if (showFixer) TagFixerDialog(app) { showFixer = false }
+    ringtoneFor?.let { RingtoneDialog(it) { ringtoneFor = null } }
 
     menuFor?.let { song ->
         AlertDialog(
@@ -457,7 +459,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                         app.library.toggleFavorite(song); menuFor = null
                     }
                     MenuRow("Add to playlist…") { addingTo = song; menuFor = null }
-                    MenuRow("Edit info & artwork…") { renaming = song; menuFor = null }
+                    MenuRow("Edit info & cover") { renaming = song; menuFor = null }
+                    MenuRow("Make ringtone") { ringtoneFor = song; menuFor = null }
                     MenuRow("Delete (moves to Recently Deleted)") {
                         app.library.deleteSong(song); menuFor = null
                     }
@@ -525,7 +528,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (playlists.isEmpty()) {
-                        Text("No playlists yet — create one in the Playlists tab.")
+                        Text("No playlists yet. Create one in Lists.")
                     }
                     playlists.forEach { p ->
                         MenuRow("${p.name}  ·  ${p.songIds.size}") {

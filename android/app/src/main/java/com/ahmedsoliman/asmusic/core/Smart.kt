@@ -39,6 +39,55 @@ object Smart {
                 ?.let { SmartList("redis", "Rediscover", "Heard once, long ago", it) },
             big.takeIf { it.size > 4 }
                 ?.let { SmartList("long", "Long plays", "Your longest files", it) }
+        ) + moodLists(library)
+    }
+
+    private val ENERGY = listOf(
+        "remix", "rap", "trap", "hip hop", "hiphop", "dance", "edm", "party", "rock", "workout", "gym",
+        "mahragan", "festival", "club", "مهرجان", "ريمكس", "راب", "تراب", "حفلة", "شعبي"
+    )
+    private val CALM = listOf(
+        "acoustic", "piano", "morning", "calm", "chill", "fairuz", "lofi", "lo-fi", "instrumental",
+        "فيروز", "صباح", "هادي", "هادئ", "عزف", "موسيقى"
+    )
+    private val NIGHT = listOf(
+        "sad", "slow", "night", "love", "ballad", "lonely", "حزين", "ليل", "سهر", "حب", "وحشتني", "فراق"
+    )
+
+    /** Morning, late night and driving come from WHEN you play songs; gym from energy words. */
+    private fun moodLists(library: Library): List<SmartList> {
+        val songs = library.songs.value
+        if (songs.isEmpty()) return emptyList()
+        val byId = songs.associateBy { it.id }
+        val counts = library.playCounts.value
+        val hourPlays = HashMap<String, IntArray>()
+        PlayHistory.all().forEach { e ->
+            if (byId[e.songId] == null) return@forEach
+            val h = java.util.Calendar.getInstance().apply { timeInMillis = e.at }.get(java.util.Calendar.HOUR_OF_DAY)
+            hourPlays.getOrPut(e.songId) { IntArray(24) }[h]++
+        }
+        fun byHours(hours: Set<Int>): List<Song> = hourPlays.entries
+            .map { (id, arr) -> id to hours.sumOf { arr[it] } }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .mapNotNull { byId[it.first] }
+            .take(40)
+        fun byWords(words: List<String>): List<Song> = songs.filter { s ->
+            val hay = "${s.title} ${s.artist} ${s.genre ?: ""}".lowercase()
+            words.any { hay.contains(it) }
+        }.sortedByDescending { counts[it.id] ?: 0 }.take(40)
+        fun mix(primary: List<Song>, backup: List<Song>) =
+            (primary + backup).distinctBy { it.id }.take(40)
+
+        val morning = mix(byHours((6..11).toSet()), byWords(CALM))
+        val night = mix(byHours(setOf(22, 23, 0, 1, 2, 3)), byWords(NIGHT))
+        val driving = mix(byHours(setOf(7, 8, 9, 16, 17, 18, 19)), songs.sortedByDescending { counts[it.id] ?: 0 }.take(25))
+        val gym = mix(byWords(ENERGY), emptyList())
+        return listOfNotNull(
+            morning.takeIf { it.size >= 5 }?.let { SmartList("morning", "Morning", "Easy start to the day", it) },
+            gym.takeIf { it.size >= 5 }?.let { SmartList("gym", "Gym", "High energy", it) },
+            driving.takeIf { it.size >= 5 }?.let { SmartList("drive", "Driving", "Your road songs", it) },
+            night.takeIf { it.size >= 5 }?.let { SmartList("night", "Late night", "Slow and deep", it) }
         )
     }
 

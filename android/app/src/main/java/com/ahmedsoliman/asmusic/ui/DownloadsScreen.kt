@@ -71,8 +71,7 @@ fun DownloadsScreen(app: AsMusicApp) {
         if (tasks.isEmpty()) {
             EmptyState(
                 "No downloads yet",
-                "Search in Discover and tap the ⬇ arrow. Two tracks download at a time, each racing " +
-                    "Piped then Invidious until one delivers audio."
+                "Search in Discover and tap ↓."
             )
         } else {
             var link by remember { mutableStateOf("") }
@@ -91,8 +90,7 @@ fun DownloadsScreen(app: AsMusicApp) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Import a whole playlist", fontWeight = FontWeight.Bold)
                 Text(
-                    "Paste a YouTube playlist, SoundCloud set or archive.org link — every track " +
-                        "is queued at once.",
+                    "YouTube playlist, SoundCloud set or archive.org link.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -153,7 +151,7 @@ fun DownloadsScreen(app: AsMusicApp) {
                                 else {
                                     app.downloads.enqueueAll(found.take(10))
                                     app.follow.markSeen(found.map { it.vid })
-                                    note = "Queued ${minOf(found.size, 10)} new tracks from followed artists"
+                                    note = "Queued ${minOf(found.size, 10)} new songs"
                                 }
                             }
                         }

@@ -60,6 +60,64 @@ object Lyrics {
         return parse(text)
     }
 
+    // ----------------------------------------------------------- translation
+
+    private fun trFile(songId: String) = File(dir, "$songId.tr.txt")
+
+    /** Arabic lyrics go to English, anything else to Arabic. */
+    fun targetFor(lines: List<Line>): String =
+        if (lines.joinToString(" ") { it.text }.any { it in '\u0600'..'\u06FF' }) "en" else "ar"
+
+    /** One translated line per lyric line, cached on disk. Blocking. */
+    fun translate(songId: String, lines: List<Line>, ai: AiCore?): List<String>? {
+        if (lines.isEmpty()) return null
+        val f = trFile(songId)
+        val cachedTr = runCatching { if (f.exists()) f.readLines() else null }.getOrNull()
+        if (cachedTr != null && cachedTr.size >= lines.size) return cachedTr.take(lines.size)
+        val target = targetFor(lines)
+        val texts = lines.map { it.text.replace("\n", " ").ifBlank { "·" } }
+        val out = ArrayList<String>()
+        // keyless Google endpoint, in chunks; the AI is the fallback
+        val chunks = ArrayList<List<String>>()
+        var cur = ArrayList<String>(); var len = 0
+        texts.forEach { t ->
+            if (len + t.length > 1800 && cur.isNotEmpty()) { chunks.add(cur); cur = ArrayList(); len = 0 }
+            cur.add(t); len += t.length + 1
+        }
+        if (cur.isNotEmpty()) chunks.add(cur)
+        for (c in chunks) {
+            val got = google(c, target) ?: ai?.takeIf { it.isConfigured() }?.let { aiTranslate(c, target, it) }
+            if (got == null || got.size != c.size) return null
+            out.addAll(got)
+        }
+        runCatching { f.writeText(out.joinToString("\n")) }
+        return out
+    }
+
+    private fun google(lines: List<String>, target: String): List<String>? = runCatching {
+        val body = "q=" + java.net.URLEncoder.encode(lines.joinToString("\n"), "UTF-8")
+        val raw = Net.postRaw(
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$target&dt=t",
+            body, 15000, headers = mapOf("Content-Type" to "application/x-www-form-urlencoded;charset=UTF-8")
+        ) ?: return null
+        val segs = org.json.JSONArray(raw).getJSONArray(0)
+        val sb = StringBuilder()
+        for (i in 0 until segs.length()) sb.append(segs.getJSONArray(i).optString(0))
+        sb.toString().split("\n").map { it.trim() }.let { if (it.size == lines.size) it else null }
+    }.getOrNull()
+
+    private fun aiTranslate(lines: List<String>, target: String, ai: AiCore): List<String>? = runCatching {
+        val reply = ai.chat(
+            system = "Translate each song lyric line to ${if (target == "ar") "Arabic" else "English"}. " +
+                "Keep the meaning and feeling. Reply ONLY with a JSON array of strings, one per input line, same order.",
+            user = org.json.JSONArray(lines).toString(),
+            temperature = 0.3,
+            maxTokens = 1500
+        ) ?: return null
+        val arr = org.json.JSONArray(reply.substring(reply.indexOf('['), reply.lastIndexOf(']') + 1))
+        (0 until arr.length()).map { arr.optString(it) }
+    }.getOrNull()
+
     private fun extract(body: String?): String? {
         if (body.isNullOrBlank()) return null
         val obj = runCatching { org.json.JSONObject(body) }.getOrNull()

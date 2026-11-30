@@ -168,7 +168,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 )
 
                 AiProvider.ON_DEVICE -> Text(
-                    "Nothing leaves the phone. Paste a key above to switch on cloud models.",
+                    "Runs on the phone. Add a key for cloud models.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -182,7 +182,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Auto-failover", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "A dead model, a rate limit or an empty reply silently rolls to the next one.",
+                        "Switches model when one fails.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -246,7 +246,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Spatial widener", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Virtualizer effect — wider stereo on headphones",
+                        "Wider stereo on headphones",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -317,7 +317,7 @@ fun SettingsScreen(app: AsMusicApp) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Wallpaper colours (Material You)", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Let One UI recolour the app from your wallpaper",
+                            "Colours from your wallpaper",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -329,7 +329,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Colours from the cover", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "The accent follows the artwork of the song that's playing",
+                        "Accent follows the playing cover",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -371,7 +371,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Volume levelling (ReplayGain)", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Reads ReplayGain tags so a loud track never blasts after a quiet one",
+                        "Even out loud and quiet songs",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -382,7 +382,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Gapless · trim silence", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Removes the silent padding converted MP3s carry between tracks",
+                        "Remove silence between tracks",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -397,8 +397,7 @@ fun SettingsScreen(app: AsMusicApp) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Resume after a call", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Samsung's dialer takes audio focus permanently, so music never came " +
-                                "back by itself. This watches the call state and resumes for you.",
+                            "Music comes back when the call ends",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -416,8 +415,7 @@ fun SettingsScreen(app: AsMusicApp) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Step aside when idle", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "After 3 idle minutes the media session is released, so a car or " +
-                                "headset play button goes to the app you are actually using",
+                            "After 3 idle minutes, play buttons go to other apps",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -454,7 +452,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Wi-Fi only", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Queue on mobile data, transfer when you reach Wi-Fi",
+                        "Wait for Wi-Fi to download",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -467,8 +465,7 @@ fun SettingsScreen(app: AsMusicApp) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Skip songs I already have", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Checks the library before downloading (and again after), so importing " +
-                                "a playlist never re-downloads what you own",
+                            "Never download a song twice",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -481,7 +478,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Auto-tag finished downloads", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Fills in album, year and genre from iTunes when the match is certain",
+                        "Add album, year and genre",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -524,7 +521,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Notify me about new songs", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Checks followed artists twice a day in the background",
+                        "Checked twice a day",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -535,7 +532,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Auto-download new songs", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "When you open the app, new songs from followed artists are downloaded",
+                        "Download new songs when you open Tarab",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -548,14 +545,17 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         SectionHeader("Backup & restore")
-        MenuRowPadded("Export everything to a file") {
+        MenuRowPadded("Back up to Google Drive") {
+            runCatching { com.ahmedsoliman.asmusic.core.Backup.shareToDrive(ctx, app.library, app.prefs, app.ai) }
+                .onFailure { backupNote = "Could not create the backup" }
+        }
+        MenuRowPadded("Save backup to a file") {
             exporter.launch(com.ahmedsoliman.asmusic.core.Backup.suggestedName())
         }
-        MenuRowPadded("Restore from a backup file") { importer.launch(arrayOf("application/json", "*/*")) }
+        MenuRowPadded("Restore from backup") { importer.launch(arrayOf("application/json", "*/*")) }
         Text(
             if (backupNote.isNotBlank()) backupNote
-            else "Saves tags you fixed, playlists, favourites, play counts and settings. " +
-                "Audio files are not included — re-download them instead.",
+            else "Tags, playlists, favourites and settings (not the songs). Also backed up to your Google account automatically.",
             style = MaterialTheme.typography.bodySmall,
             color = if (backupNote.isNotBlank()) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -586,8 +586,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             }
             Text(
-                "Auto picks 6 streams on unmetered Wi-Fi (what your S26 gets at home), 4 on other " +
-                    "Wi-Fi and 3 on mobile data. Servers that refuse byte ranges fall back to one stream.",
+                "Auto: 6 parts on fast Wi-Fi, 4 on other Wi-Fi, 3 on mobile data.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -614,9 +613,7 @@ fun SettingsScreen(app: AsMusicApp) {
         SectionHeader("Your own server (unlimited)")
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "A private cobalt instance has no rate limit and no shared-IP block, so it is " +
-                    "always tried first. Deploy one in about five minutes — see " +
-                    "SELF-HOSTED-SERVER.md in the project folder.",
+                "Your own cobalt server is tried first and has no limits. See SELF-HOSTED-SERVER.md.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -638,7 +635,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 modifier = Modifier.fillMaxWidth()
             )
             if (cobaltUrl.isNotBlank()) Text(
-                "Active — your instance is tried before every public backend.",
+                "Active · tried first",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -647,10 +644,7 @@ fun SettingsScreen(app: AsMusicApp) {
         SectionHeader("Download engines")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Search races YouTube's own API + Piped + Invidious + mp3juice in parallel.\n" +
-                    "Downloads race cnvmp3 and the Cloudflare worker first (cnvmp3 returns a tagged " +
-                    "160 kbps MP3), then fall back to Piped, Invidious and your own server. " +
-                    "Mirror lists still refresh daily from backend-registry.json in your repo.",
+                "Search and downloads try several engines at once and use the fastest. Mirror lists update daily.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -672,7 +666,7 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         SectionHeader("Recognise music")
-        MenuRowPadded("What song is this? (other apps or the mic)") { showListen = true }
+        MenuRowPadded("What song is this?") { showListen = true }
 
         SectionHeader("Listening")
         run {
@@ -683,7 +677,7 @@ fun SettingsScreen(app: AsMusicApp) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (stats.totalPlays == 0) {
                     Text(
-                        "No plays recorded yet. Statistics start building as you listen.",
+                        "No plays yet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -751,7 +745,7 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         SectionHeader("Diagnostics")
-        MenuRowPadded("Keep running in the background (battery settings)") {
+        MenuRowPadded("Keep running in the background") {
             runCatching {
                 ctx.startActivity(
                     android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -768,8 +762,7 @@ fun SettingsScreen(app: AsMusicApp) {
             }
         }
         Text(
-            "One UI puts unused apps to sleep, which stops downloads and can close the app. " +
-                "Set Tarab to \"Unrestricted\" here.",
+            "Set Tarab to \"Unrestricted\" so downloads aren't stopped.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -887,8 +880,8 @@ fun SettingsScreen(app: AsMusicApp) {
             text = {
                 Column(modifier = Modifier.heightIn(max = 420.dp)) {
                     Text(
-                        if (proposals.isEmpty()) "Nothing to clean — your names already look good."
-                        else "${proposals.size} names can be tidied. Review, then apply.",
+                        if (proposals.isEmpty()) "Names already look good."
+                        else "${proposals.size} names can be tidied.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -965,9 +958,7 @@ fun SettingsScreen(app: AsMusicApp) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Playing in another app on this phone? That is detected instantly and for " +
-                            "free. Playing in the room, a car or on TV? That needs the microphone " +
-                            "and a free AudD token.",
+                        "Songs playing on this phone are found instantly. Songs around you need the mic and a free AudD token.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -986,7 +977,7 @@ fun SettingsScreen(app: AsMusicApp) {
                                 }
                                 if (onPhone != null) { result = onPhone; busy = false; stage = ""; return@launch }
                                 if (token.isBlank()) {
-                                    stage = "Nothing playing here. Add an AudD token below to use the mic."
+                                    stage = "Nothing playing. Add an AudD token to use the mic."
                                     busy = false; return@launch
                                 }
                                 if (!com.ahmedsoliman.asmusic.core.Recognizer.canUseMic(ctxLocal)) {
@@ -1119,12 +1110,12 @@ fun SettingsScreen(app: AsMusicApp) {
                         Text("Looking for copies…")
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                     } else if (groups.isEmpty()) {
-                        Text("No duplicates found by name. Try the deep scan below — it compares the audio itself.")
+                        Text("No duplicates by name. Try the deep scan below.")
                     } else {
                         Text(
                             "${groups.size} songs have copies, wasting " +
                                 com.ahmedsoliman.asmusic.core.Dedupe.humanSize(wasted) +
-                                ". The biggest file of each is kept; the rest go to Recently Deleted.",
+                                ". The biggest copy is kept.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

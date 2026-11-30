@@ -126,10 +126,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Volume the current track should play at once ReplayGain is applied. */
     private var trackVolume = 1f
 
+    /** Lowered while the DJ voice talks over the start of a song. */
+    @Volatile private var duck = 1f
+
     /** Fade/crossfade + ReplayGain, driven from the position ticker. */
     private fun applyVolumeCurve() {
         val fade = prefs.crossfade.value
-        val base = if (prefs.replayGain.value) trackVolume else 1f
+        val base = (if (prefs.replayGain.value) trackVolume else 1f) * duck
         if (fade <= 0) {
             if (_sleepLeft.value == 0) player.volume = base
             return
@@ -210,6 +213,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                         if (_current.value?.id == s.id) trackVolume = v
                     }
                     com.ahmedsoliman.asmusic.core.Artwork.ensure(s)
+                    if (DjVoice.enabled && player.playWhenReady) {
+                        val ai = aiForRadio
+                        scope.launch(Dispatchers.IO) { DjVoice.introduce(s, ai) }
+                    }
                 }
             }
 
@@ -232,6 +239,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 }
             }
         })
+
+        DjVoice.onDuck = { v ->
+            scope.launch {
+                duck = v
+                if (_sleepLeft.value == 0) player.volume = (if (prefs.replayGain.value) trackVolume else 1f) * v
+            }
+        }
 
         scope.launch {
             var ticks = 0
@@ -712,6 +726,21 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun playSong(song: Song, inList: List<Song>) {
         val idx = inList.indexOfFirst { it.id == song.id }
         play(inList, if (idx >= 0) idx else 0)
+    }
+
+    /** The car's Bluetooth connected: pick up where you left off, or shuffle everything. */
+    fun resumeForCar() {
+        if (player.isPlaying) return
+        restoreSession()
+        if (_current.value == null) {
+            val all = library.songs.value
+            if (all.isEmpty()) return
+            play(all.shuffled(), 0)
+            return
+        }
+        runCatching { ensureMediaSession() }
+        player.play()
+        runCatching { ctx.startService(Intent(ctx, PlaybackService::class.java)) }
     }
 
     fun toggle() {
