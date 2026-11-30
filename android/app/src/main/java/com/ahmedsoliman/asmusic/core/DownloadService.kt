@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 class DownloadService : Service() {
 
     private var ticker: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main + CrashLog.handler("download service"))
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -42,12 +42,24 @@ class DownloadService : Service() {
         startForegroundCompat(buildNotification("Starting…", 0, 0, true))
         val app = application as AsMusicApp
         ticker = scope.launch {
+            var idleSince = 0L
             while (true) {
                 val tasks = app.downloads.tasks.value
                 val active = tasks.filter {
                     it.state == DlState.DOWNLOADING || it.state == DlState.RESOLVING || it.state == DlState.QUEUED
                 }
                 if (active.isEmpty()) {
+                    com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(this@DownloadService)
+                    stopSelf(); break
+                }
+                // Only "waiting" tasks left (night window, Wi-Fi only, retry countdown)?
+                // Then nothing is moving: don't hold a foreground service and keep the
+                // app alive for hours. A task that starts again brings the service back.
+                val working = active.any { it.state == DlState.DOWNLOADING || it.state == DlState.RESOLVING }
+                if (working) idleSince = 0L
+                else if (idleSince == 0L) idleSince = System.currentTimeMillis()
+                else if (System.currentTimeMillis() - idleSince > 3 * 60_000L) {
+                    CrashLog.note("download service: only waiting tasks for 3 min — stopping")
                     com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(this@DownloadService)
                     stopSelf(); break
                 }
@@ -70,7 +82,21 @@ class DownloadService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    // NOT_STICKY: after a system kill the queue is gone from memory anyway, so a sticky
+    // restart only brought back an empty "Starting…" notification and an idle process.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+
+    /**
+     * Android 15+ allows a data-sync foreground service about 6 hours a day. When the
+     * time is up the system calls this, and if the service is still in the foreground a
+     * few seconds later it **crashes the app**. A long "Download all" queue (or the
+     * night window) could hit that.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        CrashLog.note("download service hit Android's daily time limit — stopping")
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
 
     override fun onDestroy() {
         CrashLog.note("download service destroyed (queue idle or system kill)")

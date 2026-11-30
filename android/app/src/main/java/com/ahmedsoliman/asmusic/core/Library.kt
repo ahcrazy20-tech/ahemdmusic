@@ -55,6 +55,7 @@ class Library(private val ctx: Context) {
 
     // ------------------------------------------------------------- scanning
 
+    @Synchronized
     fun rescan() {
         val files = musicDir.listFiles()?.filter {
             it.isFile && it.extension.lowercase() in AUDIO && !it.name.endsWith(".part")
@@ -98,6 +99,7 @@ class Library(private val ctx: Context) {
 
     // ------------------------------------------------------------- metadata
 
+    @Synchronized
     fun registerDownloaded(file: File, title: String, artist: String, vid: String?, art: String?) {
         val id = stableId(file.name)
         val o = JSONObject()
@@ -110,6 +112,7 @@ class Library(private val ctx: Context) {
         rescan()
     }
 
+    @Synchronized
     fun setSongInfo(song: Song, title: String, artist: String, genre: String? = null) {
         val o = meta[song.id] ?: JSONObject()
         o.put("title", title.trim().ifBlank { song.title })
@@ -121,6 +124,7 @@ class Library(private val ctx: Context) {
     }
 
     /** Extra tags written by the auto-tagger and the manual editor. */
+    @Synchronized
     fun setSongExtra(
         song: Song,
         album: String? = null,
@@ -141,6 +145,7 @@ class Library(private val ctx: Context) {
     }
 
     /** One stored tag field, or null when the song has none (album, year…). */
+    @Synchronized
     fun tag(songId: String, field: String): String? =
         meta[songId]?.optString(field, "")?.ifBlank { null }
 
@@ -148,6 +153,7 @@ class Library(private val ctx: Context) {
      * Write many tag changes with a single save and a single rescan. Each map holds
      * field -> value; a null value removes the field (used by undo).
      */
+    @Synchronized
     fun applyTags(changes: Map<String, Map<String, String?>>) {
         if (changes.isEmpty()) return
         changes.forEach { (id, fields) ->
@@ -159,6 +165,7 @@ class Library(private val ctx: Context) {
         rescan()
     }
 
+    @Synchronized
     fun toggleFavorite(song: Song) {
         val s = _favorites.value.toMutableSet()
         if (!s.add(song.id)) s.remove(song.id)
@@ -169,6 +176,7 @@ class Library(private val ctx: Context) {
     fun isFavorite(song: Song) = _favorites.value.contains(song.id)
 
     /** Tarab Sync: adds favourites found on another device. */
+    @Synchronized
     fun addFavorites(ids: Collection<String>) {
         val s = _favorites.value.toMutableSet()
         if (!s.addAll(ids)) return
@@ -177,6 +185,7 @@ class Library(private val ctx: Context) {
     }
 
     /** Tarab Sync: keeps the higher play count of the two devices. */
+    @Synchronized
     fun mergePlayCounts(counts: Map<String, Int>) {
         val m = _playCounts.value.toMutableMap()
         var changed = false
@@ -186,6 +195,7 @@ class Library(private val ctx: Context) {
         saveMeta()
     }
 
+    @Synchronized
     fun notePlayed(song: Song) {
         PlayHistory.note(song)
         val m = _playCounts.value.toMutableMap()
@@ -196,6 +206,7 @@ class Library(private val ctx: Context) {
 
     // ---------------------------------------------------------------- trash
 
+    @Synchronized
     fun deleteSong(song: Song, permanently: Boolean = false, dismiss: Boolean = true) {
         if (dismiss) Dismissed.add(song.title, song.artist, song.sourceVid)
         val f = File(song.path)
@@ -250,6 +261,7 @@ class Library(private val ctx: Context) {
     fun trashed(): List<File> =
         trashDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
 
+    @Synchronized
     fun restoreTrashed(file: File) {
         val dest = File(musicDir, file.name)
         if (!file.renameTo(dest)) file.copyTo(dest, overwrite = true).also { file.delete() }
@@ -267,6 +279,7 @@ class Library(private val ctx: Context) {
 
     // ------------------------------------------------------------ playlists
 
+    @Synchronized
     fun createPlaylist(name: String): Playlist {
         val p = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { "New Playlist" })
         _playlists.value = _playlists.value + p
@@ -274,16 +287,19 @@ class Library(private val ctx: Context) {
         return p
     }
 
+    @Synchronized
     fun deletePlaylist(p: Playlist) {
         _playlists.value = _playlists.value.filterNot { it.id == p.id }
         savePlaylists()
     }
 
+    @Synchronized
     fun renamePlaylist(p: Playlist, name: String) {
         _playlists.value = _playlists.value.map { if (it.id == p.id) it.copy(name = name.trim()) else it }
         savePlaylists()
     }
 
+    @Synchronized
     fun addToPlaylist(song: Song, p: Playlist) {
         _playlists.value = _playlists.value.map {
             if (it.id == p.id && !it.songIds.contains(song.id)) it.copy(songIds = it.songIds + song.id) else it
@@ -291,6 +307,7 @@ class Library(private val ctx: Context) {
         savePlaylists()
     }
 
+    @Synchronized
     fun removeFromPlaylist(songId: String, p: Playlist) {
         _playlists.value = _playlists.value.map {
             if (it.id == p.id) it.copy(songIds = it.songIds - songId) else it
@@ -299,6 +316,7 @@ class Library(private val ctx: Context) {
     }
 
     /** Replace a playlist's songs in one go (artist playlists are re-synced this way). */
+    @Synchronized
     fun setPlaylistSongs(p: Playlist, ids: List<String>) {
         _playlists.value = _playlists.value.map { if (it.id == p.id) it.copy(songIds = ids.distinct()) else it }
         savePlaylists()
@@ -310,6 +328,7 @@ class Library(private val ctx: Context) {
 
     // ----------------------------------------------------------- persistence
 
+    @Synchronized
     private fun loadMeta() {
         meta.clear()
         val txt = runCatching { metaFile.takeIf { it.exists() }?.readText() }.getOrNull() ?: return
@@ -328,7 +347,42 @@ class Library(private val ctx: Context) {
     }
 
     /** Serialises on the caller's thread is fine; the disk write is not. */
+    @Synchronized
     private fun saveMeta() {
+        val text = metaText()
+        metaIo.execute { runCatching { AtomicFile.write(metaFile, text) } }
+    }
+
+    /** The whole library.json as it is in memory right now (backups read this). */
+    @Synchronized
+    fun metaSnapshot(): JSONObject = JSONObject(metaText())
+
+    /**
+     * Restores the tags, favourites and play counts of a backup into memory *and* disk.
+     * The old restore only overwrote library.json, which the next favourite or play
+     * then overwrote again with the in-memory copy, so restored tags never stuck.
+     * Returns how many songs got their tags back.
+     */
+    @Synchronized
+    fun restoreMeta(root: JSONObject): Int {
+        var n = 0
+        root.optJSONObject("songs")?.let { songsObj ->
+            songsObj.keys().forEach { k -> songsObj.optJSONObject(k)?.let { meta[k] = it; n++ } }
+        }
+        root.optJSONArray("favorites")?.let { a ->
+            _favorites.value = _favorites.value + (0 until a.length()).mapNotNull { a.optString(it, null) }
+        }
+        root.optJSONObject("plays")?.let { c ->
+            val m = _playCounts.value.toMutableMap()
+            c.keys().forEach { k -> val v = c.optInt(k, 0); if (v > (m[k] ?: 0)) m[k] = v }
+            _playCounts.value = m
+        }
+        saveMeta()
+        rescan()
+        return n
+    }
+
+    private fun metaText(): String {
         val root = JSONObject()
         val songsObj = JSONObject()
         meta.forEach { (k, v) -> songsObj.put(k, v) }
@@ -337,10 +391,10 @@ class Library(private val ctx: Context) {
         val counts = JSONObject()
         _playCounts.value.forEach { (k, v) -> counts.put(k, v) }
         root.put("plays", counts)
-        val text = root.toString()
-        metaIo.execute { runCatching { metaFile.writeText(text) } }
+        return root.toString()
     }
 
+    @Synchronized
     private fun loadPlaylists() {
         val txt = runCatching { playlistFile.takeIf { it.exists() }?.readText() }.getOrNull() ?: return
         val arr = runCatching { JSONArray(txt) }.getOrNull() ?: return
@@ -356,6 +410,7 @@ class Library(private val ctx: Context) {
         }
     }
 
+    @Synchronized
     private fun savePlaylists() {
         val arr = JSONArray()
         _playlists.value.forEach { p ->
@@ -365,6 +420,7 @@ class Library(private val ctx: Context) {
             o.put("songIds", JSONArray(p.songIds))
             arr.put(o)
         }
-        runCatching { playlistFile.writeText(arr.toString()) }
+        val text = arr.toString()
+        metaIo.execute { runCatching { AtomicFile.write(playlistFile, text) } }
     }
 }

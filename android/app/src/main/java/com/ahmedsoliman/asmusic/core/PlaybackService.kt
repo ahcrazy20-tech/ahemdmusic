@@ -94,14 +94,22 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        // Paused when swiped away: the app's own MediaController binding used to keep
+        // this service (and the whole app) alive, so stopSelf() did nothing and the
+        // notification and widget kept looking like Tarab was still running.
+        val stop = runCatching { app.player.onAppSwipedAway() }.getOrDefault(true)
+        if (stop) {
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
         CrashLog.note("playback service destroyed")
         session?.run { release() }
         session = null
+        runCatching { backgroundExecutor.shutdownNow() }
+        com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(this)
         super.onDestroy()
     }
 

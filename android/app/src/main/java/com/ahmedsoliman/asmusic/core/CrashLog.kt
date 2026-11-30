@@ -19,6 +19,9 @@ import java.util.Locale
 object CrashLog {
 
     private const val MAX_CHARS = 24_000
+
+    /** Run (best effort) just before the process dies from a crash. */
+    @Volatile var onCrash: (() -> Unit)? = null
     private lateinit var file: File
 
     fun install(ctx: Context) {
@@ -30,6 +33,8 @@ object CrashLog {
                 error.printStackTrace(PrintWriter(sw))
                 append("CRASH on thread \"${thread.name}\"\n$sw")
             }
+            // the widget would otherwise keep showing "playing" for an app that is gone
+            runCatching { onCrash?.invoke() }
             previous?.uncaughtException(thread, error)
         }
         val version = runCatching {
@@ -70,10 +75,10 @@ object CrashLog {
             val mainThread = android.os.Looper.getMainLooper().thread
             while (true) {
                 val sent = System.currentTimeMillis()
-                var ran = false
-                main.post { ran = true }
+                val ran = java.util.concurrent.atomic.AtomicBoolean(false)
+                main.post { ran.set(true) }
                 Thread.sleep(3000)
-                if (!ran) {
+                if (!ran.get()) {
                     val waited = System.currentTimeMillis() - sent
                     if (waited > 1200) {
                         val stack = runCatching {
@@ -84,11 +89,24 @@ object CrashLog {
                         note("UI STALL ${waited}ms at:\n   $stack")
                     }
                     // wait for it to recover before measuring again
-                    while (!ran) Thread.sleep(500)
+                    while (!ran.get()) Thread.sleep(500)
                 }
             }
         }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY; name = "ui-watchdog" }.start()
     }
+
+    /**
+     * For app-lifetime coroutine scopes: an exception inside one background job is
+     * written to the log instead of killing the whole app (an uncaught exception in a
+     * coroutine is a process crash on Android, and the player and download scopes run
+     * for as long as the app lives).
+     */
+    fun handler(where: String): kotlinx.coroutines.CoroutineExceptionHandler =
+        kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+            if (e is kotlinx.coroutines.CancellationException) return@CoroutineExceptionHandler
+            val top = e.stackTrace.take(6).joinToString("\n   ") { f -> "${f.className}.${f.methodName}(${f.fileName}:${f.lineNumber})" }
+            note("CAUGHT in $where (app kept running): ${e.javaClass.name}: ${e.message}\n   $top")
+        }
 
     fun read(): String =
         if (::file.isInitialized && file.exists()) file.readText().trim() else "No log yet."

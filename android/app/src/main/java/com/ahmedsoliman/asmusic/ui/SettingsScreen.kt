@@ -440,6 +440,17 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             }
 
+            run {
+                val stopOnSwipe by app.prefs.stopOnSwipe.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingText("Stop when swiped away", "Closing Tarab from recent apps stops the music too", Modifier.weight(1f))
+                    Switch(
+                        checked = stopOnSwipe,
+                        onCheckedChange = { app.prefs.setStopOnSwipe(it) }
+                    )
+                }
+            }
+
             Text("Crossfade / fade between tracks", style = MaterialTheme.typography.bodyMedium)
             Row(
                 modifier = Modifier

@@ -15,7 +15,8 @@ import com.ahmedsoliman.asmusic.core.LiveStats
 /**
  * Three small home-screen widgets that share one layout: your favourites, your
  * playlists (up to three, one tap each) and today's listening stats. They refresh
- * every 30 minutes, when the player changes, and whenever you tap one.
+ * when the player changes and whenever you tap one. (They used to also wake the whole
+ * app every 30 minutes, which started Tarab in the background even after it was closed.)
  */
 abstract class QuickWidget : AppWidgetProvider() {
 
@@ -24,12 +25,15 @@ abstract class QuickWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         Thread {
-            runCatching {
-                val v = build(ctx, ctx.applicationContext as? AsMusicApp)
-                ids.forEach { mgr.updateAppWidget(it, v) }
+            try {
+                runCatching {
+                    val v = build(ctx, ctx.applicationContext as? AsMusicApp)
+                    ids.forEach { mgr.updateAppWidget(it, v) }
+                }
+            } finally {
+                runCatching { pending.finish() }
             }
-            pending.finish()
-        }.start()
+        }.apply { isDaemon = true }.start()
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {

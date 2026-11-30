@@ -64,6 +64,16 @@ open class AsWidget : AppWidgetProvider() {
         @Volatile
         private var lastPush = 0L
 
+        /** Set while the process is going down, so the last picture says "stopped". */
+        @Volatile
+        private var dying = false
+
+        /** Called from the crash handler: synchronous, last update before the process dies. */
+        fun markStopped(ctx: Context) {
+            dying = true
+            runCatching { refresh(ctx.applicationContext) }
+        }
+
         /**
          * Building RemoteViews touches the artwork cache and crosses a binder, so it is
          * pushed from a worker thread and throttled to ~1/s. Doing this on the UI thread
@@ -108,7 +118,7 @@ open class AsWidget : AppWidgetProvider() {
             val app = ctx.applicationContext as? AsMusicApp
 
             val song = app?.player?.current?.value
-            val playing = app?.player?.isPlaying?.value == true
+            val playing = !dying && app?.player?.isPlaying?.value == true
             v.setTextViewText(R.id.w_title, song?.title ?: "Tarab")
             v.setTextViewText(R.id.w_artist, song?.artist ?: "Tap shuffle to start")
             val art = song?.let { com.ahmedsoliman.asmusic.core.Artwork.cached(it.id) }
@@ -146,7 +156,7 @@ open class AsWidget : AppWidgetProvider() {
             if (song != null && streaming) v.setTextViewText(R.id.w_artist, "${song.artist} · streaming")
 
             // Download line — this is what makes background work visible.
-            val tasks = if (compact) emptyList() else app?.downloads?.tasks?.value.orEmpty()
+            val tasks = if (compact || dying) emptyList() else app?.downloads?.tasks?.value.orEmpty()
             val active = tasks.filter {
                 it.state == DlState.DOWNLOADING || it.state == DlState.RESOLVING || it.state == DlState.QUEUED
             }

@@ -150,6 +150,14 @@ class Prefs(ctx: Context) {
         _releaseSessionWhenIdle.value = v; p.edit().putBoolean("release_idle", v).apply()
     }
 
+    /** Swiping Tarab away from recent apps stops the music and closes everything. */
+    private val _stopOnSwipe = MutableStateFlow(p.getBoolean("stop_on_swipe", false))
+    val stopOnSwipe: StateFlow<Boolean> = _stopOnSwipe
+
+    fun setStopOnSwipe(v: Boolean) {
+        _stopOnSwipe.value = v; p.edit().putBoolean("stop_on_swipe", v).apply()
+    }
+
     private val _customServer = MutableStateFlow(p.getString("custom_server", "") ?: "")
     val customServer: StateFlow<String> = _customServer
 

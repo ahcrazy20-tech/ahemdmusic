@@ -55,7 +55,7 @@ data class DownloadTask(
  */
 class DownloadCenter(private val ctx: Context, private val library: Library, private val prefs: Prefs) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.handler("downloads"))
     private val resolveGate = Semaphore(2)
     private val transferGate = Semaphore(3)
     // tagging, artwork and lyrics are heavy: at most two songs are finished at a time
@@ -229,9 +229,20 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     private fun startNoService(taskId: String) {
         scope.launch {
-            val resolved = resolveGate.withPermit { resolveStep(taskId) }
-            val ok = if (resolved != null) transferGate.withPermit { transferStep(taskId, resolved) } else false
-            if (!ok) scheduleRetry(taskId)
+            // An exception here (disk full, a bad tag, a broken file) used to escape the
+            // coroutine and close the app, and left the task stuck as "Downloading"
+            // forever, which kept the download service and the widget line alive.
+            val ok = try {
+                val resolved = resolveGate.withPermit { resolveStep(taskId) }
+                if (resolved != null) transferGate.withPermit { transferStep(taskId, resolved) } else false
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                CrashLog.note("download failed with ${e.javaClass.simpleName}: ${e.message}")
+                update(taskId) { it.copy(message = "Error: ${e.javaClass.simpleName}") }
+                false
+            }
+            if (!ok) runCatching { scheduleRetry(taskId) }
             if (activeCount() == 0) stopServiceIfIdle()
         }
     }

@@ -110,7 +110,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         )
         .build()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("player"))
 
     private val _current = MutableStateFlow<Song?>(null)
     val current: StateFlow<Song?> = _current
@@ -135,6 +135,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     private val _queue = MutableStateFlow<List<Song>>(emptyList())
     val queue: StateFlow<List<Song>> = _queue
+
+    /** Consecutive unplayable local files, so skipping them can't loop forever. */
+    private var localErrors = 0
 
     /** Volume the current track should play at once ReplayGain is applied. */
     private var trackVolume = 1f
@@ -167,7 +170,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     val sleepLeft: StateFlow<Int> = _sleepLeft
     private var sleepJob: kotlinx.coroutines.Job? = null
     private val timerScope = kotlinx.coroutines.CoroutineScope(
-        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main + CrashLog.handler("sleep timer")
     )
 
     /** Sleep timer with a 20-second fade-out so it never cuts a song dead. */
@@ -237,7 +240,17 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                if (!_streaming.value) return
+                CrashLog.note("player error ${error.errorCodeName}: ${error.message}")
+                if (!_streaming.value) {
+                    // a broken or deleted file used to stop the whole queue; skip it instead
+                    // (bounded, so a folder of bad files can't loop forever)
+                    if (++localErrors <= 5 && player.hasNextMediaItem()) {
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        player.playWhenReady = true
+                    }
+                    return
+                }
                 val r = currentStreamResult ?: return
                 Resolver.invalidate(r.vid)               // the link was dead or expired
                 if (streamAttempt == 0) startStream(r, attempt = 1)
@@ -250,6 +263,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && _streaming.value) streamNext(1)
                 if (state == Player.STATE_READY) {
+                    localErrors = 0
                     _duration.value = player.duration.coerceAtLeast(0L)
                     attachEffects()
                 }
@@ -294,17 +308,45 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Held on purpose: the binding keeps PlaybackService alive across a pause. */
     private var sessionController: androidx.media3.session.MediaController? = null
 
+    /**
+     * Android 8+ throws IllegalStateException ("app is in background") from startService
+     * when the app has no visible screen and no foreground service: e.g. the online radio
+     * moving to the next song with the screen off, a retry after a dead stream link, or a
+     * widget tap minutes after pausing. That exception used to close the whole app. The
+     * MediaController binding in [ensureMediaSession] starts the service anyway, so a
+     * refused start is safe to ignore.
+     */
+    private fun startPlaybackService() {
+        runCatching { ctx.startService(Intent(ctx, PlaybackService::class.java)) }
+            .onFailure {
+                CrashLog.note("playback service start refused (${it.javaClass.simpleName}) — using the binding")
+                ensureMediaSession()
+            }
+    }
+
     fun ensureMediaSession() {
         if (mediaSessionStarted) return
         mediaSessionStarted = true
+        // may be refused in the background; binding below still brings the service up
+        runCatching { ctx.startService(android.content.Intent(ctx, PlaybackService::class.java)) }
         runCatching {
-            ctx.startService(android.content.Intent(ctx, PlaybackService::class.java))
             val token = androidx.media3.session.SessionToken(
                 ctx, android.content.ComponentName(ctx, PlaybackService::class.java)
             )
-            val future = androidx.media3.session.MediaController.Builder(ctx, token).buildAsync()
+            val future = androidx.media3.session.MediaController.Builder(ctx, token)
+                .setListener(object : androidx.media3.session.MediaController.Listener {
+                    // the service went away (system kill, swipe from recents): bind again next time
+                    override fun onDisconnected(controller: androidx.media3.session.MediaController) {
+                        if (sessionController === controller) sessionController = null
+                        mediaSessionStarted = false
+                    }
+                })
+                .buildAsync()
             future.addListener(
-                { runCatching { sessionController = future.get() } },
+                {
+                    runCatching { sessionController = future.get() }
+                        .onFailure { mediaSessionStarted = false }
+                },
                 androidx.core.content.ContextCompat.getMainExecutor(ctx)
             )
         }.onFailure { mediaSessionStarted = false }
@@ -428,6 +470,30 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }
     }
 
+    /**
+     * Tarab was swiped away from recent apps. Paused (or "stop when swiped away" is on):
+     * save where we were, stop, drop the binding that kept PlaybackService alive and
+     * remove the notification, so nothing of the app keeps running and the widget shows
+     * the truth. Playing (and the option off): keep playing, like any music app.
+     * Returns true when everything was shut down.
+     */
+    fun onAppSwipedAway(): Boolean {
+        val keepPlaying = player.playWhenReady && player.mediaItemCount > 0 && !prefs.stopOnSwipe.value
+        if (keepPlaying) return false
+        runCatching { saveSession() }
+        runCatching { sleepJob?.cancel(); _sleepLeft.value = 0 }
+        idleJob?.cancel()
+        modeWatcher?.cancel()
+        pausedByInterruption = false
+        runCatching { player.pause() }
+        runCatching { sessionController?.release() }
+        sessionController = null
+        mediaSessionStarted = false
+        CrashLog.note("swiped away while stopped — shutting the media session down")
+        com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+        return true
+    }
+
     private fun resumeAfterInterruption() {
         if (!pausedByInterruption) return
         pausedByInterruption = false
@@ -523,7 +589,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             player.playWhenReady = true
             _current.value = song
             _buffering.value = null
-            ctx.startService(Intent(ctx, PlaybackService::class.java))
+            startPlaybackService()
 
             // Warm the next track so skipping forward is instant.
             val q = _streamQueue.value
@@ -752,7 +818,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         player.playWhenReady = true
         _current.value = songs[startIndex.coerceIn(0, songs.lastIndex)]
         library.notePlayed(songs[startIndex.coerceIn(0, songs.lastIndex)])
-        ctx.startService(Intent(ctx, PlaybackService::class.java))
+        startPlaybackService()
     }
 
     fun playSong(song: Song, inList: List<Song>) {
@@ -772,14 +838,21 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }
         runCatching { ensureMediaSession() }
         player.play()
-        runCatching { ctx.startService(Intent(ctx, PlaybackService::class.java)) }
+        startPlaybackService()
     }
 
     fun toggle() {
         pausedByInterruption = false
         if (player.isPlaying) player.pause() else {
+            // after the idle release nothing is bound: without this the song played with
+            // no notification and Android killed it a minute later
+            ensureMediaSession()
+            // after a playback error the player sits idle and play() alone does nothing;
+            // at the end of the queue it would also stay silent
+            if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+            if (player.playbackState == Player.STATE_ENDED && !_streaming.value && player.mediaItemCount > 0) player.seekTo(0, 0L)
             player.play()
-            ctx.startService(Intent(ctx, PlaybackService::class.java))
+            startPlaybackService()
         }
     }
 

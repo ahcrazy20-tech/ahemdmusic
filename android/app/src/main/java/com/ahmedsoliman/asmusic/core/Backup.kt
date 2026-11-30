@@ -25,7 +25,7 @@ object Backup {
         root.put("exportedAt", System.currentTimeMillis())
         root.put("app", "AS Music")
 
-        root.put("meta", JSONObject(readRaw(ctx, "library.json")))
+        root.put("meta", runCatching { library.metaSnapshot() }.getOrDefault(JSONObject()))
         root.put("playlists", JSONArray(library.playlists.value.map { p ->
             JSONObject()
                 .put("id", p.id)
@@ -70,8 +70,7 @@ object Backup {
 
         var restoredMeta = 0
         root.optJSONObject("meta")?.let { meta ->
-            writeRaw(ctx, "library.json", meta.toString())
-            restoredMeta = meta.length()
+            restoredMeta = library.restoreMeta(meta)
         }
 
         var lists = 0
@@ -185,10 +184,4 @@ object Backup {
             .maxByOrNull { it.lastModified() } ?: return "No automatic backup found in that folder"
         return import(ctx, latest.uri, library, prefs)
     }
-
-    private fun readRaw(ctx: Context, name: String): String =
-        runCatching { File(ctx.filesDir, name).readText() }.getOrDefault("{}")
-
-    private fun writeRaw(ctx: Context, name: String, content: String) =
-        runCatching { File(ctx.filesDir, name).writeText(content) }
 }

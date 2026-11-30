@@ -83,11 +83,13 @@ object PlayHistory {
                     .put("a", it.artist).put("at", it.at)
             )
         }
-        file.writeText(arr.toString())
+        AtomicFile.write(file, arr.toString())
     }
 
+    @Synchronized
     fun all(): List<Entry> = entries.toList()
 
+    @Synchronized
     fun stats(): Stats {
         val now = System.currentTimeMillis()
         val week = now - 7L * 24 * 3600 * 1000
@@ -125,6 +127,7 @@ object PlayHistory {
     }
 
     /** Compact text the model can reason about without blowing the token budget. */
+    @Synchronized
     fun digest(): String {
         val s = stats()
         return buildString {
@@ -135,6 +138,7 @@ object PlayHistory {
         }
     }
 
+    @Synchronized
     fun clear() {
         entries.clear()
         persist()

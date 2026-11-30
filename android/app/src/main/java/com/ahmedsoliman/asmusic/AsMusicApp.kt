@@ -62,6 +62,9 @@ class AsMusicApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.ahmedsoliman.asmusic.core.CrashLog.install(this)
+        com.ahmedsoliman.asmusic.core.CrashLog.onCrash = {
+            com.ahmedsoliman.asmusic.widget.AsWidget.markStopped(this)
+        }
         armSafeMode()
         com.ahmedsoliman.asmusic.core.CrashLog.startWatchdog()
         prefs = Prefs(this)
@@ -94,6 +97,11 @@ class AsMusicApp : Application() {
         if (!safeMode) thread(isDaemon = true) { Registry.refreshIfStale(this) }
         if (!safeMode) watchNetwork()
         if (!safeMode) watchBluetooth()
+        // A new process means nothing is playing yet: if the previous one was killed or
+        // crashed, the widgets still show its last "playing" picture. Correct them.
+        android.os.Handler(mainLooper).postDelayed({
+            com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(this)
+        }, 1500)
     }
 
     /** Switches the equalizer to the chosen Bluetooth preset while headphones are connected. */
