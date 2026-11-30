@@ -53,6 +53,28 @@ class Prefs(ctx: Context) {
     private val _eq = MutableStateFlow(EqPreset.from(p.getString("eq", null)))
     val eq: StateFlow<EqPreset> = _eq
 
+    private val _uiScale = MutableStateFlow(p.getFloat("ui_scale", 1f))
+    /** Interface size: scales icons, touch targets and spacing together. */
+    val uiScale: StateFlow<Float> = _uiScale
+    fun setUiScale(v: Float) { _uiScale.value = v; p.edit().putFloat("ui_scale", v).apply() }
+
+    private val _textScale = MutableStateFlow(p.getFloat("text_scale", 1f))
+    val textScale: StateFlow<Float> = _textScale
+    fun setTextScale(v: Float) { _textScale.value = v; p.edit().putFloat("text_scale", v).apply() }
+
+    private val _nightOnly = MutableStateFlow(p.getBoolean("night_only", false))
+    /** Downloads wait for the night window (1–7 AM). */
+    val nightOnly: StateFlow<Boolean> = _nightOnly
+    fun setNightOnly(v: Boolean) { _nightOnly.value = v; p.edit().putBoolean("night_only", v).apply() }
+
+    private val _saver = MutableStateFlow(p.getBoolean("saver", false))
+    /** Battery saver: no animated background, fewer download streams. */
+    val saver: StateFlow<Boolean> = _saver
+    fun setSaver(v: Boolean) {
+        _saver.value = v; p.edit().putBoolean("saver", v).apply()
+        if (v) setAnimBg(false)
+    }
+
     private val _animBg = MutableStateFlow(p.getBoolean("anim_bg", false))
     val animBg: StateFlow<Boolean> = _animBg
     fun setAnimBg(v: Boolean) { _animBg.value = v; p.edit().putBoolean("anim_bg", v).apply() }

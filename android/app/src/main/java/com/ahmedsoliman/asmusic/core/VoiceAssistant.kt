@@ -23,17 +23,17 @@ object VoiceAssistant {
         val heard: String = ""
     )
 
-    private val PAUSE = listOf("وقف", "إيقاف", "ايقاف", "بس كده", "اسكت", "pause", "stop")
+    private val PAUSE = listOf("كفاية", "اقفلها", "سكتها", "وقف", "إيقاف", "ايقاف", "بس كده", "اسكت", "pause", "stop")
     private val RESUME = listOf("كمل", "استمر", "resume", "continue")
-    private val NEXT = listOf("التالي", "الي بعده", "اللي بعده", "غيرها", "غير الاغنيه", "غير الأغنية", "next", "skip")
+    private val NEXT = listOf("عديها", "عدّيها", "اللي بعدها", "التالي", "الي بعده", "اللي بعده", "غيرها", "غير الاغنيه", "غير الأغنية", "next", "skip")
     private val PREV = listOf("السابق", "اللي قبلها", "الي قبلها", "ارجع", "previous", "go back")
     private val SHUFFLE = listOf("شفل", "عشوائي", "shuffle", "random")
     private val FAVS = listOf("المفضل", "المفضلة", "المفضله", "favourite", "favorite", "favourites")
 
     private val MOODS = listOf(
-        "calm, relaxed, soft" to listOf("هادي", "هادئ", "هاديه", "هادية", "هادئة", "رايق", "calm", "chill", "relax", "soft", "quiet"),
+        "calm, relaxed, soft" to listOf("رايقة", "على رواق", "هادي", "هادئ", "هاديه", "هادية", "هادئة", "رايق", "calm", "chill", "relax", "soft", "quiet"),
         "sad, emotional, slow" to listOf("حزين", "حزينة", "حزينه", "زعلان", "بكا", "sad", "cry", "heartbreak", "emotional"),
-        "energetic, upbeat, workout" to listOf("حماس", "نشيط", "حماسي", "سريع", "جيم", "تمرين", "energetic", "upbeat", "workout", "gym", "hype", "fast"),
+        "energetic, upbeat, workout" to listOf("فرفشة", "شغل عالي", "حماس", "نشيط", "حماسي", "سريع", "جيم", "تمرين", "energetic", "upbeat", "workout", "gym", "hype", "fast"),
         "party, dance" to listOf("حفلة", "رقص", "فرح", "مهرجان", "party", "dance", "club"),
         "romantic, love" to listOf("رومانسي", "رومانسية", "حب", "romantic", "love"),
         "driving, road trip" to listOf("سواقة", "سفر", "طريق", "driving", "road", "drive"),
@@ -46,7 +46,7 @@ object VoiceAssistant {
 
     private val FILLER = Regex(
         "(?i)\\b(play|put on|some|songs?|music|of|by|from|please|something|me|the|a|any|i want|i wanna|listen to|to|for|hits?|best)\\b|" +
-            "(شغلي|شغل|شغّل|عايز|عاوز|ابغى|أبغى|سمعني|سمعيني|اسمع|حاجة|حاجه|أغاني|اغاني|أغنية|اغنية|اغنيه|من|لـ|ل|لو سمحت|بقى|كمان|الـ|ال)"
+            "(?<![\\p{L}])(شغلي|شغل|شغّل|عايز|عاوز|ابغى|أبغى|بدي|ودي|ابي|أبي|سمعني|سمعيني|حطلي|حطلنا|ضربلي|هاتلي|اسمع|حاجة|حاجه|أغاني|اغاني|أغنية|اغنية|اغنيه|من|لـ|ل|لو سمحت|بقى|كمان)(?![\\p{L}])"
     )
 
     private fun has(t: String, words: List<String>) = words.any { t.contains(it) }

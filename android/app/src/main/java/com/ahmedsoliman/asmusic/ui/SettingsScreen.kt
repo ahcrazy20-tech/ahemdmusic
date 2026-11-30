@@ -148,6 +148,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
             )
+            SettingsSearch { page = it }
             SettingsHome(
                 songCount = songs.size,
                 aiLabel = aiProvider.displayName,
@@ -309,6 +310,8 @@ fun SettingsScreen(app: AsMusicApp) {
         if (page == "look") {
         SectionHeader("Themes")
         ThemePresets(app)
+        SectionHeader("Size & density")
+        SizeSettings(app)
         SectionHeader("Accent colour")
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -457,7 +460,17 @@ fun SettingsScreen(app: AsMusicApp) {
         SectionHeader("Downloads behaviour")
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val wifiOnly by app.prefs.wifiOnly.collectAsState()
+            val nightOnly by app.prefs.nightOnly.collectAsState()
+            val saver by app.prefs.saver.collectAsState()
             val autoTag by app.prefs.autoTag.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Night downloads only", "Downloads wait for 1–7 AM", Modifier.weight(1f))
+                Switch(checked = nightOnly, onCheckedChange = { app.prefs.setNightOnly(it) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Battery saver", "Fewer download streams, no animated background", Modifier.weight(1f))
+                Switch(checked = saver, onCheckedChange = { app.prefs.setSaver(it) })
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Wi-Fi only", "Wait for Wi-Fi to download", Modifier.weight(1f))
                 Switch(checked = wifiOnly, onCheckedChange = { app.prefs.setWifiOnly(it) })

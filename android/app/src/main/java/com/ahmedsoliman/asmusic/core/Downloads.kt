@@ -275,6 +275,16 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return null
         if (taskId in cancelled) return null
 
+        // Night window: hold the task until 1–7 AM when the person asked for that.
+        var napped = 0
+        while (prefs.nightOnly.value && taskId !in cancelled &&
+            java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) !in 1..6
+        ) {
+            update(taskId) { it.copy(state = DlState.QUEUED, message = "Waiting for the night window (1–7 AM)") }
+            Thread.sleep(30000)
+            napped += 30
+            if (napped > 6 * 3600) return null
+        }
         // Wi-Fi-only: hold the task instead of spending mobile data.
         var waited = 0
         while (prefs.wifiOnly.value && isMetered() && taskId !in cancelled) {
@@ -403,6 +413,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     /** Wi-Fi / unmetered 5G gets the full fan-out; metered data stays polite. */
     private fun chunkCount(): Int {
         val manual = prefs.chunks.value
+        if (prefs.saver.value) return 2
         if (manual > 0) return manual
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)

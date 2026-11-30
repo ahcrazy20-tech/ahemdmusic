@@ -201,3 +201,36 @@ fun ActionRow(label: String, onClick: () -> Unit) {
 
 @Suppress("unused")
 private val keepArrangement = Arrangement.Center
+
+/** Find a setting by name; tapping a result opens its page. */
+private val settingsIndex = listOf(
+    "Equalizer presets" to "sound", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",
+    "Crossfade and gapless" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
+    "Themes and colours" to "look", "Interface size, text size, density" to "look", "App icon" to "look",
+    "Animated background" to "look", "Dark, light, AMOLED" to "look",
+    "Wi-Fi only downloads" to "downloads", "Night downloads" to "downloads", "Battery saver" to "downloads",
+    "Download quality" to "downloads", "Skip songs I already have" to "downloads", "Followed artists" to "downloads",
+    "Backup and restore" to "library", "Daily auto-backup folder" to "library", "Verify song info" to "library",
+    "Fix artist names" to "library", "Last.fm, Discogs, TheAudioDB keys" to "library", "Duplicates" to "library",
+    "Tarab Sync" to "library", "Gemini / AI keys" to "ai", "AI model and provider" to "ai",
+    "Car mode and Bluetooth" to "car", "Android Auto" to "car", "Listening stats" to "stats",
+    "App log and safe mode" to "advanced", "Custom download server" to "advanced", "Updates and version" to "about"
+)
+
+@Composable
+fun SettingsSearch(onOpen: (String) -> Unit) {
+    var q by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    androidx.compose.material3.OutlinedTextField(
+        value = q, onValueChange = { q = it }, singleLine = true,
+        placeholder = { Text("Search settings") },
+        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    )
+    if (q.isNotBlank()) {
+        val hits = settingsIndex.filter { it.first.contains(q.trim(), ignoreCase = true) || (settingsPageTitles[it.second] ?: "").contains(q.trim(), true) }
+        if (hits.isEmpty()) Text("No setting called that", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+        hits.forEach { (name, page) ->
+            ActionRow("$name  ·  ${settingsPageTitles[page]}") { q = ""; onOpen(page) }
+        }
+    }
+}

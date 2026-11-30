@@ -62,7 +62,7 @@ import com.ahmedsoliman.asmusic.core.formatTime
 
 @Composable
 fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
-    var tab by remember { mutableStateOf(initialTab.coerceIn(0, 5)) }
+    var tab by remember { mutableStateOf(initialTab.coerceIn(0, 6)) }
     var safeBanner by remember { mutableStateOf(app.safeMode) }
     var showPlayer by remember { mutableStateOf(false) }
     var showUpNext by remember { mutableStateOf(false) }
@@ -97,9 +97,10 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
         Triple("Discover", AsIcons.Search, 1),
         Triple("Lists", AsIcons.Playlist, 2),
         Triple("Downloads", AsIcons.Download, 3),
-        Triple("Browser", AsIcons.Globe, 4),
-        Triple("Settings", AsIcons.Settings, 5)
+        Triple("More", AsIcons.More, 6)
     )
+    // Browser (4) and Settings (5) live under More (6)
+    val navSelected = if (tab >= 4) 6 else tab
     val downloadBusy = tasks.any {
         it.state.name == "DOWNLOADING" || it.state.name == "QUEUED" || it.state.name == "RESOLVING"
     }
@@ -191,7 +192,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                         onSave = if (streaming) ({ if (app.player.saveCurrentStream(app.downloads)) tab = 3 }) else null
                     )
                 }
-                if (!wide) GlassNavBar(navItems.map { it.first to it.second }, tab, if (downloadBusy) 3 else -1) { tab = it }
+                if (!wide) GlassNavBar(navItems.map { it.first to it.second }, navItems.indexOfFirst { it.third == navSelected }, if (downloadBusy) 3 else -1) { tab = navItems[it].third }
             }
         }
     ) { padding ->
@@ -205,7 +206,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                     navItems.forEach { (label, icon, index) ->
                         val badge = index == 3 && downloadBusy
                         NavigationRailItem(
-                            selected = tab == index,
+                            selected = navSelected == index,
                             onClick = { tab = index },
                             icon = {
                                 Icon(
@@ -241,7 +242,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                 2 -> PlaylistsScreen(app)
                 3 -> DownloadsScreen(app)
                 4 -> BrowserScreen(app)
-                else -> SettingsScreen(app)
+                5 -> SettingsScreen(app)
+                else -> MoreScreen(app) { tab = it }
                 }
             }
             }
