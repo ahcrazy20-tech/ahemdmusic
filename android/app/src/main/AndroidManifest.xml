@@ -140,6 +140,45 @@
                 android:resource="@xml/widget_lyrics_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.FavoritesWidget"
+            android:label="@string/widget_favs_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.ahmedsoliman.asmusic.QUICK_PLAY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_favs_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StatsWidget"
+            android:label="@string/widget_stats_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.ahmedsoliman.asmusic.QUICK_PLAY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stats_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PlaylistsWidget"
+            android:label="@string/widget_lists_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.ahmedsoliman.asmusic.QUICK_PLAY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lists_info" />
+        </receiver>
+
         <!-- Cover art for Android Auto: the car app runs in another process and can't
              read file:// paths inside this app, so covers are shared as content:// -->
         <receiver

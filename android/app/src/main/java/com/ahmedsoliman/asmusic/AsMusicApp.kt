@@ -71,6 +71,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
         com.ahmedsoliman.asmusic.core.Verify.init(this)
+        com.ahmedsoliman.asmusic.core.WeeklyPicks.init(this)
         com.ahmedsoliman.asmusic.core.AudioEdit.init(this)
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
@@ -88,6 +89,21 @@ class AsMusicApp : Application() {
         Resolver.cobaltUrl = prefs.cobaltUrl.value
         Resolver.cobaltKey = prefs.cobaltKey.value
         if (!safeMode) thread(isDaemon = true) { Registry.refreshIfStale(this) }
+        if (!safeMode) watchNetwork()
+    }
+
+    /** Failed downloads restart by themselves when the connection comes back. */
+    private fun watchNetwork() = runCatching {
+        val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        var last = 0L
+        cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                val now = System.currentTimeMillis()
+                if (now - last < 15000) return
+                last = now
+                android.os.Handler(mainLooper).postDelayed({ runCatching { downloads.resumeFailed() } }, 2000)
+            }
+        })
     }
 
     /**

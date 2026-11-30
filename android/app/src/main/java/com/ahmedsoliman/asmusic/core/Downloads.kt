@@ -158,6 +158,11 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         _tasks.value.filter { it.state == DlState.CANCELLED || it.state == DlState.FAILED }.forEach { retry(it) }
     }
 
+    /** Network came back: restart only what failed (never what the user cancelled). */
+    fun resumeFailed() {
+        _tasks.value.filter { it.state == DlState.FAILED }.forEach { retry(it) }
+    }
+
     fun retry(task: DownloadTask) {
         cancelled.remove(task.id)
         retrying.remove(task.id)

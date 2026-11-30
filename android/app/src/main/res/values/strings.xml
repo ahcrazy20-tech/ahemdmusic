@@ -4,6 +4,12 @@
     <string name="widget_name">Tarab player</string>
     <string name="widget_description">Player controls and live download progress</string>
     <string name="widget_compact_name">Tarab mini player</string>
+    <string name="widget_favs_name">Tarab favourites</string>
+    <string name="widget_favs_description">Play your favourite songs in one tap</string>
+    <string name="widget_stats_name">Tarab stats</string>
+    <string name="widget_stats_description">Listening time today and this week</string>
+    <string name="widget_lists_name">Tarab playlists</string>
+    <string name="widget_lists_description">Your playlists, one tap to play</string>
     <string name="widget_lyrics_name">Tarab lyrics</string>
     <string name="widget_lyrics_description">The lyrics of the playing song, line by line</string>
     <string name="widget_compact_description">One-row player: cover, title, play and next</string>

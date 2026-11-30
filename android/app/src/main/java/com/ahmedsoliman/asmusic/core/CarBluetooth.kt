@@ -32,6 +32,17 @@ object CarBluetooth {
         }.apply()
     }
 
+    /** True while the saved car device is an active audio output right now. */
+    fun connectedNow(ctx: Context): Boolean {
+        val saved = device(ctx)?.first ?: return false
+        if (Build.VERSION.SDK_INT < 28) return false
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+            (it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) &&
+                it.address.equals(saved, true)
+        }
+    }
+
     fun hasPermission(ctx: Context): Boolean = Build.VERSION.SDK_INT < 31 ||
         ctx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
 

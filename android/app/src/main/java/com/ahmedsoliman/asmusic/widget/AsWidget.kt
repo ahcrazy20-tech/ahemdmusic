@@ -98,6 +98,7 @@ open class AsWidget : AppWidgetProvider() {
             if (big.isNotEmpty()) build(ctx, false).let { v -> big.forEach { mgr.updateAppWidget(it, v) } }
             val small = mgr.getAppWidgetIds(ComponentName(ctx, AsWidgetCompact::class.java))
             if (small.isNotEmpty()) build(ctx, true).let { v -> small.forEach { mgr.updateAppWidget(it, v) } }
+            QuickWidget.refreshAll(ctx)
         }
 
         private fun build(ctx: Context, compact: Boolean): RemoteViews {

@@ -112,18 +112,11 @@ class MainActivity : ComponentActivity() {
             if (all.isNotEmpty()) app.player.play(all.shuffled(), 0)
             return
         }
-        val local = app.library.songs.value.filter {
-            "${it.artist} ${it.title}".contains(query, true)
-        }
-        if (local.isNotEmpty()) {
-            app.player.play(local, 0)
-            return
-        }
         Thread {
-            val hits = runCatching {
-                com.ahmedsoliman.asmusic.core.SearchEngine.search(query, budgetSec = 12)
-            }.getOrDefault(emptyList())
-            if (hits.isNotEmpty()) runOnUiThread { app.player.playOnline(hits, 0) }
+            runCatching {
+                val cmd = com.ahmedsoliman.asmusic.core.VoiceAssistant.parse(query, app.ai)
+                com.ahmedsoliman.asmusic.core.VoiceAssistant.execute(app, cmd) { runOnUiThread(it) }
+            }
         }.apply { isDaemon = true }.start()
     }
 
