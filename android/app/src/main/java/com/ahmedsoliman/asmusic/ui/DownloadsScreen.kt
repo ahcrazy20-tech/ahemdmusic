@@ -1,5 +1,6 @@
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -166,6 +167,33 @@ fun DownloadsScreen(app: AsMusicApp) {
             }
         }
 
+        if (tasks.isNotEmpty()) {
+            val active = tasks.count {
+                it.state == DlState.QUEUED || it.state == DlState.RESOLVING || it.state == DlState.DOWNLOADING
+            }
+            val stopped = tasks.count { it.state == DlState.CANCELLED || it.state == DlState.FAILED }
+            val done = tasks.count { it.state == DlState.DONE }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (active > 0) androidx.compose.material3.FilledTonalButton(onClick = { app.downloads.pauseAll() }) {
+                    Icon(AsIcons.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Pause all ($active)")
+                }
+                if (stopped > 0) androidx.compose.material3.FilledTonalButton(onClick = { app.downloads.resumeAll() }) {
+                    Icon(AsIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Resume / retry ($stopped)")
+                }
+                if (done > 0) androidx.compose.material3.OutlinedButton(onClick = { app.downloads.clearCompleted() }) {
+                    Text("Clear finished ($done)")
+                }
+            }
+        }
+
         LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(tasks, key = { it.id }) { t ->
                     Column(
@@ -174,7 +202,12 @@ fun DownloadsScreen(app: AsMusicApp) {
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ArtTile(seed = t.title, size = 44)
+                            ResultArt(
+                                com.ahmedsoliman.asmusic.core.SearchResult(
+                                    vid = t.vid, title = t.title, artist = t.artist, thumbnail = t.thumbnail
+                                ),
+                                size = 48
+                            )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -214,8 +247,13 @@ fun DownloadsScreen(app: AsMusicApp) {
                                 DlState.DONE -> IconButton(onClick = { app.downloads.remove(t) }) {
                                     Icon(AsIcons.Close, contentDescription = "Remove")
                                 }
-                                else -> IconButton(onClick = { app.downloads.cancel(t) }) {
-                                    Icon(AsIcons.Close, contentDescription = "Cancel")
+                                else -> Row {
+                                    IconButton(onClick = { app.downloads.pause(t) }) {
+                                        Icon(AsIcons.Pause, contentDescription = "Pause")
+                                    }
+                                    IconButton(onClick = { app.downloads.cancel(t) }) {
+                                        Icon(AsIcons.Close, contentDescription = "Cancel")
+                                    }
                                 }
                             }
                         }

@@ -179,6 +179,36 @@ class Library(private val ctx: Context) {
         rescan()
     }
 
+    /**
+     * Copies every audio file under a folder the user picked (system folder picker, so
+     * no storage permission is needed) into the library. Files already present by name
+     * are skipped. Blocking: call on a background thread. Returns (imported, skipped).
+     */
+    fun importFolder(ctx: android.content.Context, tree: android.net.Uri, onProgress: (Int) -> Unit = {}): Pair<Int, Int> {
+        val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, tree) ?: return 0 to 0
+        var imported = 0
+        var skipped = 0
+        fun walk(dir: androidx.documentfile.provider.DocumentFile, depth: Int) {
+            if (depth > 6) return
+            dir.listFiles().forEach { f ->
+                if (f.isDirectory) { walk(f, depth + 1); return@forEach }
+                val name = f.name ?: return@forEach
+                if (name.substringAfterLast('.', "").lowercase() !in AUDIO) return@forEach
+                val dest = File(musicDir, name)
+                if (dest.exists()) { skipped++; return@forEach }
+                val ok = runCatching {
+                    ctx.contentResolver.openInputStream(f.uri)?.use { input ->
+                        dest.outputStream().use { input.copyTo(it) }
+                    } != null
+                }.getOrDefault(false)
+                if (ok) { imported++; onProgress(imported) } else dest.delete()
+            }
+        }
+        walk(root, 0)
+        rescan()
+        return imported to skipped
+    }
+
     fun trashed(): List<File> =
         trashDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
 

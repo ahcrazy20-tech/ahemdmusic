@@ -3,4 +3,6 @@
     <string name="app_name">AS Music 4</string>
     <string name="widget_name">AS Music player</string>
     <string name="widget_description">Player controls and live download progress</string>
+    <string name="widget_compact_name">AS Music mini player</string>
+    <string name="widget_compact_description">One-row player: cover, title, play and next</string>
 </resources>

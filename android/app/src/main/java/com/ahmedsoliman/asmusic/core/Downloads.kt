@@ -140,6 +140,24 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         update(task.id) { it.copy(state = DlState.CANCELLED, message = "Cancelled") }
     }
 
+    /** Stops a download and keeps it in the list as "Paused"; ↻ starts it again. */
+    fun pause(task: DownloadTask) {
+        cancelled.add(task.id)
+        retrying.remove(task.id)
+        update(task.id) { it.copy(state = DlState.CANCELLED, message = "Paused — tap ↻ to resume") }
+    }
+
+    fun pauseAll() {
+        _tasks.value.filter {
+            it.state == DlState.QUEUED || it.state == DlState.RESOLVING || it.state == DlState.DOWNLOADING
+        }.forEach { pause(it) }
+    }
+
+    /** Restarts everything paused, cancelled or failed. */
+    fun resumeAll() {
+        _tasks.value.filter { it.state == DlState.CANCELLED || it.state == DlState.FAILED }.forEach { retry(it) }
+    }
+
     fun retry(task: DownloadTask) {
         cancelled.remove(task.id)
         retrying.remove(task.id)

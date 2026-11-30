@@ -52,18 +52,22 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     var renaming by remember { mutableStateOf<Song?>(null) }
     var addingTo by remember { mutableStateOf<Song?>(null) }
     var onlyFavorites by remember { mutableStateOf(false) }
-    // 0 = Songs, 1 = Artists, 2 = Genres. Picking an artist/genre narrows Songs to it.
+    // 0 = Songs, 1 = Artists, 2 = Genres, 3 = Albums. Picking a group narrows Songs to it.
     var view by remember { mutableStateOf(0) }
     var pickedArtist by remember { mutableStateOf<String?>(null) }
     var pickedGenre by remember { mutableStateOf<String?>(null) }
+    var pickedAlbum by remember { mutableStateOf<List<Song>?>(null) }
+    var pickedAlbumName by remember { mutableStateOf("") }
+    var albumGroups by remember { mutableStateOf<List<Pair<String, List<Song>>>?>(null) }
 
     var smartResult by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
     var smartBusy by remember { mutableStateOf(false) }
     var smartNote by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult, pickedArtist, pickedGenre) {
+    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult, pickedArtist, pickedGenre, pickedAlbum) {
         smartResult?.let { return@remember it }
+        pickedAlbum?.let { album -> return@remember album.filter { s -> songs.any { it.id == s.id } } }
         app.library.sorted(sort, query).let { list ->
             if (onlyFavorites) list.filter { favorites.contains(it.id) } else list
         }.let { list ->
@@ -80,12 +84,38 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            "Library",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
-        )
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        // Import songs already on the phone: the system folder picker grants access
+        // to just that folder, so no storage permission is needed.
+        val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            smartNote = "Importing…"
+            scope.launch {
+                val (n, skipped) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        app.library.importFolder(ctx, uri) { done -> smartNote = "Importing… $done copied" }
+                    }.getOrDefault(0 to 0)
+                }
+                smartNote = "Imported $n songs" + if (skipped > 0) " · $skipped already here" else ""
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Library",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { runCatching { folderPicker.launch(null) } }) {
+                Icon(AsIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(" Import from phone")
+            }
+        }
         OutlinedTextField(
             value = query,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -135,7 +165,9 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Songs", "Artists", "Genres").forEachIndexed { i, label ->
+            listOf("Songs", "Artists", "Albums", "Genres").forEachIndexed { pos, label ->
+                // chip order on screen vs. the view ids used below
+                val i = when (pos) { 0 -> 0; 1 -> 1; 2 -> 3; else -> 2 }
                 FilterChip(
                     selected = view == i,
                     onClick = { view = i },
@@ -148,16 +180,35 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 )
             }
         }
-        if (view == 1 || view == 2) {
-            val groups = if (view == 1) artistGroups else genreGroups
+        if (view == 3) {
+            androidx.compose.runtime.LaunchedEffect(songs) {
+                albumGroups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.ahmedsoliman.asmusic.core.Albums.groups(songs) }.getOrDefault(emptyList())
+                }
+            }
+        }
+        if (view == 1 || view == 2 || view == 3) {
+            val groups = when (view) {
+                1 -> artistGroups
+                2 -> genreGroups
+                else -> albumGroups ?: emptyList()
+            }
+            if (view == 3 && albumGroups == null) {
+                EmptyState("Reading album tags…", "This runs once; after that albums open instantly.")
+                return@Column
+            }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(groups, key = { it.first }) { (name, list) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                if (view == 1) { pickedArtist = name; pickedGenre = null }
-                                else { pickedGenre = name; pickedArtist = null }
+                                pickedArtist = null; pickedGenre = null; pickedAlbum = null
+                                when (view) {
+                                    1 -> pickedArtist = name
+                                    2 -> pickedGenre = name
+                                    else -> { pickedAlbum = list; pickedAlbumName = name }
+                                }
                                 view = 0
                             }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -182,14 +233,27 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
             return@Column
         }
-        (pickedArtist ?: pickedGenre)?.let { picked ->
-            androidx.compose.material3.InputChip(
-                selected = true,
-                onClick = { pickedArtist = null; pickedGenre = null },
-                label = { Text(picked, maxLines = 1) },
-                trailingIcon = { Icon(AsIcons.Close, contentDescription = "Show all", modifier = Modifier.size(16.dp)) },
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+        (pickedArtist ?: pickedGenre ?: pickedAlbum?.let { pickedAlbumName })?.let { picked ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.material3.InputChip(
+                    selected = true,
+                    onClick = { pickedArtist = null; pickedGenre = null; pickedAlbum = null },
+                    label = { Text(picked, maxLines = 1) },
+                    trailingIcon = { Icon(AsIcons.Close, contentDescription = "Show all", modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                // Artist page: keep listening beyond what is downloaded.
+                if (pickedArtist != null) TextButton(onClick = {
+                    startRadio(app, scope, picked) { smartNote = it }
+                }) {
+                    Icon(AsIcons.Sparkles, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(" More online")
+                }
+            }
         }
         Row(
             modifier = Modifier
@@ -285,7 +349,17 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MenuRow("Play next") {
+                        app.player.playNext(song); menuFor = null
+                    }
+                    MenuRow("Add to end of queue") {
                         app.player.addToQueue(song); menuFor = null
+                    }
+                    MenuRow("Play similar songs (online radio)") {
+                        menuFor = null
+                        startRadio(app, scope, "${song.artist} ${song.title}") { smartNote = it }
+                    }
+                    MenuRow("Go to artist · ${song.artist.take(28)}") {
+                        pickedArtist = artistOf(song); pickedGenre = null; pickedAlbum = null; view = 0; menuFor = null
                     }
                     MenuRow(if (favorites.contains(song.id)) "Remove from favourites" else "Add to favourites") {
                         app.library.toggleFavorite(song); menuFor = null
@@ -391,3 +465,23 @@ private fun artistOf(s: Song): String =
     s.artist.trim().ifBlank { "Unknown artist" }.let { if (it.equals("AS Music", true)) "Unknown artist" else it }
 
 private fun genreOf(s: Song): String = s.genre?.trim()?.ifBlank { null } ?: "No genre"
+
+/** Similar songs: search online and start an endless radio from the results. */
+private fun startRadio(
+    app: AsMusicApp,
+    scope: kotlinx.coroutines.CoroutineScope,
+    seed: String,
+    note: (String) -> Unit
+) {
+    note("Finding songs like \"${seed.take(40)}\"…")
+    scope.launch {
+        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.ahmedsoliman.asmusic.core.SearchEngine.search(seed, budgetSec = 10) }
+                .getOrDefault(emptyList())
+        }
+        if (found.isEmpty()) { note("Nothing found online right now"); return@launch }
+        app.player.setRadioMode(true)
+        app.player.playOnline(found, 0)
+        note("Radio started from \"${seed.take(40)}\" — it keeps going")
+    }
+}

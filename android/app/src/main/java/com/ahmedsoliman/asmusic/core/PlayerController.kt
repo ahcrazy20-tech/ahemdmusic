@@ -191,6 +191,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+                if (!playing) saveSession()
                 if (playing) idleJob?.cancel() else scheduleIdleRelease()
                 _isPlaying.value = playing
             }
@@ -233,12 +234,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         })
 
         scope.launch {
+            var ticks = 0
             while (true) {
                 if (player.isPlaying) {
                     _position.value = player.currentPosition.coerceAtLeast(0L)
                     val d = player.duration
                     if (d > 0) _duration.value = d
                     applyVolumeCurve()
+                    if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
                 }
                 delay(250)
             }
@@ -601,6 +604,68 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val r = currentStreamResult ?: return false
         downloads.enqueue(r)
         return true
+    }
+
+    // ------------------------------------------------------------- resume
+
+    private val sessionPrefs = ctx.getSharedPreferences("asmusic_session", android.content.Context.MODE_PRIVATE)
+
+    /**
+     * Remembers the local queue, the track and the position, so the next launch opens
+     * where you stopped (paused, not playing). Streams aren't saved: their links expire.
+     */
+    fun saveSession() = runCatching {
+        if (_streaming.value) return@runCatching
+        val q = _queue.value
+        val cur = _current.value ?: return@runCatching
+        if (q.isEmpty() || cur.id.startsWith("stream:")) return@runCatching
+        sessionPrefs.edit()
+            .putString("ids", q.joinToString("\n") { it.id })
+            .putString("current", cur.id)
+            .putLong("pos", player.currentPosition.coerceAtLeast(0L))
+            .apply()
+    }
+
+    /** Loads the saved session paused. Does nothing if something is already playing. */
+    fun restoreSession() = runCatching {
+        if (_current.value != null) return@runCatching
+        val ids = sessionPrefs.getString("ids", null)?.split('\n')?.filter { it.isNotBlank() } ?: return@runCatching
+        val songs = ids.mapNotNull { library.song(it) }
+        if (songs.isEmpty()) return@runCatching
+        val curId = sessionPrefs.getString("current", null)
+        val index = songs.indexOfFirst { it.id == curId }.coerceAtLeast(0)
+        val pos = sessionPrefs.getLong("pos", 0L)
+        _streaming.value = false
+        _queue.value = songs
+        player.setMediaItems(songs.map(::itemFor), index, pos)
+        player.prepare()
+        player.playWhenReady = false
+        _current.value = songs[index]
+        _position.value = pos
+        CrashLog.note("restored last session at ${songs[index].title} · ${pos / 1000}s")
+    }
+
+    private fun itemFor(s: Song): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(s.id)
+            .setUri(Uri.fromFile(File(s.path)))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(s.title)
+                    .setArtist(s.artist)
+                    .setArtworkUri(s.artworkUrl?.let { Uri.parse(it) })
+                    .build()
+            )
+            .build()
+
+    /** Puts a song right after the one playing (the old "Play next" added it at the end). */
+    fun playNext(song: Song) {
+        if (_streaming.value || _current.value == null) { play(listOf(song), 0); return }
+        val at = (player.currentMediaItemIndex + 1).coerceIn(0, player.mediaItemCount)
+        val q = _queue.value.toMutableList()
+        q.add(at.coerceAtMost(q.size), song)
+        _queue.value = q
+        player.addMediaItem(at, itemFor(song))
     }
 
     fun play(songs: List<Song>, startIndex: Int) {

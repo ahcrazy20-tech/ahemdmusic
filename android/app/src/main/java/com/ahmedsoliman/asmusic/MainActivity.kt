@@ -35,7 +35,9 @@ class MainActivity : ComponentActivity() {
             ) { }
             LaunchedEffect(Unit) {
                 if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                app.library.rescan()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.library.rescan() }
+                // Open where you stopped last time (paused), unless in safe mode.
+                if (!app.safeMode) app.player.restoreSession()
             }
             val mode = com.ahmedsoliman.asmusic.ui.ThemeMode.from(themeMode)
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !darkUi
                     }
             }
-            AsMusicTheme(accent, mode, dynamic) { AppRoot(app) }
+            AsMusicTheme(accent, mode, dynamic) { AppRoot(app, initialTab = intent?.getIntExtra("tab", 0) ?: 0) }
         }
     }
 
@@ -108,7 +110,7 @@ class MainActivity : ComponentActivity() {
         ShortcutManagerCompat.setDynamicShortcuts(
             this,
             listOf(
-                shortcut("magic", "Magic DL", 3, android.R.drawable.stat_sys_download),
+                shortcut("magic", "Downloads", 3, android.R.drawable.stat_sys_download),
                 shortcut("shuffle", "Shuffle all", 0, android.R.drawable.ic_media_play)
             )
         )

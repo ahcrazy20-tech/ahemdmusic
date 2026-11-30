@@ -18,10 +18,12 @@ import com.ahmedsoliman.asmusic.core.DlState
  * (count, aggregate MB/s and a progress bar). It is refreshed by the player on
  * every state change and by the download foreground service once a second.
  */
-class AsWidget : AppWidgetProvider() {
+open class AsWidget : AppWidgetProvider() {
+
+    protected open val compact = false
 
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        ids.forEach { mgr.updateAppWidget(it, build(ctx)) }
+        ids.forEach { mgr.updateAppWidget(it, build(ctx, compact)) }
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -92,14 +94,14 @@ class AsWidget : AppWidgetProvider() {
         /** Push a fresh snapshot to every placed widget. Safe to call often. */
         fun refresh(ctx: Context) = runCatching {
             val mgr = AppWidgetManager.getInstance(ctx)
-            val ids = mgr.getAppWidgetIds(ComponentName(ctx, AsWidget::class.java))
-            if (ids.isEmpty()) return@runCatching
-            val views = build(ctx)
-            ids.forEach { mgr.updateAppWidget(it, views) }
+            val big = mgr.getAppWidgetIds(ComponentName(ctx, AsWidget::class.java))
+            if (big.isNotEmpty()) build(ctx, false).let { v -> big.forEach { mgr.updateAppWidget(it, v) } }
+            val small = mgr.getAppWidgetIds(ComponentName(ctx, AsWidgetCompact::class.java))
+            if (small.isNotEmpty()) build(ctx, true).let { v -> small.forEach { mgr.updateAppWidget(it, v) } }
         }
 
-        private fun build(ctx: Context): RemoteViews {
-            val v = RemoteViews(ctx.packageName, R.layout.widget_player)
+        private fun build(ctx: Context, compact: Boolean): RemoteViews {
+            val v = RemoteViews(ctx.packageName, if (compact) R.layout.widget_compact else R.layout.widget_player)
             val app = ctx.applicationContext as? AsMusicApp
 
             val song = app?.player?.current?.value
@@ -116,23 +118,25 @@ class AsWidget : AppWidgetProvider() {
                 v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
             } else {
                 v.setImageViewResource(R.id.w_art, R.drawable.ic_w_note)
-                val pad = (24 * ctx.resources.displayMetrics.density).toInt()
+                val pad = ((if (compact) 12 else 24) * ctx.resources.displayMetrics.density).toInt()
                 v.setViewPadding(R.id.w_art, pad, pad, pad, pad)
             }
 
             v.setImageViewResource(R.id.w_play, if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
             val fav = song != null && !song.id.startsWith("stream:") &&
                 runCatching { app?.library?.isFavorite(song) == true }.getOrDefault(false)
-            v.setImageViewResource(R.id.w_fav, if (fav) R.drawable.ic_w_heart else R.drawable.ic_w_heart_off)
+            if (!compact) v.setImageViewResource(R.id.w_fav, if (fav) R.drawable.ic_w_heart else R.drawable.ic_w_heart_off)
             val streaming = app?.player?.streaming?.value == true
             if (song != null && streaming) v.setTextViewText(R.id.w_artist, "${song.artist} · streaming")
 
             // Download line — this is what makes background work visible.
-            val tasks = app?.downloads?.tasks?.value.orEmpty()
+            val tasks = if (compact) emptyList() else app?.downloads?.tasks?.value.orEmpty()
             val active = tasks.filter {
                 it.state == DlState.DOWNLOADING || it.state == DlState.RESOLVING || it.state == DlState.QUEUED
             }
-            if (active.isEmpty()) {
+            if (compact) {
+                // the one-row widget has no download line
+            } else if (active.isEmpty()) {
                 v.setViewVisibility(R.id.w_dl_text, android.view.View.GONE)
                 v.setViewVisibility(R.id.w_dl_bar, android.view.View.GONE)
             } else {
@@ -155,9 +159,11 @@ class AsWidget : AppWidgetProvider() {
 
             v.setOnClickPendingIntent(R.id.w_play, broadcast(ctx, ACTION_TOGGLE, 1))
             v.setOnClickPendingIntent(R.id.w_next, broadcast(ctx, ACTION_NEXT, 2))
-            v.setOnClickPendingIntent(R.id.w_prev, broadcast(ctx, ACTION_PREV, 3))
-            v.setOnClickPendingIntent(R.id.w_shuffle, broadcast(ctx, ACTION_SHUFFLE, 4))
-            v.setOnClickPendingIntent(R.id.w_fav, broadcast(ctx, ACTION_FAV, 5))
+            if (!compact) {
+                v.setOnClickPendingIntent(R.id.w_prev, broadcast(ctx, ACTION_PREV, 3))
+                v.setOnClickPendingIntent(R.id.w_shuffle, broadcast(ctx, ACTION_SHUFFLE, 4))
+                v.setOnClickPendingIntent(R.id.w_fav, broadcast(ctx, ACTION_FAV, 5))
+            }
             val open = PendingIntent.getActivity(
                 ctx, 10, Intent(ctx, MainActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -174,4 +180,9 @@ class AsWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
     }
+}
+
+/** The one-row (3×1) version: cover, title, play/pause and next. Same actions and data. */
+class AsWidgetCompact : AsWidget() {
+    override val compact = true
 }

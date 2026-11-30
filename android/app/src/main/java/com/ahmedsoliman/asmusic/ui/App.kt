@@ -53,8 +53,9 @@ import com.ahmedsoliman.asmusic.core.RepeatMode
 import com.ahmedsoliman.asmusic.core.formatTime
 
 @Composable
-fun AppRoot(app: AsMusicApp) {
-    var tab by remember { mutableStateOf(0) }
+fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
+    var tab by remember { mutableStateOf(initialTab.coerceIn(0, 5)) }
+    var safeBanner by remember { mutableStateOf(app.safeMode) }
     var showPlayer by remember { mutableStateOf(false) }
     var showUpNext by remember { mutableStateOf(false) }
 
@@ -92,6 +93,26 @@ fun AppRoot(app: AsMusicApp) {
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             Column {
+                if (safeBanner) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Safe mode · started without extras after a crash. Settings → App log has the details.",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { app.leaveSafeMode(); safeBanner = false }) { Text("OK") }
+                        }
+                    }
+                }
                 val buffering by app.player.buffering.collectAsState()
                 val streaming by app.player.streaming.collectAsState()
                 if (buffering != null) {
