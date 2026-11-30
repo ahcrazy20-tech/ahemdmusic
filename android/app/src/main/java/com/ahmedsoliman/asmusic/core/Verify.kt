@@ -35,6 +35,14 @@ object Verify {
         sp?.edit()?.putStringSet("ids", s)?.apply()
     }
 
+    fun markVerified(ids: Collection<String>) = mark(ids)
+
+    /** Forget every badge so the whole library is checked again. */
+    fun reset() {
+        _verified.value = emptySet()
+        sp?.edit()?.remove("ids")?.apply()
+    }
+
     /** Songs that were never checked. */
     fun pending(library: Library) = library.songs.value.filter { !it.id.startsWith("stream:") && it.id !in _verified.value }
 
@@ -48,19 +56,16 @@ object Verify {
 
     private fun one(library: Library, s: Song): Result? {
         val (t, a0) = TitleDoctor.rules(s.title, s.artist)
-        val artist = a0
-        val title = t
+        val (title, artist) = TitleParse.split(t, a0, true)
         val dur = Ringtone.durationMs(s.path) / 1000
         val weak = TagFixer.suspicious(artist, title)
-        val q = if (weak) title else "$artist $title"
-        val dz = Catalog.searchDeezer(q, 5).firstOrNull { matches(s, title, artist, dur, it) }
-        val it2 = Catalog.searchItunes(q, 5).firstOrNull { matches(s, title, artist, dur, it) }
-        val hits = listOfNotNull(dz, it2)
-        // two sources agreeing, or one source that matches on title, singer and length
-        if (hits.isEmpty()) return null
-        if (hits.size == 1 && (weak || Catalog.overlap(title, hits[0].title) < 0.9)) return null
-        fun vote(sel: (Catalog.Track) -> String?) = hits.mapNotNull(sel).groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        return Result(s.id, hits.size, vote { it.album }, vote { it.year }, vote { it.genre })
+        val v = Intel.trackVote(title, if (weak) "" else artist, dur)
+        // the sources must agree with the song's own artist; two of them make it verified
+        val mine = v.groups.firstOrNull { !weak && Intel.sameArtist(artist, it.name) } ?: return null
+        val agreed = mine.sources.size >= 2 ||
+            (mine.sources.size == 1 && Intel.artistInfo(artist).sources.size >= 2)
+        if (!agreed) return null
+        return Result(s.id, mine.sources.size, v.album, v.year, v.genre)
     }
 
     /**
@@ -90,6 +95,7 @@ object Verify {
         }
         if (tags.isNotEmpty()) library.applyTags(tags)
         mark(ok.map { it.songId })
+        Intel.flush()
         return ok.size to (songs.size - ok.size)
     }
 }

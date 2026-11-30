@@ -32,10 +32,14 @@ object TagFixer {
         val newTitle: String,
         val newArtist: String,
         val newAlbum: String?,
-        val source: String
+        val source: String,
+        /** Two or more independent sources confirmed the artist. */
+        val verified: Boolean = false,
+        /** The sources disagree: the person picks one of these. */
+        val options: List<String> = emptyList()
     ) {
         val artistChanged get() = newArtist != oldArtist
-        val changed get() = newTitle != oldTitle || artistChanged || (newAlbum != null && newAlbum != oldAlbum)
+        val changed get() = newTitle != oldTitle || artistChanged || (newAlbum != null && newAlbum != oldAlbum) || options.isNotEmpty()
     }
 
     /** Uploader channels and labels that are not the singer. */
@@ -83,6 +87,7 @@ object TagFixer {
         library: Library,
         ai: AiCore?,
         online: Boolean = true,
+        onPhase: (String) -> Unit = {},
         onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): List<Fix> {
         val songs = library.songs.value
@@ -104,14 +109,32 @@ object TagFixer {
         }
 
         if (ai != null && ai.isConfigured()) {
+            onPhase("Asking the AI about the rest…")
             runCatching { aiPass(fixes, ai) }
+            runCatching { aiJudge(fixes, ai) }
+        }
+        if (online) {
+            // a song title used as an artist name is not an artist unless a catalogue knows it
+            onPhase("Checking suspicious artist names…")
+            val titles = (library.songs.value.map { Dedupe.normalize(it.title) } + fixes.map { Dedupe.normalize(it.newTitle) }).toSet()
+            for (i in fixes.indices) {
+                val f = fixes[i]
+                if (f.options.isEmpty() && f.newArtist != UNKNOWN && Dedupe.normalize(f.newArtist) in titles &&
+                    !Intel.isRealArtist(f.newArtist)
+                ) fixes[i] = f.copy(newArtist = UNKNOWN, source = "unsure", verified = false)
+            }
         }
         // nobody is sure: say so instead of keeping a channel or a song title as the artist
         for (i in fixes.indices) {
             val f = fixes[i]
-            if (suspicious(f.newArtist, f.newTitle) && f.newArtist != UNKNOWN) fixes[i] = f.copy(newArtist = UNKNOWN, source = "unsure")
+            if (f.options.isEmpty() && suspicious(f.newArtist, f.newTitle) && f.newArtist != UNKNOWN) {
+                fixes[i] = f.copy(newArtist = UNKNOWN, source = "unsure", verified = false)
+            }
         }
-        return unify(fixes, library).filter { it.changed }
+        onPhase(if (online) "Merging Arabic and English spellings…" else "Merging spellings…")
+        val out = unify(fixes, library, online).filter { it.changed }
+        Intel.flush()
+        return out
     }
 
     private fun one(library: Library, s: Song, online: Boolean): Fix {
@@ -130,32 +153,39 @@ object TagFixer {
             }
         }
 
+        // duets and "feat." : one main singer, guests go into the title
+        TitleParse.split(title, artist, online).let { (t, a) -> title = t; artist = a }
+
+        var verified = false
+        var options: List<String> = emptyList()
         if (online) {
             val weak = suspicious(artist, title)
             val myDur = Ringtone.durationMs(s.path) / 1000
-            val query = if (weak) title else "$artist $title"
-            val hits = Catalog.searchTracks(query, 6)
-            val hit = hits.firstOrNull { h ->
-                val durOk = myDur <= 0 || h.durationSec <= 0 || kotlin.math.abs(myDur - h.durationSec) <= 20
-                val titleOk = Catalog.overlap(title, h.title) >= (if (weak) 0.8 else 0.6)
-                durOk && titleOk && !suspicious(h.artist, h.title) &&
-                    (weak || Catalog.sameName(h.artist, artist))
+            val v = Intel.trackVote(title, if (weak) "" else artist, myDur)
+            val top = v.groups.firstOrNull()
+            if (weak) {
+                when {
+                    top == null -> {}
+                    top.sources.size >= 2 && v.groups.drop(1).none { it.sources.size >= 2 } -> {
+                        artist = top.name; source = top.sources.joinToString("+"); verified = true
+                    }
+                    v.groups.size > 1 && v.groups[1].sources.size == top.sources.size ->
+                        options = v.groups.take(3).map { it.name }
+                    else -> { artist = top.name; source = top.sources.joinToString("+") }
+                }
+            } else {
+                val mine = v.groups.firstOrNull { Intel.sameArtist(artist, it.name) }
+                if (mine != null) { verified = mine.sources.size >= 2; if (verified) source = mine.sources.joinToString("+") }
+                else if (top != null && top.sources.size >= 2) options = listOf(artist, top.name)
             }
-            if (hit != null) {
-                if (weak && hit.artist.isNotBlank()) {
-                    artist = hit.artist
-                    source = "catalogue"
-                }
-                // keep the user's script and wording; only adopt the catalogue's when it's the same words
-                if (Dedupe.normalize(hit.title) == Dedupe.normalize(title)) title = hit.title
-                if (oldAlbum == null && !hit.album.isNullOrBlank() &&
-                    !Dedupe.normalize(hit.album).equals(Dedupe.normalize(hit.title))
-                ) {
-                    album = hit.album; if (source == "rules") source = "catalogue"
-                }
+            if (oldAlbum == null && !v.album.isNullOrBlank() &&
+                Dedupe.normalize(v.album) != Dedupe.normalize(title)
+            ) {
+                album = v.album
+                if (source == "rules") source = "catalogue"
             }
         }
-        return Fix(s.id, s.title, s.artist, oldAlbum, title, artist, album, source)
+        return Fix(s.id, s.title, s.artist, oldAlbum, title, artist, album, source, verified, options)
     }
 
     /** Ask the model who sings the songs that still have no believable artist. */
@@ -188,16 +218,54 @@ object TagFixer {
         }
     }
 
-    /** One spelling per artist: the variant most of the library already uses. */
-    private fun unify(fixes: List<Fix>, library: Library): List<Fix> {
-        val all = fixes.map { it.newArtist } + library.songs.value.map { it.artist }
-        val best = HashMap<String, String>()
-        all.filter { it.isNotBlank() }
-            .groupBy { Dedupe.normalize(it).replace(" ", "") }
-            .forEach { (_, variants) ->
-                val pick = variants.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-                if (pick != null) variants.forEach { best[it] = pick }
+    /** Last resort for disputes: the model may pick one of the options, never invent one. */
+    private fun aiJudge(fixes: MutableList<Fix>, ai: AiCore) {
+        val disputed = fixes.withIndex().filter { it.value.options.isNotEmpty() }.take(60)
+        disputed.chunked(15).forEach { chunk ->
+            val listing = chunk.mapIndexed { i, (_, f) -> "$i|${f.newTitle}|${f.options.joinToString(" / ")}" }.joinToString("\n")
+            val reply = ai.chat(
+                system = "Each line is `index|song title|candidate singers separated by /`. Pick the candidate " +
+                    "that really sings the song, only if you are confident. Otherwise return an empty artist. " +
+                    "Reply ONLY as JSON: [{\"i\":0,\"artist\":\"…\",\"c\":0.9}]",
+                user = listing, temperature = 0.1, maxTokens = 700
+            ) ?: return@forEach
+            val arr = runCatching { JSONArray(reply.substring(reply.indexOf('['), reply.lastIndexOf(']') + 1)) }.getOrNull() ?: return@forEach
+            for (k in 0 until arr.length()) {
+                val o = arr.optJSONObject(k) ?: continue
+                val entry = chunk.getOrNull(o.optInt("i", -1)) ?: continue
+                val name = o.optString("artist").trim()
+                val pick = entry.value.options.firstOrNull { Intel.nameKey(it) == Intel.nameKey(name) } ?: continue
+                if (o.optDouble("c", 0.0) < 0.85) continue
+                fixes[entry.index] = entry.value.copy(newArtist = pick, options = emptyList(), source = "AI judge")
             }
+        }
+    }
+
+    /**
+     * One artist, one spelling: names that the sources say are the same person (Arabic,
+     * English, sort-name) or that differ by a letter are merged into the spelling most
+     * of the library already uses.
+     */
+    private fun unify(fixes: List<Fix>, library: Library, online: Boolean): List<Fix> {
+        val all = fixes.map { it.newArtist } + library.songs.value.map { it.artist }
+        val counts = all.filter { it.isNotBlank() && it != UNKNOWN }.groupingBy { it }.eachCount()
+        val names = counts.keys.toList()
+        if (online && names.isNotEmpty()) {
+            val pool = Executors.newFixedThreadPool(4)
+            try {
+                pool.invokeAll(names.map { n -> Callable { runCatching { Intel.artistInfo(n) } } })
+            } finally { pool.shutdown() }
+        }
+        val parent = IntArray(names.size) { it }
+        fun find(x: Int): Int { var r = x; while (parent[r] != r) r = parent[r]; return r }
+        for (i in names.indices) for (j in i + 1 until names.size) {
+            if (find(i) != find(j) && Intel.sameArtist(names[i], names[j], net = false, strict = true)) parent[find(j)] = find(i)
+        }
+        val best = HashMap<String, String>()
+        names.indices.groupBy { find(it) }.values.forEach { members ->
+            val pick = members.map { names[it] }.maxByOrNull { counts[it] ?: 0 }
+            if (pick != null) members.forEach { best[names[it]] = pick }
+        }
         return fixes.map { it.copy(newArtist = best[it.newArtist] ?: it.newArtist) }
     }
 
@@ -228,6 +296,7 @@ object TagFixer {
             )
         }
         library.applyTags(changes)
+        Verify.markVerified(fixes.filter { it.verified }.map { it.songId })
         return fixes.size
     }
 

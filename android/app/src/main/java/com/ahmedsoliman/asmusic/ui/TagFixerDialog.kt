@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.background
@@ -54,6 +55,8 @@ private object TagFixerStore {
     var fixes by mutableStateOf<List<TagFixer.Fix>?>(null)
     var unchecked by mutableStateOf<Set<String>>(emptySet())
     var note by mutableStateOf("")
+    var phase by mutableStateOf("")
+    var choice by mutableStateOf<Map<String, String>>(emptyMap())
 }
 
 /**
@@ -70,16 +73,18 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun startScan() {
-        s.scanning = true; s.fixes = null; s.unchecked = emptySet(); s.note = ""
+        s.scanning = true; s.fixes = null; s.unchecked = emptySet(); s.note = ""; s.phase = ""; s.choice = emptyMap()
         s.progress = 0 to app.library.songs.value.size
         thread(isDaemon = true, name = "tag-fixer") {
             val result = runCatching {
-                TagFixer.scan(app.library, if (useAi) app.ai else null, online) { d, t ->
+                TagFixer.scan(app.library, if (useAi) app.ai else null, online, onPhase = { p -> main.post { s.phase = p } }) { d, t ->
                     if (d % 5 == 0 || d == t) main.post { s.progress = d to t }
                 }
             }.getOrDefault(emptyList())
             main.post {
                 s.fixes = result
+                // disputes wait for the person: off until an option is chosen
+                s.unchecked = result.filter { it.options.isNotEmpty() }.map { it.songId }.toSet()
                 s.scanning = false
                 s.note = if (result.isEmpty()) "All songs already look good." else ""
             }
@@ -115,8 +120,9 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                             progress = { if (t == 0) 0f else d.toFloat() / t },
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                         )
+                        if (s.phase.isNotBlank()) Text(s.phase, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "You can close this; the scan keeps going.",
+                            "The first scan takes a few minutes (sources are asked politely). You can close this; it keeps going.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -130,7 +136,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                             "Finds the real singer, title and album for every song. You review before anything changes.",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        OptionRow("Look songs up online", "Only exact title matches", online) { online = it }
+                        OptionRow("Check online sources", "MusicBrainz, Wikidata, Deezer, iTunes + your keys; two agreeing sources = verified", online) { online = it }
                         OptionRow(
                             "Ask the AI for the rest",
                             if (app.ai.isConfigured()) "For songs the catalogue doesn't know" else "Set up AI in Settings to use this",
@@ -159,11 +165,16 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                     }
 
                     else -> {
-                        val picked = fixes.filter { it.songId !in s.unchecked }
+                        val picked = fixes.filter { it.songId !in s.unchecked }.map { f ->
+                            val c = s.choice[f.songId]
+                            if (c != null) f.copy(newArtist = c, options = emptyList(), verified = false) else f
+                        }
                         val artistFixes = fixes.count { it.artistChanged }
+                        val disputes = fixes.count { it.options.isNotEmpty() && s.choice[it.songId] == null }
                         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                             Text(
-                                "${fixes.size} songs to fix · $artistFixes new artists. Untick any mistakes.",
+                                "${fixes.size} songs to fix · $artistFixes new artists" +
+                                    (if (disputes > 0) " · $disputes need your choice" else "") + ". Untick any mistakes.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,8 +209,26 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                                             color = if (f.artistChanged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
-                                        val extra = listOfNotNull(f.newAlbum?.let { "Album: $it" }, "via ${f.source}").joinToString(" · ")
+                                        val extra = listOfNotNull(
+                                            if (f.verified) "✓ verified" else null,
+                                            f.newAlbum?.let { "Album: $it" }, "via ${f.source}"
+                                        ).joinToString(" · ")
                                         Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (f.options.isNotEmpty()) {
+                                            Text("Sources disagree. Who sings it?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                f.options.forEach { o ->
+                                                    androidx.compose.material3.FilterChip(
+                                                        selected = s.choice[f.songId] == o,
+                                                        onClick = {
+                                                            s.choice = s.choice + (f.songId to o)
+                                                            s.unchecked = s.unchecked - f.songId
+                                                        },
+                                                        label = { Text(o, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

@@ -836,6 +836,11 @@ fun SettingsScreen(app: AsMusicApp) {
         if (page == "library") {
             SectionHeader("Accuracy")
             MenuRowPadded("Verify song info") { showVerify = true }
+            MenuRowPadded("Re-verify the whole library") {
+                com.ahmedsoliman.asmusic.core.Verify.reset(); VerifyStore.start(app); showVerify = true
+            }
+            MenuRowPadded("Fix artist names (all sources)") { showFixAll = true }
+            AccuracyKeysSection(app)
             SectionHeader("Devices")
             MenuRowPadded("Tarab Sync") { showSync = true }
         }

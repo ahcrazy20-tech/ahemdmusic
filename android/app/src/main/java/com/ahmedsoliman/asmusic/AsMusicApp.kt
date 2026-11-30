@@ -71,6 +71,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
         com.ahmedsoliman.asmusic.core.Verify.init(this)
+        com.ahmedsoliman.asmusic.core.Intel.init(this)
         com.ahmedsoliman.asmusic.core.WeeklyPicks.init(this)
         com.ahmedsoliman.asmusic.core.AudioEdit.init(this)
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
