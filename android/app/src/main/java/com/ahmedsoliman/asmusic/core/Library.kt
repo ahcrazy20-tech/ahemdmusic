@@ -140,6 +140,25 @@ class Library(private val ctx: Context) {
         rescan()
     }
 
+    /** One stored tag field, or null when the song has none (album, year…). */
+    fun tag(songId: String, field: String): String? =
+        meta[songId]?.optString(field, "")?.ifBlank { null }
+
+    /**
+     * Write many tag changes with a single save and a single rescan. Each map holds
+     * field -> value; a null value removes the field (used by undo).
+     */
+    fun applyTags(changes: Map<String, Map<String, String?>>) {
+        if (changes.isEmpty()) return
+        changes.forEach { (id, fields) ->
+            val o = meta[id] ?: JSONObject()
+            fields.forEach { (k, v) -> if (v == null) o.remove(k) else o.put(k, v) }
+            meta[id] = o
+        }
+        saveMeta()
+        rescan()
+    }
+
     fun toggleFavorite(song: Song) {
         val s = _favorites.value.toMutableSet()
         if (!s.add(song.id)) s.remove(song.id)
@@ -259,6 +278,14 @@ class Library(private val ctx: Context) {
         }
         savePlaylists()
     }
+
+    /** Replace a playlist's songs in one go (artist playlists are re-synced this way). */
+    fun setPlaylistSongs(p: Playlist, ids: List<String>) {
+        _playlists.value = _playlists.value.map { if (it.id == p.id) it.copy(songIds = ids.distinct()) else it }
+        savePlaylists()
+    }
+
+    fun playlist(id: String): Playlist? = _playlists.value.firstOrNull { it.id == id }
 
     fun songsOf(p: Playlist): List<Song> = p.songIds.mapNotNull { id -> song(id) }
 

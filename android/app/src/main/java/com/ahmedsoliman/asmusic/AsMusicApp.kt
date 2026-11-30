@@ -70,16 +70,35 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.PlayHistory.init(this)
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
+        com.ahmedsoliman.asmusic.core.ForYou.init(this)
         library = Library(this)
         player = PlayerController(this, library, prefs)
         downloads = DownloadCenter(this, library, prefs)
         follow = com.ahmedsoliman.asmusic.core.Follow(this)
         ai = AiCore(this)
         player.aiForRadio = ai
+        com.ahmedsoliman.asmusic.core.Albums.override = { id -> library.tag(id, "album") }
+        if (!safeMode) com.ahmedsoliman.asmusic.core.ReleaseWorker.schedule(this)
         Resolver.customServer = prefs.customServer.value
         Resolver.quality = prefs.quality.value
         Resolver.cobaltUrl = prefs.cobaltUrl.value
         Resolver.cobaltKey = prefs.cobaltKey.value
         if (!safeMode) thread(isDaemon = true) { Registry.refreshIfStale(this) }
+    }
+
+    /**
+     * Called once the UI is up (blocking, run on IO): check followed artists if the last
+     * check is over 6 hours old (auto-downloading what's new when that is switched on),
+     * then refresh "For you" if it is stale.
+     */
+    fun onAppOpen() {
+        if (safeMode) return
+        runCatching {
+            if (follow.artists().isNotEmpty() && System.currentTimeMillis() - follow.lastCheck() > 6L * 3600 * 1000) {
+                val fresh = follow.checkReleases(library)
+                if (fresh.isNotEmpty() && follow.autoDownload) android.os.Handler(mainLooper).post { downloads.enqueueAll(fresh.take(10).map { it.result }) }
+            }
+        }
+        runCatching { com.ahmedsoliman.asmusic.core.ForYou.refresh(library, ai, follow) }
     }
 }

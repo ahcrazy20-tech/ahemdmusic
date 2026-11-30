@@ -63,6 +63,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     var smartResult by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
     var smartBusy by remember { mutableStateOf(false) }
     var smartNote by remember { mutableStateOf("") }
+    var showFixer by remember { mutableStateOf(false) }
+    val followed by app.follow.followed.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult, pickedArtist, pickedGenre, pickedAlbum) {
@@ -198,6 +200,38 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 return@Column
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
+                if (view == 1) item {
+                    val unknown = songs.count { com.ahmedsoliman.asmusic.core.TagFixer.suspicious(it.artist, it.title) }
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (unknown > 0) "$unknown songs have no real artist" else "Artist names look good",
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Fix names finds the real singer for every song, then one tap makes a playlist per artist.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { showFixer = true }) {
+                                    Icon(AsIcons.Sparkles, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text(" Fix names")
+                                }
+                                androidx.compose.material3.OutlinedButton(onClick = {
+                                    val (c, u) = com.ahmedsoliman.asmusic.core.ArtistPlaylists.syncAll(ctx, app.library)
+                                    smartNote = "Artist playlists: $c new, $u updated"
+                                }) { Text("Playlist per artist") }
+                            }
+                            if (smartNote.isNotBlank()) Text(smartNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
                 items(groups, key = { it.first }) { (name, list) ->
                     Row(
                         modifier = Modifier
@@ -251,7 +285,63 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                     startRadio(app, scope, picked) { smartNote = it }
                 }) {
                     Icon(AsIcons.Sparkles, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(" More online")
+                    Text(" Radio")
+                }
+            }
+            pickedArtist?.let { artist ->
+                val following = followed.any { it.equals(artist, true) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = following,
+                        onClick = {
+                            app.follow.toggle(artist)
+                            smartNote = if (following) "Stopped following $artist"
+                            else "Following $artist · new songs show up in Discover"
+                        },
+                        leadingIcon = {
+                            Icon(if (following) AsIcons.Check else AsIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(if (following) "Following" else "Follow") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val p = com.ahmedsoliman.asmusic.core.ArtistPlaylists.sync(ctx, app.library, artist)
+                            smartNote = if (p == null) "No songs to add" else "Playlist \"${p.name}\" · ${p.songIds.size} songs"
+                        },
+                        leadingIcon = { Icon(AsIcons.Playlist, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Make playlist") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            smartNote = "Finding more by $artist…"
+                            scope.launch {
+                                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching {
+                                        val owned = com.ahmedsoliman.asmusic.core.ForYou.Owned(app.library)
+                                        com.ahmedsoliman.asmusic.core.ForYou.songsOf(
+                                            artist, com.ahmedsoliman.asmusic.core.Catalog.findArtist(artist), owned, 10
+                                        )
+                                    }.getOrDefault(emptyList())
+                                }
+                                if (found.isEmpty()) smartNote = "Nothing new found online"
+                                else {
+                                    app.player.setRadioMode(true)
+                                    app.player.playOnline(found, 0)
+                                    smartNote = "Playing ${found.size} songs by $artist you don't have yet"
+                                }
+                            }
+                        },
+                        leadingIcon = { Icon(AsIcons.Globe, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Songs I don't have") }
+                    )
                 }
             }
         }
@@ -341,6 +431,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
         }
     }
+
+    if (showFixer) TagFixerDialog(app) { showFixer = false }
 
     menuFor?.let { song ->
         AlertDialog(
@@ -467,7 +559,7 @@ private fun artistOf(s: Song): String =
 private fun genreOf(s: Song): String = s.genre?.trim()?.ifBlank { null } ?: "No genre"
 
 /** Similar songs: search online and start an endless radio from the results. */
-private fun startRadio(
+internal fun startRadio(
     app: AsMusicApp,
     scope: kotlinx.coroutines.CoroutineScope,
     seed: String,

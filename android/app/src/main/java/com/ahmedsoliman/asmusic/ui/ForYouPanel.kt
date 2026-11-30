@@ -1,0 +1,378 @@
+package com.ahmedsoliman.asmusic.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ahmedsoliman.asmusic.AsMusicApp
+import com.ahmedsoliman.asmusic.core.Catalog
+import com.ahmedsoliman.asmusic.core.ForYou
+import com.ahmedsoliman.asmusic.core.SearchResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The "For you" part of Discover: new releases from followed artists, the daily mix,
+ * "Because you play X", artist radio and artists you might like.
+ */
+fun LazyListScope.forYouItems(app: AsMusicApp, onSearch: (String) -> Unit) {
+    item(key = "\u0000foryou-panel") { ForYouContent(app, onSearch) }
+}
+
+@Composable
+private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
+    val feed by ForYou.feed.collectAsState()
+    val busy by ForYou.busy.collectAsState()
+    val releases by app.follow.feed.collectAsState()
+    val followed by app.follow.followed.collectAsState()
+    val songs by app.library.songs.collectAsState()
+    val tasks by app.downloads.tasks.collectAsState()
+    val current by app.player.current.collectAsState()
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var topArtists by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    LaunchedEffect(songs.size) {
+        topArtists = withContext(Dispatchers.Default) {
+            runCatching { ForYou.tasteArtists(app.library, 8) }.getOrDefault(emptyList())
+        }
+        if (ForYou.stale()) withContext(Dispatchers.IO) { ForYou.refresh(app.library, app.ai, app.follow) }
+    }
+    // Seeing the feed clears its "new" marks (and the notification count).
+    LaunchedEffect(releases.count { it.fresh }) {
+        if (releases.any { it.fresh }) { delay(4000); app.follow.markFeedSeen() }
+    }
+
+    val nowVid = (app.player.currentStreamResult?.vid).takeIf { current?.id?.startsWith("stream:") == true }
+    val queued = remember(tasks) { tasks.map { it.vid }.toHashSet() }
+    fun play(list: List<SearchResult>, i: Int) { app.player.setRadioMode(true); app.player.playOnline(list, i) }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("For you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                Text(
+                    busy ?: feed?.let { "Updated ${ago(it.at)} · from what you play" } ?: "Built from what you play",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (busy != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (busy != null) CircularProgressIndicator(modifier = Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+            else IconButton(onClick = {
+                scope.launch(Dispatchers.IO) { ForYou.refresh(app.library, app.ai, app.follow, force = true) }
+            }) { Icon(AsIcons.Refresh, contentDescription = "Refresh suggestions") }
+        }
+
+        // ---- new releases from followed artists
+        if (followed.isNotEmpty() || releases.isNotEmpty()) {
+            SectionTitle(
+                title = "New from artists you follow",
+                subtitle = when {
+                    checking -> note
+                    releases.isEmpty() -> "Following ${followed.size} · nothing new yet"
+                    else -> "${releases.size} songs · ${followed.size} artists"
+                },
+                action = {
+                    TextButton(enabled = !checking, onClick = {
+                        checking = true
+                        scope.launch {
+                            val fresh = withContext(Dispatchers.IO) {
+                                runCatching { app.follow.checkReleases(app.library) { note = it } }.getOrDefault(emptyList())
+                            }
+                            checking = false
+                            note = if (fresh.isEmpty()) "Nothing new right now" else "${fresh.size} new songs"
+                        }
+                    }) { Text(if (checking) "Checking…" else "Check now") }
+                }
+            )
+            if (releases.isNotEmpty()) {
+                val list = releases.map { it.result }
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(onClick = { play(list, 0) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" Play all")
+                    }
+                    FilledTonalButton(onClick = { app.downloads.enqueueAll(list.take(20)) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Icon(AsIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" Download all")
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(releases, key = { i, fi -> "rel" + fi.result.vid + i }) { i, item ->
+                        ForYouCard(
+                            r = item.result,
+                            badge = when {
+                                item.fresh -> "NEW"
+                                item.date.isNotBlank() -> item.date
+                                else -> null
+                            },
+                            playing = nowVid != null && item.result.vid == nowVid,
+                            queued = item.result.vid in queued,
+                            onPlay = { play(list, i) },
+                            onDownload = { app.downloads.enqueue(item.result) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- artist radio from your top artists
+        if (topArtists.isNotEmpty()) {
+            SectionTitle("Artist radio", "Endless mix that starts from a singer you love", null)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(topArtists, key = { _, a -> "radio$a" }) { _, a ->
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.clip(CircleShape).clickable {
+                            startRadio(app, scope, a) { note = it }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(AsIcons.Sparkles, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Text(" $a", maxLines = 1, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+
+        val f = feed
+        if (f == null) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            ) {
+                Text(
+                    if (busy != null) "Building your suggestions… this takes about a minute the first time."
+                    else if (songs.isEmpty()) "Download or play a few songs and your suggestions show up here."
+                    else "Tap refresh to build suggestions from what you play.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        } else {
+            f.sections.forEach { sec ->
+                SectionTitle(sec.title, sec.subtitle) {
+                    Row {
+                        IconButton(onClick = { play(sec.items, 0) }) {
+                            Icon(AsIcons.Play, contentDescription = "Play all", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        IconButton(onClick = { app.downloads.enqueueAll(sec.items.take(20)) }) {
+                            Icon(AsIcons.Download, contentDescription = "Download all")
+                        }
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(sec.items, key = { i, r -> sec.id + r.vid + i }) { i, r ->
+                        ForYouCard(
+                            r = r, badge = null,
+                            playing = nowVid != null && r.vid == nowVid,
+                            queued = r.vid in queued,
+                            onPlay = { play(sec.items, i) },
+                            onDownload = { app.downloads.enqueue(r) }
+                        )
+                    }
+                }
+            }
+            if (f.artists.isNotEmpty()) {
+                SectionTitle("Artists you might like", "Follow to hear about their new songs", null)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(f.artists, key = { _, a -> "art" + a.name }) { _, a ->
+                        val following = followed.any { Catalog.sameName(it, a.name) }
+                        Column(
+                            modifier = Modifier.width(96.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(modifier = Modifier.clip(CircleShape).clickable { onSearch(a.name) }) {
+                                ResultArt(SearchResult(vid = "artist-" + a.name.hashCode(), title = a.name, artist = a.name, thumbnail = a.picture), size = 84)
+                            }
+                            Text(
+                                a.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Text(
+                                "like ${a.because}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row {
+                                IconButton(onClick = { app.follow.toggle(a.name) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        if (following) AsIcons.Check else AsIcons.Add,
+                                        contentDescription = if (following) "Following" else "Follow",
+                                        tint = if (following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(onClick = { startRadio(app, scope, a.name) { note = it } }, modifier = Modifier.size(36.dp)) {
+                                    Icon(AsIcons.Sparkles, contentDescription = "Radio", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (note.isNotBlank() && !checking) Text(
+            note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, subtitle: String, action: (@Composable () -> Unit)?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(
+                subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        action?.invoke()
+    }
+}
+
+@Composable
+private fun ForYouCard(
+    r: SearchResult,
+    badge: String?,
+    playing: Boolean,
+    queued: Boolean,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(148.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onPlay)
+            .padding(6.dp)
+    ) {
+        Box {
+            ResultArt(r, size = 136)
+            if (badge != null) Text(
+                badge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Surface(
+                shape = CircleShape,
+                color = if (queued) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = !queued, onClick = onDownload)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (queued) AsIcons.Check else AsIcons.Download,
+                        contentDescription = if (queued) "Queued" else "Download",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            r.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
+            color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Text(
+            r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun ago(at: Long): String {
+    val m = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        m < 1 -> "just now"
+        m < 60 -> "$m min ago"
+        m < 48 * 60 -> "${m / 60} h ago"
+        else -> "${m / 1440} days ago"
+    }
+}

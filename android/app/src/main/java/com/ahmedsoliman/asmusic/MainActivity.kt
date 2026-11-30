@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.library.rescan() }
                 // Open where you stopped last time (paused), unless in safe mode.
                 if (!app.safeMode) app.player.restoreSession()
+                kotlinx.coroutines.delay(4000)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.onAppOpen() }
             }
             val mode = com.ahmedsoliman.asmusic.ui.ThemeMode.from(themeMode)
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()

@@ -1,0 +1,264 @@
+package com.ahmedsoliman.asmusic.core
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import kotlin.math.exp
+
+/**
+ * "For you": suggestions built from what you actually play.
+ *
+ * Taste = recent plays (decaying over ~3 weeks), play counts, favourites and, for a
+ * new install, simply who fills the library. From the top artists it builds:
+ *  - a daily mix (changes every day; the AI adds picks when it is set up),
+ *  - "Because you play X": their best songs you don't own yet,
+ *  - artists you might like (catalogue "related artists", or the AI for names the
+ *    catalogue doesn't know, which is common for Arabic script) and a taste of each.
+ *
+ * Every item is a normal playable search result, so tapping streams it and ↓
+ * downloads it. The result is cached on disk and refreshed every 12 hours.
+ */
+object ForYou {
+
+    data class Section(val id: String, val title: String, val subtitle: String, val items: List<SearchResult>)
+    data class ArtistCard(val name: String, val picture: String?, val because: String)
+    data class Feed(val at: Long, val sections: List<Section>, val artists: List<ArtistCard>)
+
+    private const val TTL = 12L * 3600 * 1000
+    private lateinit var file: File
+
+    private val _feed = MutableStateFlow<Feed?>(null)
+    val feed: StateFlow<Feed?> = _feed
+    private val _busy = MutableStateFlow<String?>(null)
+    val busy: StateFlow<String?> = _busy
+
+    fun init(ctx: Context) {
+        file = File(ctx.filesDir, "foryou.json")
+        runCatching { if (file.exists()) _feed.value = fromJson(JSONObject(file.readText())) }
+    }
+
+    fun stale(): Boolean = (_feed.value?.at ?: 0L) < System.currentTimeMillis() - TTL
+
+    // ----------------------------------------------------------------- taste
+
+    /** Artists ranked by how much you listen to them, best first. */
+    fun tasteArtists(library: Library, limit: Int = 6): List<String> {
+        val score = HashMap<String, Double>()
+        val display = HashMap<String, String>()
+        fun add(name: String?, w: Double) {
+            val n = name?.trim().orEmpty()
+            if (n.isBlank() || TagFixer.suspicious(n)) return
+            val k = Dedupe.normalize(n).replace(" ", "")
+            score[k] = (score[k] ?: 0.0) + w
+            if (k !in display) display[k] = n
+        }
+        val now = System.currentTimeMillis()
+        val byId = library.songs.value.associateBy { it.id }
+        PlayHistory.all().forEach { e ->
+            val ageDays = (now - e.at) / 86_400_000.0
+            add(byId[e.songId]?.artist ?: e.artist, exp(-ageDays / 21.0))
+        }
+        library.playCounts.value.forEach { (id, n) -> add(byId[id]?.artist, n * 0.3) }
+        library.favorites.value.forEach { id -> add(byId[id]?.artist, 3.0) }
+        library.songs.value.forEach { add(it.artist, 0.15) }
+        return score.entries.sortedByDescending { it.value }.take(limit).mapNotNull { display[it.key] }
+    }
+
+    /** True when the library already has this song. */
+    class Owned(library: Library) {
+        private val keys = library.songs.value.map { Dedupe.key(it) }.toHashSet()
+        private val titles = library.songs.value.map { Dedupe.normalize(TitleDoctor.rules(it.title, it.artist).first) }
+            .filter { it.length >= 4 }.toHashSet()
+        fun has(title: String, artist: String): Boolean {
+            if (Dedupe.key(title, artist) in keys) return true
+            val t = Dedupe.normalize(TitleDoctor.rules(title, artist).first)
+            return t.length >= 4 && t in titles
+        }
+        fun has(r: SearchResult) = has(r.title, r.artist)
+    }
+
+    // --------------------------------------------------------------- refresh
+
+    @Volatile private var running = false
+
+    /** Blocking; run on IO. */
+    fun refresh(library: Library, ai: AiCore?, follow: Follow?, force: Boolean = false) {
+        if (running || (!force && !stale())) return
+        running = true
+        try {
+            _busy.value = "Reading your taste…"
+            val top = tasteArtists(library, 6)
+            if (top.isEmpty()) {
+                _busy.value = null
+                return
+            }
+            val owned = Owned(library)
+            val followed = follow?.artists().orEmpty()
+            val pool = Executors.newFixedThreadPool(4)
+            try {
+                // 1. Because you play X — top 3 artists
+                _busy.value = "Finding songs from ${top.take(3).joinToString(", ")}…"
+                val catalogArtists = top.take(3).map { name -> name to Catalog.findArtist(name) }
+                val because = pool.invokeAll(catalogArtists.map { (name, a) ->
+                    Callable { Section("artist:$name", "Because you play $name", "Songs you don't have yet", songsOf(name, a, owned, 6)) }
+                }).mapNotNull { runCatching { it.get() }.getOrNull() }.filter { it.items.isNotEmpty() }
+
+                // 2. Artists you might like
+                _busy.value = "Looking for artists like yours…"
+                val known = (library.songs.value.map { it.artist } + top)
+                    .map { Dedupe.normalize(it).replace(" ", "") }.toHashSet()
+                val cards = LinkedHashMap<String, ArtistCard>()
+                catalogArtists.forEach { (name, a) ->
+                    if (a == null) return@forEach
+                    Catalog.related(a, 8).forEach { r ->
+                        val k = Dedupe.normalize(r.name).replace(" ", "")
+                        if (k !in known && k !in cards) cards[k] = ArtistCard(r.name, r.picture, name)
+                    }
+                }
+                if (cards.size < 4 && ai != null && ai.isConfigured()) {
+                    aiSimilarArtists(ai, top.take(4)).forEach { n ->
+                        val k = Dedupe.normalize(n).replace(" ", "")
+                        if (k.isNotBlank() && k !in known && k !in cards) {
+                            cards[k] = ArtistCard(n, Catalog.findArtist(n)?.picture, top.first())
+                        }
+                    }
+                }
+                val artistCards = cards.values.take(10).toList()
+                    .sortedByDescending { c -> followed.any { Catalog.sameName(it, c.name) } }
+
+                // 3. A taste of the new artists
+                _busy.value = "Picking new artists to try…"
+                val discover = pool.invokeAll(artistCards.take(6).map { c ->
+                    Callable { songsOf(c.name, Catalog.findArtist(c.name), owned, 2) }
+                }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }
+
+                // 4. Daily mix: AI picks first (if any), then a day-seeded blend of the rest
+                _busy.value = "Mixing today's playlist…"
+                val aiPicks = if (ai != null && ai.isConfigured()) aiMix(ai, library, owned, pool) else emptyList()
+                val day = System.currentTimeMillis() / 86_400_000L
+                val blend = (because.flatMap { it.items.take(4) } + discover).shuffled(java.util.Random(day))
+                val mix = (aiPicks + blend).distinctBy { it.vid.ifBlank { it.title } }.take(25)
+
+                val sections = buildList {
+                    if (mix.isNotEmpty()) add(Section("mix", "Your daily mix", "New every day · ${mix.size} songs", mix))
+                    addAll(because)
+                    if (discover.isNotEmpty()) add(Section("new", "New artists to try", "Based on who you play most", discover))
+                }
+                val feed = Feed(System.currentTimeMillis(), sections, artistCards)
+                _feed.value = feed
+                runCatching { file.writeText(toJson(feed).toString()) }
+            } finally {
+                pool.shutdown()
+            }
+        } finally {
+            running = false
+            _busy.value = null
+        }
+    }
+
+    /** Best songs of one artist that you don't own: catalogue top tracks, else a search. */
+    fun songsOf(name: String, a: Catalog.Artist?, owned: Owned, n: Int): List<SearchResult> {
+        val out = ArrayList<SearchResult>()
+        if (a != null) {
+            for (t in Catalog.topTracks(a, n * 2 + 2)) {
+                if (owned.has(t.title, t.artist)) continue
+                Catalog.toPlayable(t)?.let { out.add(it) }
+                if (out.size >= n) break
+            }
+        }
+        if (out.size < n) {
+            runCatching { SearchEngine.search(name, budgetSec = 10) }.getOrDefault(emptyList())
+                .filter { (it.durationSec == 0 || it.durationSec in 90..600) && !owned.has(it) }
+                .filter { r -> out.none { Catalog.overlap(it.title, r.title) >= 0.6 } }
+                .take(n - out.size)
+                .forEach { out.add(it) }
+        }
+        return out
+    }
+
+    private fun aiSimilarArtists(ai: AiCore, seeds: List<String>): List<String> {
+        val reply = ai.chat(
+            system = "You recommend music artists. Given artists a listener loves, name 8 other real " +
+                "artists with a similar style, language and region. Write each name the way it is most " +
+                "commonly written. Reply ONLY as a JSON array of strings.",
+            user = seeds.joinToString(", "),
+            temperature = 0.6,
+            maxTokens = 300
+        ) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(reply.substring(reply.indexOf('['), reply.lastIndexOf(']') + 1))
+            (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() && it.length < 60 }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun aiMix(ai: AiCore, library: Library, owned: Owned, pool: java.util.concurrent.ExecutorService): List<SearchResult> {
+        val reply = ai.chat(
+            system = "You are a personal DJ. From the listener's habits, pick 10 real released songs they " +
+                "probably don't know yet but will love: same languages and moods, mostly by artists they " +
+                "play plus a few similar ones. Reply ONLY as JSON: [{\"title\":\"…\",\"artist\":\"…\"}]",
+            user = "Habits: ${PlayHistory.digest()}\nTop artists: ${tasteArtists(library, 8).joinToString(", ")}",
+            temperature = 0.9,
+            maxTokens = 600
+        ) ?: return emptyList()
+        val wanted = runCatching {
+            val arr = JSONArray(reply.substring(reply.indexOf('['), reply.lastIndexOf(']') + 1))
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .map { Catalog.Track(it.optString("title").trim(), it.optString("artist").trim()) }
+                .filter { it.title.isNotBlank() && !owned.has(it.title, it.artist) }
+        }.getOrDefault(emptyList())
+        return pool.invokeAll(wanted.take(10).map { t -> Callable { Catalog.toPlayable(t) } })
+            .mapNotNull { runCatching { it.get() }.getOrNull() }
+    }
+
+    // ----------------------------------------------------------- persistence
+
+    fun resultJson(r: SearchResult): JSONObject = JSONObject()
+        .put("vid", r.vid).put("t", r.title).put("a", r.artist)
+        .put("th", r.thumbnail ?: "").put("d", r.durationSec).put("s", r.source)
+        .put("u", r.directUrl ?: "")
+
+    fun resultFrom(o: JSONObject) = SearchResult(
+        vid = o.optString("vid"),
+        title = o.optString("t"),
+        artist = o.optString("a"),
+        thumbnail = o.optString("th").ifBlank { null },
+        durationSec = o.optInt("d"),
+        source = o.optString("s"),
+        directUrl = o.optString("u").ifBlank { null }
+    )
+
+    private fun toJson(f: Feed): JSONObject = JSONObject()
+        .put("at", f.at)
+        .put("sections", JSONArray().apply {
+            f.sections.forEach { s ->
+                put(JSONObject().put("id", s.id).put("t", s.title).put("sub", s.subtitle)
+                    .put("items", JSONArray().apply { s.items.forEach { put(resultJson(it)) } }))
+            }
+        })
+        .put("artists", JSONArray().apply {
+            f.artists.forEach { put(JSONObject().put("n", it.name).put("p", it.picture ?: "").put("b", it.because)) }
+        })
+
+    private fun fromJson(o: JSONObject): Feed {
+        val secs = o.optJSONArray("sections") ?: JSONArray()
+        val arts = o.optJSONArray("artists") ?: JSONArray()
+        return Feed(
+            at = o.optLong("at"),
+            sections = (0 until secs.length()).mapNotNull { secs.optJSONObject(it) }.map { s ->
+                val items = s.optJSONArray("items") ?: JSONArray()
+                Section(
+                    s.optString("id"), s.optString("t"), s.optString("sub"),
+                    (0 until items.length()).mapNotNull { items.optJSONObject(it) }.map { resultFrom(it) }
+                )
+            },
+            artists = (0 until arts.length()).mapNotNull { arts.optJSONObject(it) }.map {
+                ArtistCard(it.optString("n"), it.optString("p").ifBlank { null }, it.optString("b"))
+            }
+        )
+    }
+}

@@ -428,6 +428,7 @@ fun DiscoverScreen(app: AsMusicApp) {
             error != null && results.isEmpty() -> EmptyState("Nothing came back", error!!)
 
             results.isEmpty() -> StartPanel(
+                app = app,
                 history = history,
                 onPick = { runSearch(it) },
                 onRemove = { app.prefs.removeSearch(it) },
@@ -526,12 +527,14 @@ private fun ModeChip(label: String, icon: androidx.compose.ui.graphics.vector.Im
 /** What Discover shows before a search: recent searches and a short how-to. */
 @Composable
 private fun StartPanel(
+    app: AsMusicApp,
     history: List<String>,
     onPick: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
+        forYouItems(app, onSearch = onPick)
         if (history.isNotEmpty()) {
             item {
                 Row(

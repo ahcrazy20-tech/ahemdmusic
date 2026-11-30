@@ -13,6 +13,9 @@ import java.io.File
 object Albums {
 
     private lateinit var cacheFile: File
+
+    /** Album fixed by the tag fixer wins over the file's own tag. */
+    var override: (String) -> String? = { null }
     private val cache = HashMap<String, Pair<Long, String>>()
 
     fun init(ctx: Context) {
@@ -36,7 +39,8 @@ object Albums {
             val f = File(s.path)
             val size = f.length()
             val known = cache[s.id]
-            val album = if (known != null && known.first == size) known.second else {
+            val tagged = runCatching { override(s.id) }.getOrNull()
+            val album = if (!tagged.isNullOrBlank()) tagged else if (known != null && known.first == size) known.second else {
                 changed = true
                 read(f).also { cache[s.id] = size to it }
             }

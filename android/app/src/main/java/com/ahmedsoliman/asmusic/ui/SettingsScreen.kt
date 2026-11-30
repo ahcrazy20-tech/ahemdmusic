@@ -518,6 +518,33 @@ fun SettingsScreen(app: AsMusicApp) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
+            var notifyNew by remember { mutableStateOf(app.follow.notify) }
+            var autoDl by remember { mutableStateOf(app.follow.autoDownload) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Notify me about new songs", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Checks followed artists twice a day in the background",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = notifyNew, onCheckedChange = { notifyNew = it; app.follow.notify = it })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto-download new songs", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "When you open the app, new songs from followed artists are downloaded",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = autoDl, onCheckedChange = { autoDl = it; app.follow.autoDownload = it })
+            }
+            var showFixer by remember { mutableStateOf(false) }
+            TextButton(onClick = { showFixer = true }) { Text("Fix artist names for all songs…") }
+            if (showFixer) TagFixerDialog(app) { showFixer = false }
         }
 
         SectionHeader("Backup & restore")
