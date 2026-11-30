@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update as flowUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -55,8 +56,11 @@ data class DownloadTask(
 class DownloadCenter(private val ctx: Context, private val library: Library, private val prefs: Prefs) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val resolveGate = Semaphore(3)
-    private val transferGate = Semaphore(4)
+    private val resolveGate = Semaphore(2)
+    private val transferGate = Semaphore(3)
+    // tagging, artwork and lyrics are heavy: at most two songs are finished at a time
+    private val finishGate = java.util.concurrent.Semaphore(2)
+    private val lastEmit = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val cancelled = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
@@ -109,13 +113,44 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         return true
     }
 
-    /** Returns added to skipped, so bulk import can report honestly. */
+    /**
+     * Returns added to skipped, so bulk import can report honestly. One pass over the
+     * library builds the "already have it" index, all tasks are added in a single state
+     * update, and the work is started afterwards: 20 taps worth of work no longer
+     * freezes the screen.
+     */
     fun enqueueAll(results: List<SearchResult>, playlistId: String? = null): Pair<Int, Int> {
-        var added = 0
+        if (results.isEmpty()) return 0 to 0
+        val owned = if (prefs.skipExisting.value) ForYou.Owned(library) else null
+        val queuedVids = _tasks.value.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }
+            .map { it.vid }.filter { it.isNotBlank() }.toHashSet()
+        val fresh = ArrayList<DownloadTask>()
         var skipped = 0
-        results.forEach { if (enqueue(it, playlistId)) added++ else skipped++ }
-        if (skipped > 0) _flash.value = "$added queued · $skipped already in your library"
-        return added to skipped
+        for (r in results) {
+            val dup = (r.vid.isNotBlank() && (r.vid in queuedVids || fresh.any { it.vid == r.vid })) ||
+                (owned != null && owned.has(r))
+            if (dup) {
+                skipped++
+                if (owned != null && playlistId != null) {
+                    Dedupe.existing(library, r.title, r.artist, r.vid)?.let { have ->
+                        library.playlists.value.firstOrNull { it.id == playlistId }?.let { pl -> library.addToPlaylist(have, pl) }
+                    }
+                }
+                continue
+            }
+            fresh.add(DownloadTask(
+                id = UUID.randomUUID().toString(), vid = r.vid, title = r.title, artist = r.artist,
+                thumbnail = r.thumbnail, directUrl = r.directUrl, playlistId = playlistId
+            ))
+        }
+        if (fresh.isNotEmpty()) {
+            _tasks.flowUpdate { fresh.reversed() + it }
+            ensureServiceRunning()
+            // gates hold the extra tasks as "Queued"; only a few ever run at once
+            fresh.forEach { startNoService(it.id) }
+        }
+        _flash.value = "${fresh.size} queued" + if (skipped > 0) " · $skipped already in your library" else ""
+        return fresh.size to skipped
     }
 
     /** Port of `enqueueDirect`: a URL we already have (in-app browser, SoundCloud). */
@@ -187,6 +222,10 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     private fun start(taskId: String) {
         ensureServiceRunning()
+        startNoService(taskId)
+    }
+
+    private fun startNoService(taskId: String) {
         scope.launch {
             val resolved = resolveGate.withPermit { resolveStep(taskId) }
             val ok = if (resolved != null) transferGate.withPermit { transferStep(taskId, resolved) } else false
@@ -293,6 +332,10 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             threads = threads,
             isCancelled = { taskId in cancelled }
         ) { p ->
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            val last = lastEmit[taskId] ?: 0L
+            if (nowMs - last < 600 && !(p.total > 0 && p.done >= p.total)) return@download
+            lastEmit[taskId] = nowMs
             update(taskId) {
                 it.copy(
                     progress = if (p.total > 0) (p.done.toFloat() / p.total).coerceIn(0f, 1f) else 0f,
@@ -313,6 +356,8 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         val secs = ((System.currentTimeMillis() - startedAt) / 1000.0).coerceAtLeast(0.2)
         BackendHealth.recordSuccess(resolved.backend, (bytes / secs).toLong())
 
+        finishGate.acquireUninterruptibly()
+        try {
         library.registerDownloaded(target, resolved.title ?: task.title, task.artist, task.vid, task.thumbnail)
         val saved = library.song(Library.stableId(target.name))
         if (saved != null && prefs.skipExisting.value) {
@@ -339,6 +384,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             val song = library.song(Library.stableId(target.name))
             if (pl != null && song != null) library.addToPlaylist(song, pl)
         }
+        } finally { finishGate.release() }
         val mb = bytes / 1_048_576.0
         update(taskId) {
             it.copy(
@@ -385,6 +431,6 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     }
 
     private fun update(id: String, block: (DownloadTask) -> DownloadTask) {
-        _tasks.value = _tasks.value.map { if (it.id == id) block(it) else it }
+        _tasks.flowUpdate { list -> list.map { if (it.id == id) block(it) else it } }
     }
 }

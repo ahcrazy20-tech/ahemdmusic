@@ -94,18 +94,32 @@ object ForYou {
     ) {
         private val songs = library.songs.value
         private val vids = (songs.mapNotNull { it.sourceVid } + extraVids).filter { it.isNotBlank() }.toHashSet()
-        private val pairs = songs.map { it.title to it.artist } + extra
-        private val keys = pairs.map { Dedupe.key(it.first, it.second) }.toHashSet()
-        private val clean = pairs.map { (t, a) -> Dedupe.normalize(TitleDoctor.rules(t, a).first) to Intel.nameKey(a) }
-        private val titles = clean.map { it.first }.filter { it.length >= 4 }.toHashSet()
-        private val tokens = clean.map { tokenKey(it.first) }.filter { it.contains(' ') }.toHashSet()
-        private val byArtist: Map<String, List<Set<String>>> = clean.groupBy({ it.second }, { Catalog.words(it.first) })
+        private val prepped = (songs.map { it.title to it.artist } + extra).map { prep(it.first, it.second) }
+        private val keys = prepped.map { it.key }.toHashSet()
+        private val titles = prepped.map { it.title }.filter { it.length >= 4 }.toHashSet()
+        private val tokens = prepped.map { tokenKey(it.title) }.filter { it.contains(' ') }.toHashSet()
+        private val byArtist: Map<String, List<Set<String>>> = prepped.groupBy({ it.artistKey }, { Catalog.words(it.title) })
+
+        private class Prep(val key: String, val title: String, val artistKey: String)
+
+        private companion object {
+            // title cleaning is regex-heavy; the same song is looked at on every rebuild
+            val cache = java.util.concurrent.ConcurrentHashMap<String, Prep>()
+
+            fun prep(title: String, artist: String): Prep = cache.getOrPut("$title\u0000$artist") {
+                val (rt, ra) = TitleDoctor.rules(title, artist)
+                val nt = Dedupe.normalize(rt)
+                val na = Dedupe.normalize(ra)
+                Prep(if (nt.length >= 6) nt else "$na $nt".trim(), nt, Intel.nameKey(artist))
+            }
+        }
 
         private fun tokenKey(t: String) = t.split(' ').filter { it.isNotBlank() }.sorted().joinToString(" ")
 
         fun has(title: String, artist: String): Boolean {
-            if (Dedupe.key(title, artist) in keys) return true
-            val t = Dedupe.normalize(TitleDoctor.rules(title, artist).first)
+            val pr = prep(title, artist)
+            if (pr.key in keys) return true
+            val t = pr.title
             if (t.length >= 4 && t in titles) return true
             if (tokenKey(t).let { it.contains(' ') && it in tokens }) return true
             val w = Catalog.words(t)

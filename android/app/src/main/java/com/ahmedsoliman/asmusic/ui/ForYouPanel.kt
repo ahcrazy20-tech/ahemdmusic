@@ -1,5 +1,7 @@
 package com.ahmedsoliman.asmusic.ui
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.lazy.items
 
 import androidx.compose.foundation.border
@@ -74,7 +76,12 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
     val rawReleases by app.follow.feed.collectAsState()
     val followed by app.follow.followed.collectAsState()
     val songs by app.library.songs.collectAsState()
-    val tasks by app.downloads.tasks.collectAsState()
+    // only changes when a download is added/removed/fails, not on every progress tick
+    val live by remember {
+        app.downloads.tasks
+            .map { list -> list.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }.map { Triple(it.vid, it.title, it.artist) } }
+            .distinctUntilChanged()
+    }.collectAsState(initial = emptyList())
     val current by app.player.current.collectAsState()
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
@@ -92,11 +99,15 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         if (rawReleases.any { it.fresh }) { delay(4000); app.follow.markFeedSeen() }
     }
 
-    val ownedNow = remember(songs, tasks) {
-        val live = tasks.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }
-        ForYou.Owned(app.library, live.map { it.title to it.artist }, live.map { it.vid })
+    // built off the main thread: it reads every song in the library
+    var ownedNow by remember { mutableStateOf<ForYou.Owned?>(null) }
+    LaunchedEffect(songs, live) {
+        delay(400)
+        ownedNow = withContext(Dispatchers.Default) {
+            ForYou.Owned(app.library, live.map { it.second to it.third }, live.map { it.first })
+        }
     }
-    val releases = remember(rawReleases, ownedNow) { rawReleases.filterNot { ownedNow.has(it.result) } }
+    val releases = remember(rawReleases, ownedNow) { rawReleases.filterNot { ownedNow?.has(it.result) == true } }
     // everything shown was downloaded: go and find the next songs
     LaunchedEffect(releases.isEmpty(), followed.size, songs.size) {
         if (releases.isEmpty() && followed.isNotEmpty() && !checking &&
@@ -108,7 +119,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         }
     }
     val nowVid = (app.player.currentStreamResult?.vid).takeIf { current?.id?.startsWith("stream:") == true }
-    val queued = remember(tasks) { tasks.map { it.vid }.toHashSet() }
+    val queued = remember(live) { live.map { it.first }.toHashSet() }
     fun play(list: List<SearchResult>, i: Int) { app.player.setRadioMode(true); app.player.playOnline(list, i) }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -267,7 +278,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                 if (songs.isEmpty()) "Play a few songs and Tarab learns your taste." else "Tap refresh to build them."
             )
         } else {
-            f.sections.map { it.copy(items = it.items.filterNot { r -> ownedNow.has(r) }) }.filter { it.items.isNotEmpty() }.forEach { sec ->
+            f.sections.map { it.copy(items = it.items.filterNot { r -> ownedNow?.has(r) == true }) }.filter { it.items.isNotEmpty() }.forEach { sec ->
                 SectionTitle(sec.title, sec.subtitle) {
                     Row {
                         IconButton(onClick = { play(sec.items, 0) }) {
