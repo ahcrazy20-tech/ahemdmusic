@@ -107,19 +107,52 @@ fun SettingsScreen(app: AsMusicApp) {
     var testing by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsScroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(page) { settingsScroll.scrollTo(0) }
+    var showCar by remember { mutableStateOf(false) }
+    var showFixAll by remember { mutableStateOf(false) }
+    var showWrapped by remember { mutableStateOf(false) }
+    if (showCar) CarModeDialog(app) { showCar = false }
+    if (showFixAll) TagFixerDialog(app) { showFixAll = false }
+    if (showWrapped) WrappedDialog(app) { showWrapped = false }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(settingsScroll)
     ) {
-        Text(
-            "Settings",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(16.dp)
-        )
+        androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
+        if (page == null) {
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+            )
+            SettingsHome(
+                songCount = songs.size,
+                aiLabel = aiProvider.displayName,
+                themeLabel = com.ahmedsoliman.asmusic.ui.ThemeMode.from(themeMode).label,
+                onOpen = { page = it }
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.IconButton(onClick = { page = null }) {
+                    androidx.compose.material3.Icon(AsIcons.Back, contentDescription = "Back")
+                }
+                Text(
+                    settingsPageTitles[page] ?: "Settings",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
 
+        if (page == "ai") {
         SectionHeader("AI intelligence")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AiProvider.entries.forEach { pr ->
@@ -130,15 +163,8 @@ fun SettingsScreen(app: AsMusicApp) {
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (aiProvider == pr) "●  " else "○  ", color = MaterialTheme.colorScheme.primary)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(pr.displayName, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            pr.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    androidx.compose.material3.RadioButton(selected = aiProvider == pr, onClick = { app.ai.setProvider(pr) })
+                    SettingText(pr.displayName, pr.subtitle, Modifier.weight(1f))
                 }
             }
 
@@ -179,14 +205,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Auto-failover", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Switches model when one fails.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Auto-failover", "Switches model when one fails.", Modifier.weight(1f))
                 Switch(checked = autoFailover, onCheckedChange = { app.ai.setAutoFailover(it) })
             }
 
@@ -205,7 +224,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
         }
+        }
 
+        if (page == "sound") {
         SectionHeader("Audio & playback")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Equalizer preset", style = MaterialTheme.typography.bodyMedium)
@@ -243,14 +264,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Spatial widener", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Wider stereo on headphones",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Spatial widener", "Wider stereo on headphones", Modifier.weight(1f))
                 Switch(
                     checked = spatial,
                     onCheckedChange = {
@@ -260,7 +274,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 )
             }
         }
+        }
 
+        if (page == "look") {
         SectionHeader("Appearance")
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -314,26 +330,12 @@ fun SettingsScreen(app: AsMusicApp) {
             }
             if (Build.VERSION.SDK_INT >= 31) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Wallpaper colours (Material You)", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Colours from your wallpaper",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingText("Wallpaper colours (Material You)", "Colours from your wallpaper", Modifier.weight(1f))
                     Switch(checked = dynamicColor, onCheckedChange = { app.prefs.setDynamicColor(it) })
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Colours from the cover", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Accent follows the playing cover",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Colours from the cover", "Accent follows the playing cover", Modifier.weight(1f))
                 Switch(checked = coverColors, onCheckedChange = { app.prefs.setCoverColors(it) })
             }
 
@@ -364,29 +366,17 @@ fun SettingsScreen(app: AsMusicApp) {
                 color = MaterialTheme.colorScheme.primary
             )
         }
+        }
 
+        if (page == "sound") {
         SectionHeader("Sound engine")
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Volume levelling (ReplayGain)", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Even out loud and quiet songs",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Volume levelling (ReplayGain)", "Even out loud and quiet songs", Modifier.weight(1f))
                 Switch(checked = replayGain, onCheckedChange = { app.prefs.setReplayGain(it) })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Gapless · trim silence", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Remove silence between tracks",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Gapless · trim silence", "Remove silence between tracks", Modifier.weight(1f))
                 Switch(checked = gapless, onCheckedChange = {
                     app.prefs.setGapless(it); app.player.applyAudioSettings()
                 })
@@ -394,14 +384,7 @@ fun SettingsScreen(app: AsMusicApp) {
             run {
                 val resumeAfterCall by app.prefs.resumeAfterCall.collectAsState()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Resume after a call", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Music comes back when the call ends",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingText("Resume after a call", "Music comes back when the call ends", Modifier.weight(1f))
                     Switch(
                         checked = resumeAfterCall,
                         onCheckedChange = { app.prefs.setResumeAfterCall(it) }
@@ -412,14 +395,7 @@ fun SettingsScreen(app: AsMusicApp) {
             run {
                 val releaseIdle by app.prefs.releaseSessionWhenIdle.collectAsState()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Step aside when idle", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "After 3 idle minutes, play buttons go to other apps",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingText("Step aside when idle", "After 3 idle minutes, play buttons go to other apps", Modifier.weight(1f))
                     Switch(
                         checked = releaseIdle,
                         onCheckedChange = { app.prefs.setReleaseSessionWhenIdle(it) }
@@ -443,46 +419,27 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             }
         }
+        }
 
+        if (page == "downloads") {
         SectionHeader("Downloads behaviour")
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val wifiOnly by app.prefs.wifiOnly.collectAsState()
             val autoTag by app.prefs.autoTag.collectAsState()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Wi-Fi only", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Wait for Wi-Fi to download",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Wi-Fi only", "Wait for Wi-Fi to download", Modifier.weight(1f))
                 Switch(checked = wifiOnly, onCheckedChange = { app.prefs.setWifiOnly(it) })
             }
             run {
                 val skipExisting by app.prefs.skipExisting.collectAsState()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Skip songs I already have", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Never download a song twice",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingText("Skip songs I already have", "Never download a song twice", Modifier.weight(1f))
                     Switch(checked = skipExisting, onCheckedChange = { app.prefs.setSkipExisting(it) })
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Auto-tag finished downloads", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Add album, year and genre",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Auto-tag finished downloads", "Add album, year and genre", Modifier.weight(1f))
                 Switch(checked = autoTag, onCheckedChange = { app.prefs.setAutoTag(it) })
             }
 
@@ -518,32 +475,20 @@ fun SettingsScreen(app: AsMusicApp) {
             var notifyNew by remember { mutableStateOf(app.follow.notify) }
             var autoDl by remember { mutableStateOf(app.follow.autoDownload) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Notify me about new songs", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Checked twice a day",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Notify me about new songs", "Checked twice a day", Modifier.weight(1f))
                 Switch(checked = notifyNew, onCheckedChange = { notifyNew = it; app.follow.notify = it })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Auto-download new songs", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Download new songs when you open Tarab",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                SettingText("Auto-download new songs", "Download new songs when you open Tarab", Modifier.weight(1f))
                 Switch(checked = autoDl, onCheckedChange = { autoDl = it; app.follow.autoDownload = it })
             }
             var showFixer by remember { mutableStateOf(false) }
             TextButton(onClick = { showFixer = true }) { Text("Fix artist names for all songs…") }
             if (showFixer) TagFixerDialog(app) { showFixer = false }
         }
+        }
 
+        if (page == "library") {
         SectionHeader("Backup & restore")
         MenuRowPadded("Back up to Google Drive") {
             runCatching { com.ahmedsoliman.asmusic.core.Backup.shareToDrive(ctx, app.library, app.prefs, app.ai) }
@@ -561,13 +506,17 @@ fun SettingsScreen(app: AsMusicApp) {
             else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
+        }
 
+        if (page == "library") {
         SectionHeader("Library tools")
         MenuRowPadded("Rescan music folder (${songs.size} songs)") { app.library.rescan() }
         MenuRowPadded("Clean up song names with AI") { showDoctor = true }
         MenuRowPadded("Duplicate finder & cleaner") { showDupes = true }
         MenuRowPadded("Recently deleted (${app.library.trashed().size})") { showTrash = true }
+        }
 
+        if (page == "downloads") {
         SectionHeader("Download speed")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Parallel streams per track", style = MaterialTheme.typography.bodyMedium)
@@ -609,7 +558,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        }
 
+        if (page == "advanced") {
         SectionHeader("Your own server (unlimited)")
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -640,7 +591,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 color = MaterialTheme.colorScheme.primary
             )
         }
+        }
 
+        if (page == "advanced") {
         SectionHeader("Download engines")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -664,10 +617,14 @@ fun SettingsScreen(app: AsMusicApp) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        }
 
+        if (page == "library") {
         SectionHeader("Recognise music")
         MenuRowPadded("What song is this?") { showListen = true }
+        }
 
+        if (page == "stats") {
         SectionHeader("Listening")
         run {
             var taste by remember { mutableStateOf("") }
@@ -720,7 +677,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 )
             }
         }
+        }
 
+        if (page == "car") {
         SectionHeader("Android Auto")
         run {
             var report by remember {
@@ -743,7 +702,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             }
         }
+        }
 
+        if (page == "advanced") {
         SectionHeader("Diagnostics")
         MenuRowPadded("Keep running in the background") {
             runCatching {
@@ -770,7 +731,9 @@ fun SettingsScreen(app: AsMusicApp) {
         MenuRowPadded(
             if (CrashLog.hasCrash()) "⚠ Crash log (a crash was recorded)" else "App log / crash report"
         ) { showLog = true }
+        }
 
+        if (page == "about") {
         SectionHeader("About")
         run {
             val versionLabel = remember {
@@ -816,6 +779,19 @@ fun SettingsScreen(app: AsMusicApp) {
                     )
                 }
             }
+        }
+        }
+
+        if (page == "car") {
+            SectionHeader("Car mode")
+            MenuRowPadded("Open car mode") { showCar = true }
+        }
+        if (page == "library") {
+            SectionHeader("Artists")
+            MenuRowPadded("Fix artist names") { showFixAll = true }
+        }
+        if (page == "stats") {
+            MenuRowPadded("Tarab Wrapped") { showWrapped = true }
         }
         Column(Modifier.height(32.dp)) {}
     }
@@ -1250,13 +1226,4 @@ fun SettingsScreen(app: AsMusicApp) {
 }
 
 @Composable
-private fun MenuRowPadded(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        style = MaterialTheme.typography.bodyLarge
-    )
-}
+private fun MenuRowPadded(label: String, onClick: () -> Unit) = ActionRow(label, onClick)

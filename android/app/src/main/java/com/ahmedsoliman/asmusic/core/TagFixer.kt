@@ -43,7 +43,10 @@ object TagFixer {
         "as music", "unknown", "various", "topic", "vevo", "official", "records", "music channel",
         "channel", " tv", "rotana", "mazzika", "nogoum", "melody", "free music", "lyrics", "nojoom",
         "universal music", "sony music", "warner", "platinum records", "el sobky", "high quality",
-        "قناة", "روتانا", "مزيكا", "نجوم", "اغاني", "أغاني", "مهرجانات", "ميلودي", "حصريا", "طرب"
+        "قناة", "روتانا", "مزيكا", "نجوم", "اغاني", "أغاني", "مهرجانات", "ميلودي", "حصريا", "طرب",
+        "منوعات", "منوعه", "كوكتيل", "اغنية", "أغنية", "كليبات", "تسجيلات", "انتاج", "إنتاج",
+        "playlist", "best of", "collection", "compilation", "hits", "songs", "music",
+        "karaoke", "cover", "nightcore", "slowed", "remix"
     )
 
     fun suspicious(artist: String, title: String = ""): Boolean {
@@ -51,8 +54,17 @@ object TagFixer {
         if (a.isBlank() || a.length < 2) return true
         if (title.isNotBlank() && Dedupe.normalize(a) == Dedupe.normalize(title)) return true
         if (a.any { it.isDigit() } && a.count { it.isDigit() } > 3) return true
+        if (a.split(Regex("\\s+")).size > 4) return true                 // a sentence, not a name
+        if (title.isNotBlank()) {
+            val na = Dedupe.normalize(a).replace(" ", "")
+            val nt = Dedupe.normalize(title).replace(" ", "")
+            if (nt.length >= 4 && na.contains(nt)) return true             // "منوعات Hiba Hiba" for the song "Hiba Hiba"
+        }
         return LABELS.any { a.contains(it) }
     }
+
+    /** Shown when no source is sure who sings it: better unknown than wrong. */
+    const val UNKNOWN = "Unknown artist"
 
     /** "Wegz - Topic" → "Wegz", "AmrDiabVEVO" → "AmrDiab". */
     private fun stripChannel(a: String): String = a
@@ -94,6 +106,11 @@ object TagFixer {
         if (ai != null && ai.isConfigured()) {
             runCatching { aiPass(fixes, ai) }
         }
+        // nobody is sure: say so instead of keeping a channel or a song title as the artist
+        for (i in fixes.indices) {
+            val f = fixes[i]
+            if (suspicious(f.newArtist, f.newTitle) && f.newArtist != UNKNOWN) fixes[i] = f.copy(newArtist = UNKNOWN, source = "unsure")
+        }
         return unify(fixes, library).filter { it.changed }
     }
 
@@ -105,12 +122,24 @@ object TagFixer {
         var album: String? = null
         var source = "rules"
 
+        // "Artist - Title" inside the title when the uploader isn't the singer
+        if (suspicious(artist, title)) {
+            Regex("^\\s*(.{2,40}?)\\s+[-–—|]\\s+(.{2,})$").find(title)?.let { m ->
+                val left = m.groupValues[1].trim()
+                if (!suspicious(left)) { artist = left; title = m.groupValues[2].trim(); source = "rules" }
+            }
+        }
+
         if (online) {
             val weak = suspicious(artist, title)
+            val myDur = Ringtone.durationMs(s.path) / 1000
             val query = if (weak) title else "$artist $title"
-            val hits = Catalog.searchTracks(query, 5)
+            val hits = Catalog.searchTracks(query, 6)
             val hit = hits.firstOrNull { h ->
-                Catalog.overlap(title, h.title) >= 0.6 && (weak || Catalog.sameName(h.artist, artist))
+                val durOk = myDur <= 0 || h.durationSec <= 0 || kotlin.math.abs(myDur - h.durationSec) <= 20
+                val titleOk = Catalog.overlap(title, h.title) >= (if (weak) 0.8 else 0.6)
+                durOk && titleOk && !suspicious(h.artist, h.title) &&
+                    (weak || Catalog.sameName(h.artist, artist))
             }
             if (hit != null) {
                 if (weak && hit.artist.isNotBlank()) {
@@ -138,8 +167,9 @@ object TagFixer {
                 system = "You identify the singer of songs. Each line is `index|title|uploader`. " +
                     "The uploader may be a channel or label, not the singer. Return the real main " +
                     "singer's name as commonly written (Arabic singers in Arabic script if the title " +
-                    "is Arabic). If you are not sure, return an empty artist. Reply ONLY as JSON: " +
-                    "[{\"i\":0,\"artist\":\"…\"}]",
+                    "is Arabic). Give your confidence from 0 to 1. If you are not sure, return an empty artist. " +
+                    "Never return the song title, a channel, a label or words like various/منوعات. Reply ONLY as JSON: " +
+                    "[{\"i\":0,\"artist\":\"…\",\"c\":0.9}]",
                 user = listing,
                 temperature = 0.1,
                 maxTokens = 900
@@ -151,7 +181,8 @@ object TagFixer {
                 val o = arr.optJSONObject(k) ?: continue
                 val entry = chunk.getOrNull(o.optInt("i", -1)) ?: continue
                 val name = o.optString("artist").trim()
-                if (name.isBlank() || name.length > 60 || suspicious(name)) continue
+                if (name.isBlank() || name.length > 60 || suspicious(name, entry.value.newTitle)) continue
+                if (o.optDouble("c", 0.0) < 0.75) continue
                 fixes[entry.index] = entry.value.copy(newArtist = name, source = "AI")
             }
         }

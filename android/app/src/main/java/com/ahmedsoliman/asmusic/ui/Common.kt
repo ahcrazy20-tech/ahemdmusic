@@ -197,10 +197,10 @@ fun EmptyState(title: String, subtitle: String) {
 @Composable
 fun SectionHeader(text: String) {
     Text(
-        text.uppercase(),
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontWeight = FontWeight.Bold
+        text,
+        modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold
     )
 }

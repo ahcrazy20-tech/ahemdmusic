@@ -135,45 +135,6 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                } else if (streaming && current != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (app.player.saveCurrentStream(app.downloads)) tab = 3
-                                }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Streaming · not saved",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                "UP NEXT",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .clickable { showUpNext = true }
-                                    .padding(horizontal = 10.dp)
-                            )
-                            Text(
-                                "TAP TO KEEP IT",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
                 }
                 val sleepLeft by app.player.sleepLeft.collectAsState()
                 if (sleepLeft > 0) {
@@ -211,7 +172,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                         song = song,
                         isPlaying = isPlaying,
                         onOpen = { showPlayer = true },
-                        onQueue = { showUpNext = true }
+                        onQueue = { showUpNext = true },
+                        onSave = if (streaming) ({ if (app.player.saveCurrentStream(app.downloads)) tab = 3 }) else null
                     )
                 }
                 if (!wide) NavigationBar(
@@ -437,7 +399,8 @@ private fun MiniPlayer(
     song: com.ahmedsoliman.asmusic.core.Song,
     isPlaying: Boolean,
     onOpen: () -> Unit,
-    onQueue: () -> Unit
+    onQueue: () -> Unit,
+    onSave: (() -> Unit)? = null
 ) {
     val position by app.player.position.collectAsState()
     val duration by app.player.duration.collectAsState()
@@ -486,6 +449,9 @@ private fun MiniPlayer(
                             modifier = Modifier.size(24.dp)
                         )
                     }
+                }
+                if (onSave != null) IconButton(onClick = onSave) {
+                    Icon(AsIcons.Download, contentDescription = "Save to library", tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = { app.player.next() }) {
                     Icon(AsIcons.Next, contentDescription = "Next")

@@ -73,8 +73,8 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
     var topArtists by remember { mutableStateOf<List<String>>(emptyList()) }
 
     LaunchedEffect(songs.size) {
-        topArtists = withContext(Dispatchers.Default) {
-            runCatching { ForYou.tasteArtists(app.library, 8) }.getOrDefault(emptyList())
+        topArtists = withContext(Dispatchers.IO) {
+            runCatching { ForYou.confirmedArtists(app.library, 8) }.getOrDefault(emptyList())
         }
         if (ForYou.stale()) withContext(Dispatchers.IO) { ForYou.refresh(app.library, app.ai, app.follow) }
     }
@@ -94,12 +94,13 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("For you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                Text(
-                    busy ?: feed?.let { "Updated ${ago(it.at)} · from what you play" } ?: "Built from what you play",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (busy != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+                busy?.let {
+                    Text(
+                        it, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (busy != null) CircularProgressIndicator(modifier = Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             else IconButton(onClick = {
@@ -137,12 +138,8 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         // ---- new releases from followed artists
         if (followed.isNotEmpty() || releases.isNotEmpty()) {
             SectionTitle(
-                title = "New from artists you follow",
-                subtitle = when {
-                    checking -> note
-                    releases.isEmpty() -> "Following ${followed.size} · nothing new yet"
-                    else -> "${releases.size} songs · ${followed.size} artists"
-                },
+                title = "New releases",
+                subtitle = if (checking) note else "",
                 action = {
                     TextButton(enabled = !checking, onClick = {
                         checking = true
@@ -153,7 +150,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                             checking = false
                             note = if (fresh.isEmpty()) "Nothing new right now" else "${fresh.size} new songs"
                         }
-                    }) { Text(if (checking) "Checking…" else "Check now") }
+                    }) { Text(if (checking) "…" else "Check") }
                 }
             )
             if (releases.isNotEmpty()) {
@@ -193,7 +190,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 
         // ---- artist radio from your top artists
         if (topArtists.isNotEmpty()) {
-            SectionTitle("Artist radio", "Endless mix from a singer you love", null)
+            SectionTitle("Artist radio", "", null)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -263,7 +260,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                 }
             }
             if (f.artists.isNotEmpty()) {
-                SectionTitle("Artists you might like", "Follow to hear about their new songs", null)
+                SectionTitle("Artists you might like", "", null)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)

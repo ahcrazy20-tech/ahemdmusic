@@ -69,6 +69,17 @@ object ForYou {
         return score.entries.sortedByDescending { it.value }.take(limit).mapNotNull { display[it.key] }
     }
 
+    /**
+     * Top artists that are certainly singers: either several of your songs carry the
+     * name, or the music catalogue knows it. Blocking (may look names up).
+     */
+    fun confirmedArtists(library: Library, limit: Int = 6): List<String> {
+        val counts = library.songs.value.groupingBy { Dedupe.normalize(it.artist).replace(" ", "") }.eachCount()
+        return tasteArtists(library, limit * 2).filter { name ->
+            (counts[Dedupe.normalize(name).replace(" ", "")] ?: 0) >= 2 || Catalog.findArtist(name) != null
+        }.take(limit)
+    }
+
     /** True when the library already has this song. */
     class Owned(library: Library) {
         private val keys = library.songs.value.map { Dedupe.key(it) }.toHashSet()
@@ -92,7 +103,7 @@ object ForYou {
         running = true
         try {
             _busy.value = "Reading your taste…"
-            val top = tasteArtists(library, 6)
+            val top = confirmedArtists(library, 6)
             if (top.isEmpty()) {
                 _busy.value = null
                 return
@@ -105,7 +116,7 @@ object ForYou {
                 _busy.value = "Finding songs from ${top.take(3).joinToString(", ")}…"
                 val catalogArtists = top.take(3).map { name -> name to Catalog.findArtist(name) }
                 val because = pool.invokeAll(catalogArtists.map { (name, a) ->
-                    Callable { Section("artist:$name", "Because you play $name", "Songs you don't have yet", songsOf(name, a, owned, 6)) }
+                    Callable { Section("artist:$name", "Because you play $name", "", songsOf(name, a, owned, 6)) }
                 }).mapNotNull { runCatching { it.get() }.getOrNull() }.filter { it.items.isNotEmpty() }
 
                 // 2. Artists you might like
@@ -145,9 +156,9 @@ object ForYou {
                 val mix = (aiPicks + blend).distinctBy { it.vid.ifBlank { it.title } }.take(25)
 
                 val sections = buildList {
-                    if (mix.isNotEmpty()) add(Section("mix", "Your daily mix", "New every day · ${mix.size} songs", mix))
+                    if (mix.isNotEmpty()) add(Section("mix", "Your daily mix", "", mix))
                     addAll(because)
-                    if (discover.isNotEmpty()) add(Section("new", "New artists to try", "Based on who you play most", discover))
+                    if (discover.isNotEmpty()) add(Section("new", "New artists to try", "", discover))
                 }
                 val feed = Feed(System.currentTimeMillis(), sections, artistCards)
                 _feed.value = feed

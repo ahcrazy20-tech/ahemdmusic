@@ -1,0 +1,202 @@
+package com.ahmedsoliman.asmusic.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+/** Title with a small ⓘ; the explanation only shows when you tap it. */
+@Composable
+fun SettingText(title: String, description: String, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+            if (description.isNotBlank()) Icon(
+                AsIcons.Info, contentDescription = "About this setting",
+                tint = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.padding(start = 6.dp).size(18.dp).clip(CircleShape).clickable { open = !open }
+            )
+        }
+        AnimatedVisibility(open) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+    }
+}
+
+/** A rounded icon tile, used at the start of every settings row. */
+@Composable
+fun IconTile(icon: ImageVector, tint: Color) {
+    Box(
+        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp)) }
+}
+
+@Composable
+fun Chevron() {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+    Icon(
+        AsIcons.Chevron, contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        modifier = Modifier.size(22.dp).graphicsLayer { scaleX = if (rtl) -1f else 1f }
+    )
+}
+
+data class NavItem(val key: String, val title: String, val value: String, val icon: ImageVector, val tint: Color)
+
+/** A card holding rows, iOS/One UI style. */
+@Composable
+fun SettingsCard(title: String?, content: @Composable () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        if (title != null) Text(
+            title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp, top = 8.dp)
+        )
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth()
+        ) { Column { content() } }
+    }
+}
+
+@Composable
+fun NavRow(item: NavItem, last: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconTile(item.icon, item.tint)
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (item.value.isNotBlank()) Text(
+                item.value, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Chevron()
+    }
+    if (!last) HorizontalDivider(
+        modifier = Modifier.padding(start = 66.dp),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    )
+}
+
+/** The Settings home: a hero card and grouped pages. */
+@Composable
+fun SettingsHome(songCount: Int, aiLabel: String, themeLabel: String, onOpen: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .background(Brush.linearGradient(listOf(c.primary, c.tertiary)))
+                .clickable { onOpen("about") }
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) { Icon(AsIcons.LibraryMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Tarab", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text("$songCount songs · by A.SOLIMAN", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    val groups = listOf(
+        "Playback" to listOf(
+            NavItem("sound", "Sound", "Equalizer, effects, sleep timer", AsIcons.Equalizer, Color(0xFF7C4DFF)),
+            NavItem("look", "Appearance", themeLabel, AsIcons.Palette, Color(0xFFFF6D8A)),
+            NavItem("car", "Car & Android Auto", "", AsIcons.Car, Color(0xFF26A69A))
+        ),
+        "Music" to listOf(
+            NavItem("downloads", "Downloads & artists", "Quality, speed, followed artists", AsIcons.Download, Color(0xFF42A5F5)),
+            NavItem("library", "Library & backup", "Clean up, duplicates, Google Drive", AsIcons.Cloud, Color(0xFFFFA726)),
+            NavItem("stats", "Listening stats", "", AsIcons.Chart, Color(0xFF66BB6A))
+        ),
+        "Smart" to listOf(
+            NavItem("ai", "AI", aiLabel, AsIcons.Sparkles, Color(0xFFAB47BC))
+        ),
+        "More" to listOf(
+            NavItem("advanced", "Advanced", "Servers, engines, diagnostics", AsIcons.Tune, Color(0xFF78909C)),
+            NavItem("about", "About", "", AsIcons.Info, Color(0xFF5C6BC0))
+        )
+    )
+    groups.forEach { (title, items) ->
+        SettingsCard(title) {
+            items.forEachIndexed { i, it -> NavRow(it, i == items.lastIndex) { onOpen(it.key) } }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+val settingsPageTitles = mapOf(
+    "sound" to "Sound", "look" to "Appearance", "car" to "Car & Android Auto",
+    "downloads" to "Downloads & artists", "library" to "Library & backup", "stats" to "Listening stats",
+    "ai" to "AI", "advanced" to "Advanced", "about" to "About"
+)
+
+/** Tappable row inside a settings page: looks like an option, with a chevron. */
+@Composable
+fun ActionRow(label: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Chevron()
+        }
+    }
+}
+
+@Suppress("unused")
+private val keepArrangement = Arrangement.Center
