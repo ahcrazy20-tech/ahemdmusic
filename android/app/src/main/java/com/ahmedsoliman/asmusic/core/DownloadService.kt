@@ -98,7 +98,7 @@ class DownloadService : Service() {
         )
         val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(if (count > 1) "AS Music · $count downloads" else "AS Music download")
+            .setContentTitle(if (count > 1) "Tarab · $count downloads" else "Tarab download")
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

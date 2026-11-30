@@ -140,7 +140,7 @@ class PlaybackService : MediaLibraryService() {
             }
             val styled = LibraryParams.Builder().setExtras(hints).build()
             return Futures.immediateFuture(
-                LibraryResult.ofItem(browsable(ROOT, "AS Music"), styled)
+                LibraryResult.ofItem(browsable(ROOT, "Tarab"), styled)
             )
         }
 

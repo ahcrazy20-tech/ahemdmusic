@@ -41,7 +41,7 @@
                 android:textColor="#FFFFFF"
                 android:textSize="16sp"
                 android:textStyle="bold"
-                android:text="AS Music" />
+                android:text="Tarab" />
 
             <TextView
                 android:id="@+id/w_artist"

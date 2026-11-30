@@ -769,7 +769,7 @@ fun SettingsScreen(app: AsMusicApp) {
         }
         Text(
             "One UI puts unused apps to sleep, which stops downloads and can close the app. " +
-                "Set AS Music to \"Unrestricted\" here.",
+                "Set Tarab to \"Unrestricted\" here.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -779,14 +779,50 @@ fun SettingsScreen(app: AsMusicApp) {
         ) { showLog = true }
 
         SectionHeader("About")
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text("AS Music for Android · 1.0", style = MaterialTheme.typography.bodyMedium)
-            Text(
-                "Android port of TrollMusicApp (com.ahmedsoliman.trollmusicapp). " +
-                    "Music is stored in Android/data/com.ahmedsoliman.asmusic/files/Music.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        run {
+            val versionLabel = remember {
+                runCatching {
+                    val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+                    "Version ${pi.versionName} (build $code)"
+                }.getOrDefault("")
+            }
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "Tarab · طرب",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Find it, play it, keep it.", style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Created by A.SOLIMAN",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                    if (versionLabel.isNotBlank()) Text(
+                        versionLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "© ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)} A.SOLIMAN · All rights reserved",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         Column(Modifier.height(32.dp)) {}
     }

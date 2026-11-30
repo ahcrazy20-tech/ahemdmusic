@@ -106,7 +106,7 @@ open class AsWidget : AppWidgetProvider() {
 
             val song = app?.player?.current?.value
             val playing = app?.player?.isPlaying?.value == true
-            v.setTextViewText(R.id.w_title, song?.title ?: "AS Music")
+            v.setTextViewText(R.id.w_title, song?.title ?: "Tarab")
             v.setTextViewText(R.id.w_artist, song?.artist ?: "Tap shuffle to start")
             val art = song?.let { com.ahmedsoliman.asmusic.core.Artwork.cached(it.id) }
             if (art != null) {

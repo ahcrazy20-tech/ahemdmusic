@@ -66,7 +66,7 @@ object Backup {
         val text = runCatching {
             ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
         }.getOrNull() ?: return "Could not read that file"
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return "That isn't an AS Music backup"
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return "That isn't a Tarab backup"
 
         var restoredMeta = 0
         root.optJSONObject("meta")?.let { meta ->
