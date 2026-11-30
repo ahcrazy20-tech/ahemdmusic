@@ -14,11 +14,16 @@ object Net {
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/122.0.0.0 Mobile Safari/537.36"
 
-    fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null): String? = try {
-        val c = open(url, timeoutMs, referer)
-        if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
-    } catch (_: Throwable) {
-        null
+    fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null): String? {
+        var c: HttpURLConnection? = null
+        return try {
+            c = open(url, timeoutMs, referer)
+            if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { c?.disconnect() }
+        }
     }
 
     fun getJson(url: String, timeoutMs: Int = 12000, referer: String? = null): JSONObject? =
@@ -131,6 +136,11 @@ object Net {
                 }
             }
             if (written < 64 * 1024) { // an error page pretending to be audio
+                tmp.delete(); return null
+            }
+            // the connection dropped part-way: a cut-off file (or update APK, which then
+            // fails with "problem parsing the package") is worse than a retry
+            if (total > 0 && written < total) {
                 tmp.delete(); return null
             }
             if (target.exists()) target.delete()

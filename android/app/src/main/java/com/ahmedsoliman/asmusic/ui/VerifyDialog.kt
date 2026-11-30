@@ -30,7 +30,7 @@ object VerifyStore {
     val progress = MutableStateFlow<Pair<Int, Int>?>(null)
     val result = MutableStateFlow("")
     private var job: Job? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.ahmedsoliman.asmusic.core.CrashLog.handler("VerifyDialog"))
 
     fun start(app: AsMusicApp) {
         if (job?.isActive == true) return

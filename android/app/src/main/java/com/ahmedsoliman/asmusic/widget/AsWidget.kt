@@ -124,9 +124,9 @@ open class AsWidget : AppWidgetProvider() {
             val art = song?.let { com.ahmedsoliman.asmusic.core.Artwork.cached(it.id) }
             if (art != null) {
                 // Scaled down: a full-size cover can exceed the RemoteViews size limit.
-                val small = runCatching {
-                    android.graphics.Bitmap.createScaledBitmap(art, 256, 256 * art.height / maxOf(1, art.width), true)
-                }.getOrDefault(art)
+                // Cached per song: the download ticker refreshes every second and used to
+                // allocate a fresh bitmap each time.
+                val small = scaledArt(song?.id ?: "", art)
                 v.setImageViewBitmap(R.id.w_art, small)
                 v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
             } else {
@@ -198,6 +198,18 @@ open class AsWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.w_title, open)
             v.setOnClickPendingIntent(R.id.w_art, open)
             return v
+        }
+
+        @Volatile private var artKey: String? = null
+        @Volatile private var artSmall: android.graphics.Bitmap? = null
+
+        private fun scaledArt(id: String, art: android.graphics.Bitmap): android.graphics.Bitmap {
+            artSmall?.let { if (artKey == id) return it }
+            val small = runCatching {
+                android.graphics.Bitmap.createScaledBitmap(art, 256, (256 * art.height / maxOf(1, art.width)).coerceIn(1, 512), true)
+            }.getOrDefault(art)
+            artKey = id; artSmall = small
+            return small
         }
 
         private fun broadcast(ctx: Context, action: String, code: Int): PendingIntent =

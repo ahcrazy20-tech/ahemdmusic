@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
  */
 object AlbumStore {
     val status = MutableStateFlow<String?>(null)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.ahmedsoliman.asmusic.core.CrashLog.handler("AlbumsDialog"))
 
     fun download(app: AsMusicApp, name: String, tracks: List<Catalog.Track>) {
         if (status.value != null && status.value!!.startsWith("Finding")) return
@@ -124,7 +124,7 @@ fun AlbumsDialog(app: AsMusicApp, artistName: String, onClose: () -> Unit) {
                             OutlinedButton(onClick = {
                                 val a = artist ?: return@OutlinedButton
                                 AlbumStore.status.value = "Finding top songs…"
-                                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                                kotlinx.coroutines.CoroutineScope(Dispatchers.IO + com.ahmedsoliman.asmusic.core.CrashLog.handler("top songs")).launch {
                                     val top = Catalog.topTracks(a, 25)
                                     AlbumStore.download(app, "${a.name} · Top songs", top)
                                 }

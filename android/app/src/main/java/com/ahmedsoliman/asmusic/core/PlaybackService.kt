@@ -159,7 +159,12 @@ class PlaybackService : MediaLibraryService() {
             page: Int,
             pageSize: Int,
             params: LibraryParams?
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            // Built off the main thread: AI stations and big libraries used to block the
+            // UI (and the car) while the list was put together.
+            Futures.submit(java.util.concurrent.Callable { children(parentId, params) }, backgroundExecutor)
+
+        private fun children(parentId: String, params: LibraryParams?): LibraryResult<ImmutableList<MediaItem>> {
             val items: List<MediaItem> = when {
                 parentId == ROOT -> listOf(
                     browsable(NODE_STATIONS, "AI stations"),
@@ -233,9 +238,7 @@ class PlaybackService : MediaLibraryService() {
                 servedChildren[parentId] = items
                 items.forEach { itemParent[it.mediaId] = parentId }
             }
-            return Futures.immediateFuture(
-                LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
-            )
+            return LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
         }
 
         /**
@@ -335,9 +338,14 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<Void>> {
-            lastSearch = query
-            lastSearchResults = runCatching { voiceSearch(query) }.getOrDefault(mutableListOf())
-            session.notifySearchResultChanged(browser, query, lastSearchResults.size, params)
+            // Online search on the main thread was refused by Android (network on main
+            // thread), so car search only ever found songs already in the library.
+            backgroundExecutor.execute {
+                val found = runCatching { voiceSearch(query) }.getOrDefault(mutableListOf())
+                lastSearch = query
+                lastSearchResults = found
+                runCatching { session.notifySearchResultChanged(browser, query, found.size, params) }
+            }
             return Futures.immediateFuture(LibraryResult.ofVoid())
         }
 
@@ -349,16 +357,16 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val items = if (query == lastSearch && lastSearchResults.isNotEmpty()) lastSearchResults
-            else runCatching { voiceSearch(query) }.getOrDefault(mutableListOf())
-            // search results are their own "folder" so a tap queues all of them
-            if (items.isNotEmpty()) {
-                servedChildren[SEARCH_NODE] = items
-                items.forEach { itemParent[it.mediaId] = SEARCH_NODE }
-            }
-            return Futures.immediateFuture(
+            return Futures.submit(java.util.concurrent.Callable {
+                val items = if (query == lastSearch && lastSearchResults.isNotEmpty()) lastSearchResults
+                else runCatching { voiceSearch(query) }.getOrDefault(mutableListOf())
+                // search results are their own "folder" so a tap queues all of them
+                if (items.isNotEmpty()) {
+                    servedChildren[SEARCH_NODE] = items
+                    items.forEach { itemParent[it.mediaId] = SEARCH_NODE }
+                }
                 LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
-            )
+            }, backgroundExecutor)
         }
 
                 override fun onPlaybackResumption(
@@ -475,8 +483,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
     private var lastResumptionLog = 0L
-    private var lastSearch: String = ""
-    private var lastSearchResults: MutableList<MediaItem> = mutableListOf()
+    @Volatile private var lastSearch: String = ""
+    @Volatile private var lastSearchResults: MutableList<MediaItem> = mutableListOf()
 
     /** mediaId -> the node it was listed under, filled in by onGetChildren. */
     private val itemParent = java.util.Collections.synchronizedMap(HashMap<String, String>())

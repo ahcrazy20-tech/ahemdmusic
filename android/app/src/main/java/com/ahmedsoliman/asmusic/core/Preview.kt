@@ -25,7 +25,7 @@ object Preview {
     private var mp: MediaPlayer? = null
     private var job: Job? = null
     private var resumeMain = false
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + com.ahmedsoliman.asmusic.core.CrashLog.handler("Preview"))
 
     fun stop(player: PlayerController?) {
         job?.cancel()
