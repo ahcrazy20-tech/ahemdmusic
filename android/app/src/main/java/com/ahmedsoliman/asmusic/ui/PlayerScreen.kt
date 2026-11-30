@@ -133,6 +133,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             }
             .clip(RoundedCornerShape(if (dragY.value > 1f) 28.dp else 0.dp))
             .background(MaterialTheme.colorScheme.background)
+            // swallow taps so nothing underneath the player reacts
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
     ) {
         CoverBackdrop(s, Modifier.fillMaxSize(), dim = 0.5f)
         // accent glow from the top
