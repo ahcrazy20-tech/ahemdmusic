@@ -1,15 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tarab mark: a sound wave rising out of a crescent, white on the brand gradient. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- crescent -->
     <path
-        android:fillColor="#FF4DA3FF"
-        android:pathData="M68,28 L68,62.5 C68,68.3 63.3,73 57.5,73 C51.7,73 47,68.3 47,62.5 C47,56.7 51.7,52 57.5,52 C59.1,52 60.6,52.35 62,52.99 L62,40.5 L44,44.6 L44,70.5 C44,76.3 39.3,81 33.5,81 C27.7,81 23,76.3 23,70.5 C23,64.7 27.7,60 33.5,60 C35.1,60 36.6,60.35 38,60.99 L38,39.8 C38,37.5 39.6,35.5 41.8,35.0 L64.8,29.8 C66.4,29.4 68,30.6 68,32.3 Z" />
-    <path
-        android:fillColor="#FF8B5CF6"
-        android:pathData="M74,30 L80,30 L80,58 L74,58 Z" />
-    <path
-        android:fillColor="#FF8B5CF6"
-        android:pathData="M84,38 L90,38 L90,50 L84,50 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.95"
+        android:pathData="M54,30 C40.7,30 30,40.7 30,54 C30,67.3 40.7,78 54,78 C61.4,78 68,74.7 72.4,69.4 C70.3,70.1 68,70.5 65.6,70.5 C54.2,70.5 45,61.3 45,49.9 C45,41.4 50.1,34.1 57.4,30.9 C56.3,30.3 55.2,30 54,30 Z" />
+    <!-- wave bars -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M58,50 a2.5,2.5 0,0 1,5 0 v10 a2.5,2.5 0,0 1,-5 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M65,42 a2.5,2.5 0,0 1,5 0 v26 a2.5,2.5 0,0 1,-5 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M72,47 a2.5,2.5 0,0 1,5 0 v16 a2.5,2.5 0,0 1,-5 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M79,52 a2.5,2.5 0,0 1,5 0 v6 a2.5,2.5 0,0 1,-5 0z" />
 </vector>
