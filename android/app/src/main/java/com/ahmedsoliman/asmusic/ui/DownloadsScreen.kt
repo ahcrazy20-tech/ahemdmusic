@@ -56,7 +56,7 @@ fun DownloadsScreen(app: AsMusicApp) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("Magic DL", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Downloads", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 val speed = app.downloads.totalSpeedBps()
                 Text(
                     "${app.downloads.activeCount()} active · ${tasks.count { it.state == DlState.DONE }} saved" +

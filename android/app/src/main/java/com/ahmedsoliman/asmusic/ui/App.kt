@@ -272,8 +272,16 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
         val isStreaming by app.player.streaming.collectAsState()
         val radio by app.player.radioMode.collectAsState()
         val queue = if (isStreaming) streamQ else emptyList()
-        val nowIndex = if (isStreaming) app.player.currentStreamIndex()
-        else app.player.currentQueueIndex()
+        val playingNow by app.player.current.collectAsState()
+        val dlTasks by app.downloads.tasks.collectAsState()
+        // Match the row to the song actually playing, not a remembered index.
+        val nowIndex = if (isStreaming) {
+            val id = playingNow?.id
+            queue.indexOfFirst { r -> id != null && id == "stream:" + r.vid.ifBlank { r.title.hashCode().toString() } }
+                .takeIf { it >= 0 } ?: app.player.currentStreamIndex()
+        } else {
+            localQ.indexOfFirst { it.id == playingNow?.id }.takeIf { it >= 0 } ?: app.player.currentQueueIndex()
+        }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showUpNext = false },
             title = { Text(if (isStreaming) "Up next · online" else "Up next · ${localQ.size} in queue") },
@@ -364,6 +372,14 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                                         overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                val queued = dlTasks.any { it.vid == r.vid && r.vid.isNotBlank() }
+                                IconButton(enabled = !queued, onClick = { app.downloads.enqueue(r) }) {
+                                    Icon(
+                                        if (queued) AsIcons.Check else AsIcons.Download,
+                                        contentDescription = if (queued) "Queued" else "Download",
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                                 if (i != nowIndex) IconButton(onClick = { app.player.removeFromStreamQueue(i) }) {

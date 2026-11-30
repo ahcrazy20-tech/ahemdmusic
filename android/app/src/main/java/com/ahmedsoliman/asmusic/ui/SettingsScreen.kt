@@ -462,7 +462,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 TextButton(onClick = {
                     if (artist.isNotBlank()) {
                         app.follow.toggle(artist)
-                        followNote = "Updated \"$artist\" — check for new tracks in Magic DL"
+                        followNote = "Updated \"$artist\""
                         artist = ""
                     }
                 }) { Text("Add / remove") }

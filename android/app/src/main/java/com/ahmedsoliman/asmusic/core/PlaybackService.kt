@@ -182,7 +182,8 @@ class PlaybackService : MediaLibraryService() {
 
                 parentId == NODE_ARTISTS ->
                     app.library.artists().take(60).map { (name, count) ->
-                        browsable("$PREFIX_ARTIST$name", "$name · $count")
+                        val first = app.library.songs.value.firstOrNull { it.artist == name && Artwork.file(it.id).exists() }
+                        browsable("$PREFIX_ARTIST$name", "$name · $count", first?.let { Artwork.file(it.id) })
                     }
 
                 parentId.startsWith(PREFIX_ARTIST) -> {
@@ -514,7 +515,12 @@ class PlaybackService : MediaLibraryService() {
                             .setIsBrowsable(false)
                             .setIsPlayable(true)
                             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                            .apply { r.thumbnail?.let { setArtworkUri(Uri.parse(it)) } }
+                            .apply {
+                                // the car can't load web images: use the cached cover, else a tile
+                                val cached = Artwork.file("stream:" + r.vid)
+                                val file = if (cached.exists()) cached else CarTiles.tile(this@PlaybackService, "song_" + r.artist, r.artist.take(1).uppercase())
+                                file?.let { carArtUri(it) }?.let { setArtworkUri(it) }
+                            }
                             .build()
                     )
                     .build()
@@ -524,8 +530,10 @@ class PlaybackService : MediaLibraryService() {
         return out
     }
 
-    private fun browsable(id: String, title: String): MediaItem =
-        MediaItem.Builder()
+    private fun browsable(id: String, title: String, cover: File? = null): MediaItem {
+        // Folders without a picture show a warning triangle in the car's grid.
+        val art = cover?.takeIf { it.exists() } ?: CarTiles.tile(this, id, title.substringBefore(" · "))
+        return MediaItem.Builder()
             .setMediaId(id)
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -533,9 +541,11 @@ class PlaybackService : MediaLibraryService() {
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                    .apply { art?.let { carArtUri(it) }?.let { setArtworkUri(it) } }
                     .build()
             )
             .build()
+    }
 
     /**
      * content:// URI for a cover, readable by Android Auto (and the system media UI),
@@ -565,7 +575,10 @@ class PlaybackService : MediaLibraryService() {
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                    .apply { if (art.exists()) carArtUri(art)?.let { setArtworkUri(it) } }
+                    .apply {
+                        val file = if (art.exists()) art else CarTiles.tile(this@PlaybackService, "song_" + song.artist, song.artist.take(1).uppercase())
+                        file?.let { carArtUri(it) }?.let { setArtworkUri(it) }
+                    }
                     .build()
             )
             .build()

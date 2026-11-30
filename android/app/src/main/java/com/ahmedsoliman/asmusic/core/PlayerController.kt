@@ -530,6 +530,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val seed = currentStreamResult
         scope.launch {
             val more = withContext(Dispatchers.IO) {
+                val owned = runCatching { ForYou.Owned(library) }.getOrNull()
                 runCatching {
                     val played = _streamQueue.value.map { it.vid }.toSet()
                     aiForRadio?.let { ai ->
@@ -546,6 +547,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                         .shuffled()
                         .take(10)
                 }.getOrDefault(emptyList())
+                    .filter { owned == null || !owned.has(it) }      // never suggest songs you already have
             }
             if (more.isNotEmpty()) {
                 // endless radio must not grow the queue (and memory) without bound

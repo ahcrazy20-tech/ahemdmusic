@@ -571,8 +571,10 @@ internal fun startRadio(
     note("Finding songs like \"${seed.take(40)}\"…")
     scope.launch {
         val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val owned = runCatching { com.ahmedsoliman.asmusic.core.ForYou.Owned(app.library) }.getOrNull()
             runCatching { com.ahmedsoliman.asmusic.core.SearchEngine.search(seed, budgetSec = 10) }
                 .getOrDefault(emptyList())
+                .filter { owned == null || !owned.has(it) }
         }
         if (found.isEmpty()) { note("Nothing found online right now"); return@launch }
         app.player.setRadioMode(true)

@@ -147,7 +147,7 @@ class DownloadService : Service() {
         if (mgr.getNotificationChannel(CHANNEL) != null) return
         mgr.createNotificationChannel(
             NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Progress of the Magic DL queue"
+                description = "Download progress"
                 setShowBadge(false)
             }
         )
