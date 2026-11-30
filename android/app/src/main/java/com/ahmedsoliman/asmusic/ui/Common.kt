@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.sp
 import com.ahmedsoliman.asmusic.core.Song
 
@@ -106,16 +108,17 @@ fun ResultArt(r: com.ahmedsoliman.asmusic.core.SearchResult, size: Int = 56) {
 @Composable
 fun ArtTile(seed: String, size: Int = 48, label: String? = null) {
     val palette = listOf(
-        Color(0xFF4DA3FF), Color(0xFF8B5CF6), Color(0xFFFF7A45),
-        Color(0xFF2FD3A5), Color(0xFFFF4D6D), Color(0xFFFFC53D)
+        Color(0xFFFF5C8A) to Color(0xFFFFB25C), Color(0xFF8B5CF6) to Color(0xFFFF7AD9),
+        Color(0xFF4DA3FF) to Color(0xFF7FFFD4), Color(0xFFFF7A45) to Color(0xFFFFD36B),
+        Color(0xFF2FD3A5) to Color(0xFF4DA3FF), Color(0xFFB45CFF) to Color(0xFF5C8AFF)
     )
     val i = (seed.hashCode().let { if (it < 0) -it else it }) % palette.size
-    val c = palette[i]
+    val (c, c2) = palette[i]
     Box(
         modifier = Modifier
             .size(size.dp)
             .clip(RoundedCornerShape((size / 6).dp))
-            .background(Brush.linearGradient(listOf(c.copy(alpha = 0.85f), c.copy(alpha = 0.35f)))),
+            .background(Brush.linearGradient(listOf(c, c2))),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -147,7 +150,13 @@ fun SongRow(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SongArt(song = song, size = 52, rounded = 10)
+        Box(contentAlignment = Alignment.Center) {
+            SongArt(song = song, size = 52, rounded = 14)
+            if (playing) Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) { MiniBars(Modifier.size(22.dp)) }
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -177,22 +186,7 @@ fun SongRow(
 }
 
 @Composable
-fun EmptyState(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
+fun EmptyState(title: String, subtitle: String) = FancyEmpty(AsIcons.LibraryMusic, title, subtitle)
 
 @Composable
 fun SectionHeader(text: String) {
@@ -203,4 +197,85 @@ fun SectionHeader(text: String) {
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold
     )
+}
+
+
+/** Three dancing bars: marks the song that is playing. */
+@Composable
+fun MiniBars(modifier: Modifier = Modifier, color: Color = Color.White) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "mb")
+    val hs = (0 until 3).map { i ->
+        t.animateFloat(
+            0.25f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(380 + i * 140),
+                androidx.compose.animation.core.RepeatMode.Reverse
+            ), label = "b$i"
+        )
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width / 5
+        hs.forEachIndexed { i, h ->
+            val bh = size.height * h.value
+            drawRoundRect(
+                color, topLeft = androidx.compose.ui.geometry.Offset(w * (i * 2), size.height - bh),
+                size = androidx.compose.ui.geometry.Size(w, bh),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2, w / 2)
+            )
+        }
+    }
+}
+
+/**
+ * Full-bleed blurred cover behind a screen. The cover is shrunk to a few pixels and
+ * stretched back up, which blurs it on every Android version, then it breathes slowly.
+ */
+@Composable
+fun CoverBackdrop(song: Song?, modifier: Modifier = Modifier, dim: Float = 0.55f) {
+    val version = com.ahmedsoliman.asmusic.core.Artwork.version
+    var tiny by androidx.compose.runtime.remember(song?.id) { androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(null) }
+    androidx.compose.runtime.LaunchedEffect(song?.id, version) {
+        val s = song ?: return@LaunchedEffect
+        tiny = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val b = com.ahmedsoliman.asmusic.core.Artwork.cached(s.id) ?: com.ahmedsoliman.asmusic.core.Artwork.load(s.id)
+                b?.let { android.graphics.Bitmap.createScaledBitmap(it, 18, 18, true) }
+            }.getOrNull()
+        }
+    }
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "bd")
+    val scale by t.animateFloat(
+        1.15f, 1.45f,
+        androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(14000, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse
+        ), label = "s"
+    )
+    val rot by t.animateFloat(
+        -6f, 6f,
+        androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(20000), androidx.compose.animation.core.RepeatMode.Reverse
+        ), label = "r"
+    )
+    val bg = MaterialTheme.colorScheme.background
+    Box(modifier.clip(RoundedCornerShape(0.dp))) {
+        androidx.compose.animation.Crossfade(targetState = tiny, modifier = Modifier.matchParentSize(), label = "bdx", animationSpec = androidx.compose.animation.core.tween(900)) { bmp ->
+            if (bmp != null) androidx.compose.foundation.Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = rot }
+            ) else Box(Modifier.fillMaxSize().background(brandBrush(0.5f)))
+        }
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = dim * 0.6f),
+                    0.55f to Color.Black.copy(alpha = dim),
+                    1f to bg
+                )
+            )
+        )
+    }
 }

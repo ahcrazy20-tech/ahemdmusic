@@ -1,0 +1,405 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.ahmedsoliman.asmusic.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ahmedsoliman.asmusic.AsMusicApp
+import com.ahmedsoliman.asmusic.core.Lyrics
+import com.ahmedsoliman.asmusic.core.RepeatMode
+import com.ahmedsoliman.asmusic.core.Song
+import com.ahmedsoliman.asmusic.core.formatTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+/** The cover's average colour, made vivid enough to use as the player's accent. */
+@Composable
+internal fun rememberArtAccent(song: Song): Color {
+    val fallback = MaterialTheme.colorScheme.primary
+    val version = com.ahmedsoliman.asmusic.core.Artwork.version
+    var color by remember(song.id) { mutableStateOf(fallback) }
+    LaunchedEffect(song.id, version) {
+        val c = withContext(Dispatchers.IO) {
+            runCatching {
+                val bmp = com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
+                    ?: com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
+                    ?: return@runCatching null
+                coverAccent(android.graphics.Bitmap.createScaledBitmap(bmp, 1, 1, true).getPixel(0, 0))
+            }.getOrNull()
+        }
+        if (c != null) color = c
+    }
+    return color
+}
+
+/**
+ * The full-screen player. Blurred, slowly moving cover behind everything, colours
+ * taken from the artwork, a live visualizer, and gestures: swipe the cover sideways
+ * to skip, drag down to close, tap it for synced lyrics.
+ */
+@Composable
+fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
+    val song by app.player.current.collectAsState()
+    val isPlaying by app.player.isPlaying.collectAsState()
+    val position by app.player.position.collectAsState()
+    val duration by app.player.duration.collectAsState()
+    val shuffle by app.player.shuffle.collectAsState()
+    val repeat by app.player.repeat.collectAsState()
+    val speed by app.player.speed.collectAsState()
+    val streaming by app.player.streaming.collectAsState()
+    val karaokeOn by com.ahmedsoliman.asmusic.core.Karaoke.on.collectAsState()
+    val scope = rememberCoroutineScope()
+    val s = song ?: return
+
+    val accentRaw = rememberArtAccent(s)
+    val accent by animateColorAsState(accentRaw, tween(700), label = "acc")
+    val accent2 = accent.lighten(0.35f)
+
+    val dragY = remember { Animatable(0f) }
+    val dragX = remember { Animatable(0f) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var showKaraoke by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    if (showKaraoke) KaraokeDialog(app) { showKaraoke = false }
+    if (showEdit) AudioEditDialog(app, s) { showEdit = false }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = dragY.value.coerceAtLeast(0f)
+                val p = (dragY.value / 1400f).coerceIn(0f, 0.4f)
+                scaleX = 1f - p * 0.25f; scaleY = 1f - p * 0.25f
+                alpha = 1f - p
+            }
+            .clip(RoundedCornerShape(if (dragY.value > 1f) 28.dp else 0.dp))
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        CoverBackdrop(s, Modifier.fillMaxSize(), dim = 0.5f)
+        // accent glow from the top
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent), center = center.copy(y = size.height * 0.28f), radius = size.width))
+        })
+
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // ---- header (drag down here too)
+            Row(
+                Modifier.fillMaxWidth().pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { scope.launch { if (dragY.value > 220f) onClose() else dragY.animateTo(0f, spring()) } },
+                        onDragCancel = { scope.launch { dragY.animateTo(0f) } }
+                    ) { ch, d -> ch.consume(); scope.launch { dragY.snapTo((dragY.value + d.y).coerceAtLeast(0f)) } }
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClose) { Icon(AsIcons.Down, "Close", tint = Color.White, modifier = Modifier.size(30.dp)) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("NOW PLAYING", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
+                    Text(if (streaming) "Streaming" else "From your library", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+                val fav = !streaming && app.library.isFavorite(s)
+                var favTick by remember { mutableStateOf(0) }
+                val favScale by animateFloatAsState(if (favTick % 2 == 1) 1.35f else 1f, spring(Spring.DampingRatioHighBouncy), label = "fav",
+                    finishedListener = { if (favTick % 2 == 1) favTick++ })
+                IconButton(enabled = !streaming, onClick = { app.library.toggleFavorite(s); favTick++ }) {
+                    Icon(
+                        AsIcons.Heart, "Favourite",
+                        tint = if (fav) accent else Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(26.dp).graphicsLayer { scaleX = favScale; scaleY = favScale }
+                    )
+                }
+            }
+
+            // ---- cover or lyrics
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val side = minOf(maxWidth, maxHeight) * 0.94f
+                AnimatedContent(targetState = showLyrics, transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(250)) }, label = "lyr") { lyr ->
+                    if (!lyr) {
+                        val coverScale by animateFloatAsState(if (isPlaying) 1f else 0.86f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cs")
+                        Box(
+                            Modifier
+                                .size(side)
+                                .graphicsLayer {
+                                    translationX = dragX.value
+                                    rotationZ = dragX.value / 40f
+                                    scaleX = coverScale; scaleY = coverScale
+                                    alpha = 1f - (abs(dragX.value) / 900f).coerceIn(0f, 0.6f)
+                                }
+                                .shadow(40.dp, RoundedCornerShape(30.dp), ambientColor = accent, spotColor = accent)
+                                .clip(RoundedCornerShape(30.dp))
+                                .pointerInput(s.id) {
+                                    var dx = 0f; var dy = 0f
+                                    detectDragGestures(
+                                        onDragStart = { dx = 0f; dy = 0f },
+                                        onDragEnd = {
+                                            scope.launch {
+                                                when {
+                                                    abs(dy) > abs(dx) && dy > 220f -> onClose()
+                                                    abs(dx) > 160f -> {
+                                                        val dir = if (dx < 0) -1f else 1f
+                                                        dragX.animateTo(dir * 1400f, tween(220))
+                                                        // RTL-neutral: swipe left = next, right = previous
+                                                        if (dir < 0) app.player.next() else app.player.previous()
+                                                        dragX.snapTo(-dir * 600f)
+                                                        dragX.animateTo(0f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow))
+                                                    }
+                                                    else -> dragX.animateTo(0f, spring(Spring.DampingRatioMediumBouncy))
+                                                }
+                                                dragY.animateTo(0f, spring())
+                                            }
+                                        },
+                                        onDragCancel = { scope.launch { dragX.animateTo(0f); dragY.animateTo(0f) } }
+                                    ) { ch, d ->
+                                        ch.consume()
+                                        dx += d.x; dy += d.y
+                                        scope.launch {
+                                            if (abs(dy) > abs(dx)) dragY.snapTo(dy.coerceAtLeast(0f)) else dragX.snapTo(dx)
+                                        }
+                                    }
+                                }
+                                .clickable { showLyrics = true }
+                        ) {
+                            SongArt(song = s, size = side.value.toInt(), rounded = 30)
+                        }
+                    } else {
+                        LyricsPane(app, s, position, duration, accent) { showLyrics = false }
+                    }
+                }
+            }
+
+            // ---- title
+            Spacer(Modifier.height(14.dp))
+            Text(
+                s.title,
+                color = Color.White,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().basicMarquee(),
+                textAlign = TextAlign.Center
+            )
+            Text(s.artist, color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+
+            AudioBars(
+                sessionId = runCatching { app.player.player.audioSessionId }.getOrDefault(0),
+                playing = isPlaying,
+                colors = listOf(accent, accent2),
+                modifier = Modifier.fillMaxWidth().height(40.dp).padding(vertical = 6.dp)
+            )
+
+            // ---- seek
+            var dragging by remember { mutableStateOf(false) }
+            var dragValue by remember { mutableStateOf(0f) }
+            val total = if (duration > 0) duration.toFloat() else 1f
+            Slider(
+                value = if (dragging) dragValue else position.toFloat().coerceIn(0f, total),
+                onValueChange = { dragging = true; dragValue = it },
+                onValueChangeFinished = { app.player.seekTo(dragValue.toLong()); dragging = false },
+                valueRange = 0f..total,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = accent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+                )
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatTime(if (dragging) dragValue.toLong() else position), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+                Text("-" + formatTime((duration - position).coerceAtLeast(0)), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+            }
+
+            // ---- transport
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { app.player.toggleShuffle() }) {
+                    Icon(AsIcons.Shuffle, "Shuffle", tint = if (shuffle) accent else Color.White.copy(alpha = 0.6f))
+                }
+                Box(Modifier.size(56.dp).clip(CircleShape).bounceClick { app.player.previous() }, contentAlignment = Alignment.Center) {
+                    Icon(AsIcons.Prev, "Previous", tint = Color.White, modifier = Modifier.size(36.dp))
+                }
+                val glow by animateFloatAsState(if (isPlaying) 1f else 0.4f, tween(500), label = "g")
+                Box(
+                    Modifier
+                        .size(84.dp)
+                        .drawBehind {
+                            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f * glow), Color.Transparent)), radius = size.minDimension * 0.85f)
+                        }
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(accent2, accent)))
+                        .bounceClick { app.player.toggle() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(targetState = isPlaying, transitionSpec = {
+                        (fadeIn(tween(160)) + androidx.compose.animation.scaleIn(initialScale = 0.6f)) togetherWith fadeOut(tween(120))
+                    }, label = "pp") { p ->
+                        Icon(if (p) AsIcons.Pause else AsIcons.Play, "Play/Pause", tint = Color.Black.copy(alpha = 0.85f), modifier = Modifier.size(40.dp))
+                    }
+                }
+                Box(Modifier.size(56.dp).clip(CircleShape).bounceClick { app.player.next() }, contentAlignment = Alignment.Center) {
+                    Icon(AsIcons.Next, "Next", tint = Color.White, modifier = Modifier.size(36.dp))
+                }
+                IconButton(onClick = { app.player.cycleRepeat() }) {
+                    Icon(
+                        if (repeat == RepeatMode.ONE) AsIcons.RepeatOne else AsIcons.Repeat, "Repeat",
+                        tint = if (repeat == RepeatMode.OFF) Color.White.copy(alpha = 0.6f) else accent
+                    )
+                }
+            }
+
+            // ---- actions
+            Row(
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PillAction(null, "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}×", false) { app.player.cycleSpeed() }
+                PillAction(AsIcons.Mic, "Karaoke", karaokeOn, accent) { showKaraoke = true }
+                PillAction(AsIcons.Info, "Lyrics", showLyrics, accent) { showLyrics = !showLyrics }
+                if (!streaming) PillAction(AsIcons.Tune, "Edit", false) { showEdit = true }
+                PillAction(AsIcons.Playlist, "Queue", false) { onQueue() }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun PillAction(icon: androidx.compose.ui.graphics.vector.ImageVector?, label: String, on: Boolean, accent: Color = Color.White, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).bounceClick(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (icon != null) Icon(icon, null, tint = if (on) accent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+        else Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.height(20.dp))
+        if (icon != null) Text(label, color = if (on) accent else Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+        else Text("Speed", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long, accent: Color, onClose: () -> Unit) {
+    var lines by remember(s.id) { mutableStateOf<List<Lyrics.Line>?>(null) }
+    var showTr by remember { mutableStateOf(false) }
+    var translation by remember(s.id) { mutableStateOf<List<String>?>(null) }
+    var trBusy by remember(s.id) { mutableStateOf(false) }
+    LaunchedEffect(s.id, duration) {
+        if (lines == null) lines = withContext(Dispatchers.IO) { runCatching { Lyrics.fetch(s, duration) }.getOrNull() } ?: emptyList()
+    }
+    LaunchedEffect(s.id, showTr, lines) {
+        val l = lines
+        if (showTr && translation == null && !l.isNullOrEmpty()) {
+            trBusy = true
+            translation = withContext(Dispatchers.IO) { runCatching { Lyrics.translate(s.id, l, app.ai) }.getOrNull() }
+            trBusy = false
+            if (translation == null) showTr = false
+        }
+    }
+    val l = lines
+    val idx = remember(position, l) { l?.indexOfLast { it.atMs in 0..position } ?: -1 }
+    val state = rememberLazyListState()
+    LaunchedEffect(idx) { if (idx >= 0) state.animateScrollToItem(maxOf(0, idx - 2)) }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clickable { onClose() }, contentAlignment = Alignment.Center) {
+            when {
+                l == null -> SkeletonLyrics()
+                l.isEmpty() -> Text("No lyrics for this song", color = Color.White.copy(alpha = 0.7f))
+                else -> LazyColumn(state = state, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(l) { i, line ->
+                        val active = i == idx
+                        val c by animateColorAsState(
+                            when { active -> Color.White; i < idx -> Color.White.copy(alpha = 0.35f); else -> Color.White.copy(alpha = 0.6f) },
+                            tween(300), label = "lc"
+                        )
+                        val sc by animateFloatAsState(if (active) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "ls")
+                        Column(Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }.clickable(enabled = line.atMs >= 0) { app.player.seekTo(line.atMs) }) {
+                            Text(
+                                line.text.ifBlank { "♪" }, color = c,
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp),
+                                fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
+                                textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth()
+                            )
+                            val tr = if (showTr) translation?.getOrNull(i) else null
+                            if (!tr.isNullOrBlank() && tr != "·") Text(tr, color = accent.copy(alpha = if (active) 1f else 0.6f), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+        if (!l.isNullOrEmpty()) Text(
+            when { trBusy -> "Translating…"; showTr -> "Hide translation"; else -> "Translate" },
+            color = accent,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(50)).clickable { showTr = !showTr }.padding(horizontal = 14.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun SkeletonLyrics() {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        listOf(0.8f, 0.6f, 0.9f, 0.5f, 0.7f).forEach { w ->
+            Box(Modifier.fillMaxWidth(w).height(22.dp).shimmer(RoundedCornerShape(10.dp)))
+        }
+    }
+}
