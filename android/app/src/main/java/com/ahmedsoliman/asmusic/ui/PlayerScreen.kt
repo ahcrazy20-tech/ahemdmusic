@@ -242,7 +242,15 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().basicMarquee(),
                 textAlign = TextAlign.Center
             )
-            Text(s.artist, color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VerifiedMark(s.id, Modifier.size(18.dp))
+                Text(
+                    s.artist, color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !s.artist.startsWith("Unknown")) {
+                        ArtistPageStore.open.value = s.artist; onClose()
+                    }
+                )
+            }
 
             AudioBars(
                 sessionId = runCatching { app.player.player.audioSessionId }.getOrDefault(0),
@@ -388,12 +396,23 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
                 }
             }
         }
-        if (!l.isNullOrEmpty()) Text(
-            when { trBusy -> "Translating…"; showTr -> "Hide translation"; else -> "Translate" },
-            color = accent,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(50)).clickable { showTr = !showTr }.padding(horizontal = 14.dp, vertical = 6.dp)
-        )
+        var editing by remember { mutableStateOf(false) }
+        var off by remember(s.id) { mutableStateOf(Lyrics.offset(s.id)) }
+        fun nudge(d: Long) {
+            off += d; Lyrics.setOffset(s.id, off)
+            lines = lines?.map { if (it.atMs >= 0) it.copy(atMs = (it.atMs + d).coerceAtLeast(0)) else it }
+        }
+        if (editing) LyricsEditDialog(s, onClose = { editing = false }) {
+            editing = false; lines = null; translation = null
+        }
+        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            if (!l.isNullOrEmpty()) {
+                LyricChip(if (off == 0L) "Sync −" else "−0.5s") { nudge(-500) }
+                LyricChip(if (off == 0L) "Sync +" else "+0.5s") { nudge(500) }
+                LyricChip(when { trBusy -> "Translating…"; showTr -> "Hide translation"; else -> "Translate" }, accent) { showTr = !showTr }
+            }
+            LyricChip("Edit", accent) { editing = true }
+        }
     }
 }
 
@@ -404,4 +423,44 @@ private fun SkeletonLyrics() {
             Box(Modifier.fillMaxWidth(w).height(22.dp).shimmer(RoundedCornerShape(10.dp)))
         }
     }
+}
+
+@Composable
+private fun LyricChip(text: String, color: Color = Color.White.copy(alpha = 0.8f), onClick: () -> Unit) {
+    Text(
+        text, color = color, style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.clip(RoundedCornerShape(50)).bounceClick(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp)
+    )
+}
+
+/** Paste or fix lyrics by hand; `[mm:ss.xx]` lines keep them in sync. */
+@Composable
+fun LyricsEditDialog(song: Song, onClose: () -> Unit, onChanged: () -> Unit) {
+    var text by remember(song.id) { mutableStateOf(Lyrics.raw(song.id)) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Edit lyrics") },
+        text = {
+            Column {
+                Text(
+                    "Plain text, or lines like [01:23.40] words to keep them in time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = text, onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth().height(280.dp).padding(top = 8.dp)
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { Lyrics.saveRaw(song.id, text); onChanged() }) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                androidx.compose.material3.TextButton(onClick = { Lyrics.reset(song.id); onChanged() }) { Text("Fetch again") }
+                androidx.compose.material3.TextButton(onClick = onClose) { Text("Cancel") }
+            }
+        }
+    )
 }

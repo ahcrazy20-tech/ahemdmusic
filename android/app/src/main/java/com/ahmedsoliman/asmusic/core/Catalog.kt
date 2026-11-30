@@ -57,13 +57,20 @@ object Catalog {
     // ---------------------------------------------------------------- tracks
 
     fun searchTracks(query: String, limit: Int = 5): List<Track> {
-        val dz = runCatching {
+        val dz = searchDeezer(query, limit)
+        if (dz.isNotEmpty()) return dz
+        return searchItunes(query, limit)
+    }
+
+    fun searchDeezer(query: String, limit: Int = 5): List<Track> =
+        runCatching {
             val o = Net.getJson("$DZ/search?q=${Net.enc(query.take(100))}&limit=$limit", 10000)
             val arr = o?.optJSONArray("data") ?: return@runCatching emptyList()
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { dzTrack(it) } }
         }.getOrDefault(emptyList())
-        if (dz.isNotEmpty()) return dz
-        return runCatching {
+
+    fun searchItunes(query: String, limit: Int = 5): List<Track> =
+        runCatching {
             val o = Net.getJson(
                 "https://itunes.apple.com/search?term=${Net.enc(query.take(90))}&entity=song&limit=$limit", 10000
             )
@@ -82,7 +89,6 @@ object Catalog {
                 )
             }
         }.getOrDefault(emptyList())
-    }
 
     private fun dzTrack(t: JSONObject): Track? {
         val title = t.optString("title").ifBlank { return null }
@@ -119,7 +125,7 @@ object Catalog {
     private fun dzArtist(o: JSONObject) = Artist(
         id = o.optLong("id"),
         name = o.optString("name"),
-        picture = o.optString("picture_medium").ifBlank { null },
+        picture = o.optString("picture_xl").ifBlank { null } ?: o.optString("picture_big").ifBlank { null } ?: o.optString("picture_medium").ifBlank { null },
         fans = o.optInt("nb_fan")
     )
 

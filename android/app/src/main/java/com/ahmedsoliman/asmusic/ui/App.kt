@@ -245,6 +245,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
             }
         }
     }
+        SplashOverlay()
         androidx.activity.compose.BackHandler(enabled = showPlayer) { showPlayer = false }
         androidx.compose.animation.AnimatedVisibility(
             visible = showPlayer && current != null,
@@ -258,6 +259,9 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
             NowPlaying(app, onClose = { showPlayer = false }, onQueue = { showUpNext = true })
         }
     }
+
+    val artistOpen by ArtistPageStore.open.collectAsState()
+    artistOpen?.let { n -> ArtistPage(app, n) { ArtistPageStore.open.value = null } }
 
     if (showUpNext) {
         val streamQ by app.player.streamQueue.collectAsState()
@@ -553,7 +557,7 @@ private fun GlassNavBar(
                     )
                     Icon(
                         icon, contentDescription = label,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(22.dp).graphicsLayer { val k = 0.85f + 0.25f * bg; scaleX = k; scaleY = k },
                         tint = when {
                             on -> androidx.compose.ui.graphics.Color.White
                             i == busy -> MaterialTheme.colorScheme.primary

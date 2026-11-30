@@ -284,7 +284,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                             modifier = Modifier.width(112.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(modifier = Modifier.clip(CircleShape).clickable { onSearch(a.name) }) {
+                            Box(modifier = Modifier.clip(CircleShape).clickable { ArtistPageStore.open.value = a.name }) {
                                 ResultArt(SearchResult(vid = "artist-" + a.name.hashCode(), title = a.name, artist = a.name, thumbnail = a.picture), size = 84)
                             }
                             Text(

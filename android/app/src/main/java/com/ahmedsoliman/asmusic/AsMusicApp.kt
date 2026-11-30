@@ -70,6 +70,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.PlayHistory.init(this)
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
+        com.ahmedsoliman.asmusic.core.Verify.init(this)
         com.ahmedsoliman.asmusic.core.AudioEdit.init(this)
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
         com.ahmedsoliman.asmusic.core.ForYou.init(this)

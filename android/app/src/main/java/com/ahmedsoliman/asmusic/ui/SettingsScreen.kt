@@ -117,6 +117,8 @@ fun SettingsScreen(app: AsMusicApp) {
     if (showFixAll) TagFixerDialog(app) { showFixAll = false }
     if (showWrapped) WrappedDialog(app) { showWrapped = false }
     var showLevel by remember { mutableStateOf(false) }
+    var showVerify by remember { mutableStateOf(false) }
+    if (showVerify) VerifyDialog(app) { showVerify = false }
     var showStats by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
     if (showLevel) LevelLibraryDialog(app) { showLevel = false }
@@ -282,7 +284,9 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         if (page == "look") {
-        SectionHeader("Appearance")
+        SectionHeader("Themes")
+        ThemePresets(app)
+        SectionHeader("Accent colour")
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -830,6 +834,8 @@ fun SettingsScreen(app: AsMusicApp) {
             MenuRowPadded("Level volume across the library") { showLevel = true }
         }
         if (page == "library") {
+            SectionHeader("Accuracy")
+            MenuRowPadded("Verify song info") { showVerify = true }
             SectionHeader("Devices")
             MenuRowPadded("Tarab Sync") { showSync = true }
         }
@@ -1029,7 +1035,7 @@ fun SettingsScreen(app: AsMusicApp) {
                         Text(
                             "${groups.size} songs have copies, wasting " +
                                 com.ahmedsoliman.asmusic.core.Dedupe.humanSize(wasted) +
-                                ". The biggest copy is kept.",
+                                ". The best quality copy is kept.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

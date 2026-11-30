@@ -172,13 +172,16 @@ fun SongRow(
                 fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                if (favorite) "♥  ${song.artist}" else song.artist,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VerifiedMark(song.id)
+                Text(
+                    if (favorite) "♥  ${song.artist}" else song.artist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         IconButton(onClick = onMenu) {
             Icon(AsIcons.More, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -45,13 +45,37 @@ object Dedupe {
             .filter { it.size > 1 }
             .sortedByDescending { it.size }
 
+    private val LOSSLESS = setOf("flac", "wav", "alac", "aiff", "ape")
+
+    fun isLossless(s: Song) = s.path.substringAfterLast('.', "").lowercase() in LOSSLESS
+
+    /** Average bitrate in kbps from file size and length; 0 when the length is unknown. */
+    fun kbps(s: Song): Int {
+        val ms = TripMix.durationMs(s, read = true)
+        return if (ms > 0) ((s.sizeBytes * 8) / ms).toInt() else 0
+    }
+
+    /** "FLAC · 912 kbps · 24 MB" */
+    fun quality(s: Song): String {
+        val ext = s.path.substringAfterLast('.', "").uppercase().ifBlank { "?" }
+        val k = kbps(s)
+        return buildString {
+            append(ext)
+            if (k > 0) append(" · $k kbps")
+            append(" · ${humanSize(s.sizeBytes)}")
+        }
+    }
+
     /**
-     * The copy worth keeping: biggest file wins (higher bitrate), then the one that
-     * already has artwork, then the oldest (the original download).
+     * The copy worth keeping: lossless beats lossy, then the higher bitrate, then a
+     * verified one, then one with artwork, then the oldest (the original download).
      */
     fun best(group: List<Song>): Song = group.maxWithOrNull(
-        compareBy<Song> { it.sizeBytes }
+        compareBy<Song> { if (isLossless(it)) 1 else 0 }
+            .thenBy { kbps(it) / 16 }          // within ~16 kbps counts as the same quality
+            .thenBy { if (Verify.isVerified(it.id)) 1 else 0 }
             .thenBy { if (Artwork.file(it.id).exists()) 1 else 0 }
+            .thenBy { it.sizeBytes }
             .thenByDescending { it.addedAt }
     ) ?: group.first()
 
@@ -109,7 +133,7 @@ object Dedupe {
         val keep = best(group)
         return group.joinToString("\n") { s ->
             val mark = if (s.id == keep.id) "✓ keep" else "✕ delete"
-            "   $mark · ${File(s.path).name.take(46)} · ${humanSize(s.sizeBytes)}"
+            "   $mark · ${File(s.path).name.take(40)} · ${quality(s)}"
         }
     }
 }

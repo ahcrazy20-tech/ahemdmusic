@@ -348,6 +348,12 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                         leadingIcon = { Icon(AsIcons.Globe, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("Songs I don't have") }
                     )
+                    FilterChip(
+                        selected = false,
+                        onClick = { ArtistPageStore.open.value = artist },
+                        leadingIcon = { Icon(AsIcons.Heart, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Artist page") }
+                    )
                     var showAlbums by remember { mutableStateOf(false) }
                     if (showAlbums) AlbumsDialog(app, artist) { showAlbums = false }
                     FilterChip(

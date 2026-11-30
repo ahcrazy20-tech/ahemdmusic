@@ -27,7 +27,38 @@ object Lyrics {
         if (!f.exists()) return null
         val text = runCatching { f.readText() }.getOrNull() ?: return null
         if (text.isBlank()) return emptyList()
-        return parse(text)
+        return shift(parse(text), offset(songId))
+    }
+
+    // ---- sync offset and manual edits (the lyrics a user fixes stay fixed)
+
+    private fun offFile(songId: String) = File(dir, "$songId.off")
+
+    /** Shift in ms, positive = lyrics appear later. */
+    fun offset(songId: String): Long =
+        runCatching { offFile(songId).takeIf { it.exists() }?.readText()?.trim()?.toLong() }.getOrNull() ?: 0L
+
+    fun setOffset(songId: String, ms: Long) {
+        runCatching { if (ms == 0L) offFile(songId).delete() else offFile(songId).writeText(ms.toString()) }
+    }
+
+    private fun shift(l: List<Line>, ms: Long): List<Line> =
+        if (ms == 0L) l else l.map { if (it.atMs >= 0) it.copy(atMs = (it.atMs + ms).coerceAtLeast(0)) else it }
+
+    /** The raw text of a song's lyrics, for the editor. */
+    fun raw(songId: String): String = runCatching { cacheFile(songId).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
+
+    /** Saves hand-edited lyrics (plain text or `[mm:ss.xx]` lines). Blank text removes them. */
+    fun saveRaw(songId: String, text: String) {
+        runCatching { cacheFile(songId).writeText(text.trim()) }
+        runCatching { trFile(songId).delete() }
+    }
+
+    /** Forget the cached lyrics so the next open fetches them again. */
+    fun reset(songId: String) {
+        runCatching { cacheFile(songId).delete() }
+        runCatching { trFile(songId).delete() }
+        setOffset(songId, 0)
     }
 
     /** Blocking: call from a background thread. Returns null when nothing was found. */
@@ -40,7 +71,7 @@ object Lyrics {
             val t = runCatching { sidecar.readText() }.getOrNull()
             if (!t.isNullOrBlank()) {
                 runCatching { cacheFile(song.id).writeText(t) }
-                return parse(t)
+                return shift(parse(t), offset(song.id))
             }
         }
 
@@ -52,12 +83,12 @@ object Lyrics {
             if (seconds > 0) "&duration=$seconds" else ""
         val body = Net.getString(exact, 12000)
             ?: Net.getString("https://lrclib.net/api/search?q=$artist%20$track", 12000)
-        val text = extract(body) ?: run {
+        val text = extract(body, seconds) ?: run {
             runCatching { cacheFile(song.id).writeText("") }   // remember the miss
             return null
         }
         runCatching { cacheFile(song.id).writeText(text) }
-        return parse(text)
+        return shift(parse(text), offset(song.id))
     }
 
     // ----------------------------------------------------------- translation
@@ -118,7 +149,12 @@ object Lyrics {
         (0 until arr.length()).map { arr.optString(it) }
     }.getOrNull()
 
-    private fun extract(body: String?): String? {
+    /**
+     * Picks the best lyric from LRCLIB: synced beats plain, and among candidates the
+     * one whose length is closest to this file's (a different cut of the song would
+     * drift out of time).
+     */
+    private fun extract(body: String?, seconds: Long = 0): String? {
         if (body.isNullOrBlank()) return null
         val obj = runCatching { org.json.JSONObject(body) }.getOrNull()
         if (obj != null) {
@@ -126,15 +162,13 @@ object Lyrics {
             obj.optString("plainLyrics", "").ifBlank { null }?.let { return it }
         }
         val arr = runCatching { org.json.JSONArray(body) }.getOrNull() ?: return null
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            o.optString("syncedLyrics", "").ifBlank { null }?.let { return it }
-        }
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            o.optString("plainLyrics", "").ifBlank { null }?.let { return it }
-        }
-        return null
+        val items = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+        fun gap(o: org.json.JSONObject) = if (seconds > 0 && o.has("duration")) kotlin.math.abs(o.optDouble("duration") - seconds) else 0.0
+        val ranked = items.sortedBy { gap(it) }
+        // a cut that is more than 8 s off will not stay in sync
+        val usable = if (seconds > 0) ranked.filter { gap(it) <= 8 }.ifEmpty { ranked.take(1) } else ranked
+        usable.firstNotNullOfOrNull { it.optString("syncedLyrics", "").ifBlank { null } }?.let { return it }
+        return usable.firstNotNullOfOrNull { it.optString("plainLyrics", "").ifBlank { null } }
     }
 
     /** `[mm:ss.xx] text` → timed lines; anything else becomes an untimed sheet. */
