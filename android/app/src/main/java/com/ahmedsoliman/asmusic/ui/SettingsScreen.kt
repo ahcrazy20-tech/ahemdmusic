@@ -116,6 +116,12 @@ fun SettingsScreen(app: AsMusicApp) {
     if (showCar) CarModeDialog(app) { showCar = false }
     if (showFixAll) TagFixerDialog(app) { showFixAll = false }
     if (showWrapped) WrappedDialog(app) { showWrapped = false }
+    var showLevel by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var showSync by remember { mutableStateOf(false) }
+    if (showLevel) LevelLibraryDialog(app) { showLevel = false }
+    if (showStats) LiveStatsDialog(app) { showStats = false }
+    if (showSync) SyncDialog(app) { showSync = false }
 
     Column(
         modifier = Modifier
@@ -817,7 +823,16 @@ fun SettingsScreen(app: AsMusicApp) {
             MenuRowPadded("Fix artist names") { showFixAll = true }
         }
         if (page == "stats") {
+            MenuRowPadded("Live stats") { showStats = true }
             MenuRowPadded("Tarab Wrapped") { showWrapped = true }
+        }
+        if (page == "sound") {
+            SectionHeader("Audio editor")
+            MenuRowPadded("Level volume across the library") { showLevel = true }
+        }
+        if (page == "library") {
+            SectionHeader("Devices")
+            MenuRowPadded("Tarab Sync") { showSync = true }
         }
         Column(Modifier.height(32.dp)) {}
     }

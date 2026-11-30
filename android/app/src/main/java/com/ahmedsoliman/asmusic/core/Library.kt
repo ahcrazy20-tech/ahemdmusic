@@ -168,6 +168,24 @@ class Library(private val ctx: Context) {
 
     fun isFavorite(song: Song) = _favorites.value.contains(song.id)
 
+    /** Tarab Sync: adds favourites found on another device. */
+    fun addFavorites(ids: Collection<String>) {
+        val s = _favorites.value.toMutableSet()
+        if (!s.addAll(ids)) return
+        _favorites.value = s
+        saveMeta()
+    }
+
+    /** Tarab Sync: keeps the higher play count of the two devices. */
+    fun mergePlayCounts(counts: Map<String, Int>) {
+        val m = _playCounts.value.toMutableMap()
+        var changed = false
+        counts.forEach { (id, c) -> if (c > (m[id] ?: 0)) { m[id] = c; changed = true } }
+        if (!changed) return
+        _playCounts.value = m
+        saveMeta()
+    }
+
     fun notePlayed(song: Song) {
         PlayHistory.note(song)
         val m = _playCounts.value.toMutableMap()

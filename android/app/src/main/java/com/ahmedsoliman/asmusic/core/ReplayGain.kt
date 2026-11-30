@@ -17,6 +17,8 @@ object ReplayGain {
     private val cache = java.util.Collections.synchronizedMap(HashMap<String, Float>())
 
     fun volumeFor(song: Song): Float = cache.getOrPut(song.id) {
+        // measured by the audio editor's "Level volume" — more accurate than tags
+        AudioEdit.volumeFor(song.id)?.let { return@getOrPut it }
         val db = readTrackGainDb(File(song.path))
         if (db == null) 1f else {
             // target -1 dB headroom, never boost more than +6 dB or cut below -12 dB

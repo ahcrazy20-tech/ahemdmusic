@@ -757,18 +757,28 @@ private fun FullPlayer(app: AsMusicApp, onClose: () -> Unit) {
                 }
             }
 
+            var showKaraoke by remember { mutableStateOf(false) }
+            var showEdit by remember { mutableStateOf(false) }
+            val karaokeOn by com.ahmedsoliman.asmusic.core.Karaoke.on.collectAsState()
+            if (showKaraoke) KaraokeDialog(app) { showKaraoke = false }
+            if (showEdit) AudioEditDialog(app, s) { showEdit = false }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { app.player.cycleSpeed() }
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.Center
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Speed  ${"%.2f".format(speed)}×   (tap to change)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                TextButton(onClick = { app.player.cycleSpeed() }) {
+                    Text("${"%.2f".format(speed)}×", style = MaterialTheme.typography.labelLarge)
+                }
+                TextButton(onClick = { showKaraoke = true }) {
+                    Icon(AsIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp),
+                        tint = if (karaokeOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(" Karaoke", style = MaterialTheme.typography.labelLarge)
+                }
+                if (!s.id.startsWith("stream:")) TextButton(onClick = { showEdit = true }) {
+                    Icon(AsIcons.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(" Edit", style = MaterialTheme.typography.labelLarge)
+                }
             }
 
             if (duration <= 0) {

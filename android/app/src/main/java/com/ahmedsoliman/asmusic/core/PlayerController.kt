@@ -83,7 +83,20 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             )
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    val player: ExoPlayer = ExoPlayer.Builder(ctx)
+    val player: ExoPlayer = ExoPlayer.Builder(ctx, object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+            // Karaoke: the vocal remover sits in the audio chain and passes audio
+            // through untouched until it is switched on.
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): androidx.media3.exoplayer.audio.AudioSink? =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(Karaoke.processor))
+                    .build()
+        })
         .setMediaSourceFactory(
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cachedFactory)
         )
@@ -672,8 +685,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         return s.artworkUrl?.let { Uri.parse(it) }
     }
 
-    private fun itemFor(s: Song): MediaItem =
-        MediaItem.Builder()
+    private fun itemFor(s: Song): MediaItem {
+        val b = MediaItem.Builder()
             .setMediaId(s.id)
             .setUri(Uri.fromFile(File(s.path)))
             .setMediaMetadata(
@@ -683,7 +696,30 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     .setArtworkUri(coverUri(s))
                     .build()
             )
-            .build()
+        // Audio editor: trimmed start/end points play without touching the file.
+        AudioEdit.get(s.id)?.takeIf { it.trimmed }?.let { e ->
+            val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(e.startMs)
+            if (e.endMs > e.startMs) clip.setEndPositionMs(e.endMs)
+            b.setClippingConfiguration(clip.build())
+        }
+        return b.build()
+    }
+
+    /** Re-applies a song's trim right away if it is the one playing. */
+    fun refreshEdits(song: Song) {
+        if (_streaming.value) return
+        val idx = _queue.value.indexOfFirst { it.id == song.id }
+        if (idx < 0 || idx >= player.mediaItemCount) return
+        val wasCurrent = player.currentMediaItemIndex == idx
+        val pos = player.currentPosition
+        player.replaceMediaItem(idx, itemFor(song))
+        if (wasCurrent) {
+            val e = AudioEdit.get(song.id)
+            player.seekTo(idx, if (e?.trimmed == true) 0L else pos)
+        }
+        ReplayGain.forget()
+        if (_current.value?.id == song.id && prefs.replayGain.value) trackVolume = ReplayGain.volumeFor(song)
+    }
 
     /** Puts a song right after the one playing (the old "Play next" added it at the end). */
     fun playNext(song: Song) {
@@ -704,19 +740,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         ensureMediaSession()
         if (songs.isEmpty()) return
         _queue.value = songs
-        val items = songs.map { s ->
-            MediaItem.Builder()
-                .setMediaId(s.id)
-                .setUri(Uri.fromFile(File(s.path)))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(s.title)
-                        .setArtist(s.artist)
-                        .setArtworkUri(coverUri(s))
-                        .build()
-                )
-                .build()
-        }
+        val items = songs.map { s -> itemFor(s) }
         player.setMediaItems(items, startIndex.coerceIn(0, songs.lastIndex), 0L)
         player.prepare()
         player.playWhenReady = true
@@ -871,12 +895,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun addToQueue(song: Song) {
         _queue.value = _queue.value + song
-        player.addMediaItem(
-            MediaItem.Builder().setMediaId(song.id).setUri(Uri.fromFile(File(song.path)))
-                .setMediaMetadata(
-                    MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).build()
-                ).build()
-        )
+        player.addMediaItem(itemFor(song))
     }
 
     fun stopAndClear() {

@@ -42,15 +42,15 @@ object Smart {
         ) + moodLists(library)
     }
 
-    private val ENERGY = listOf(
+    internal val ENERGY = listOf(
         "remix", "rap", "trap", "hip hop", "hiphop", "dance", "edm", "party", "rock", "workout", "gym",
         "mahragan", "festival", "club", "مهرجان", "ريمكس", "راب", "تراب", "حفلة", "شعبي"
     )
-    private val CALM = listOf(
+    internal val CALM = listOf(
         "acoustic", "piano", "morning", "calm", "chill", "fairuz", "lofi", "lo-fi", "instrumental",
         "فيروز", "صباح", "هادي", "هادئ", "عزف", "موسيقى"
     )
-    private val NIGHT = listOf(
+    internal val NIGHT = listOf(
         "sad", "slow", "night", "love", "ballad", "lonely", "حزين", "ليل", "سهر", "حب", "وحشتني", "فراق"
     )
 
