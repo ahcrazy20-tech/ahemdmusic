@@ -85,6 +85,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     var smartResult by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
     var smartBusy by remember { mutableStateOf(false) }
     var smartNote by remember { mutableStateOf("") }
+    var showOptions by remember { mutableStateOf(false) }
+    var showHighlights by remember { mutableStateOf(false) }
     var showFixer by remember { mutableStateOf(false) }
     var ringtoneFor by remember { mutableStateOf<Song?>(null) }
     val followed by app.follow.followed.collectAsState()
@@ -142,26 +144,34 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BrandTitle("Library", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = { runCatching { folderPicker.launch(null) } }) {
-                Icon(AsIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(" Import from phone")
-            }
-        }
-        OutlinedTextField(
-            value = query,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            leadingIcon = { Icon(AsIcons.Search, contentDescription = null) },
-            onValueChange = { query = it; smartResult = null; smartNote = "" },
-            singleLine = true,
-            placeholder = { Text("Search your library") },
-            trailingIcon = {
-                // Ask in your own words: "the sad one I got last Ramadan"
+            Row(
+                modifier = Modifier.weight(1f).height(40.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    .padding(start = 12.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AsIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = { query = it; smartResult = null; smartNote = "" },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text("Search your library", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            inner()
+                        }
+                    }
+                )
                 IconButton(
                     enabled = !smartBusy && query.isNotBlank(),
+                    modifier = Modifier.size(36.dp),
                     onClick = {
                         smartBusy = true; smartNote = "Thinking…"
                         scope.launch {
@@ -174,12 +184,16 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                             else "${hits.size} matches · tap ✕ to clear"
                         }
                     }
-                ) { Icon(AsIcons.Sparkles, contentDescription = "Ask in your own words") }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+                ) { Icon(AsIcons.Sparkles, contentDescription = "Ask in your own words", modifier = Modifier.size(18.dp)) }
+            }
+            IconButton(onClick = { showOptions = !showOptions }, modifier = Modifier.size(40.dp)) {
+                Icon(AsIcons.Tune, contentDescription = "Sort and filter",
+                    tint = if (showOptions) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { runCatching { folderPicker.launch(null) } }, modifier = Modifier.size(40.dp)) {
+                Icon(AsIcons.Add, contentDescription = "Import from phone")
+            }
+        }
         if (smartNote.isNotBlank()) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -197,8 +211,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf("Songs", "Artists", "Albums", "Genres").forEachIndexed { pos, label ->
                 // chip order on screen vs. the view ids used below
@@ -392,7 +406,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 }
             }
         }
-        Row(
+        if (showOptions) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
@@ -411,39 +425,28 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 onClick = { onlyFavorites = !onlyFavorites },
                 label = { Text("♥ Favourites") }
             )
+            FilterChip(
+                selected = showHighlights,
+                onClick = { showHighlights = !showHighlights },
+                label = { Text("Highlights") }
+            )
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 "${visible.size} song${if (visible.size == 1) "" else "s"}",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilledTonalButton(
-                    onClick = {
-                        if (visible.isNotEmpty()) {
-                            app.player.play(visible, 0)
-                            openPlayer()
-                        }
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(" Play")
-                }
-                GradientButton("Shuffle", icon = AsIcons.Shuffle) {
-                    if (visible.isNotEmpty()) {
-                        app.player.play(visible.shuffled(), 0)
-                        openPlayer()
-                    }
-                }
+            IconButton(onClick = { if (visible.isNotEmpty()) { app.player.play(visible, 0); openPlayer() } }, modifier = Modifier.size(36.dp)) {
+                Icon(AsIcons.Play, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
+            }
+            IconButton(onClick = { if (visible.isNotEmpty()) { app.player.play(visible.shuffled(), 0); openPlayer() } }, modifier = Modifier.size(36.dp)) {
+                Icon(AsIcons.Shuffle, contentDescription = "Shuffle", tint = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -511,7 +514,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 },
                 dismissButton = { TextButton(onClick = { bulkDelete = false }) { Text("Cancel") } }
             )
-        } else if (songs.size >= 4) {
+        } else if (showOptions && songs.size >= 4) {
             androidx.compose.foundation.lazy.LazyRow(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -537,7 +540,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 val browsing = query.isBlank() && smartResult == null && pickedArtist == null && pickedGenre == null && pickedAlbum == null && !onlyFavorites
-                if (browsing && songs.size >= 6) item(key = "\u0000carousels") {
+                if (browsing && showHighlights && songs.size >= 6) item(key = "\u0000carousels") {
                     val recent = remember(songs.size, current?.id) {
                         val seen = LinkedHashSet<String>()
                         com.ahmedsoliman.asmusic.core.PlayHistory.all().asReversed()

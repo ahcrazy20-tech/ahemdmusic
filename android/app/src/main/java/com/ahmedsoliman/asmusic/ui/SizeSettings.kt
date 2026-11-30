@@ -27,16 +27,16 @@ fun SizeSettings(app: AsMusicApp) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Interface size (icons, buttons, spacing)", style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Small" to 0.88f, "Default" to 1f, "Large" to 1.12f, "Extra large" to 1.25f).forEach { (l, v) ->
+            listOf("Very compact" to 0.78f, "Compact" to 0.85f, "Normal" to 1f, "Large" to 1.12f, "Extra large" to 1.25f).forEach { (l, v) ->
                 FilterChip(selected = kotlin.math.abs(ui - v) < 0.01f, onClick = { app.prefs.setUiScale(v) }, label = { Text(l) })
             }
         }
         Text("Text size", style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Small" to 0.9f, "Default" to 1f, "Large" to 1.15f, "Extra large" to 1.3f).forEach { (l, v) ->
+            listOf("Small" to 0.85f, "Compact" to 0.92f, "Normal" to 1f, "Large" to 1.15f, "Extra large" to 1.3f).forEach { (l, v) ->
                 FilterChip(selected = kotlin.math.abs(tx - v) < 0.01f, onClick = { app.prefs.setTextScale(v) }, label = { Text(l) })
             }
         }
-        TextButton(onClick = { app.prefs.setUiScale(1f); app.prefs.setTextScale(1f) }) { Text("Reset to default") }
+        TextButton(onClick = { app.prefs.setUiScale(0.85f); app.prefs.setTextScale(0.92f) }) { Text("Reset to default") }
     }
 }

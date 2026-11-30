@@ -150,34 +150,34 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .padding(horizontal = 6.dp, vertical = 0.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
                 else if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(contentAlignment = Alignment.Center) {
-            SongArt(song = song, size = 52, rounded = 14)
+            SongArt(song = song, size = 42, rounded = 10)
             if (playing) Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)),
+                Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center
-            ) { MiniBars(Modifier.size(22.dp)) }
+            ) { MiniBars(Modifier.size(18.dp)) }
         }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             Text(
                 song.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
@@ -192,8 +192,8 @@ fun SongRow(
                 )
             }
         }
-        IconButton(onClick = onMenu) {
-            Icon(AsIcons.More, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) {
+            Icon(AsIcons.More, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }

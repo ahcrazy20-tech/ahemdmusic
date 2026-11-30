@@ -805,6 +805,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun toggleShuffle() {
         _shuffle.value = !_shuffle.value
         player.shuffleModeEnabled = _shuffle.value
+        com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
 
         // Streaming keeps its queue outside the player, so shuffling has to happen here.
         if (_streaming.value && _shuffle.value) {
@@ -825,6 +826,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             RepeatMode.ONE -> RepeatMode.OFF
         }
         applyRepeatToPlayer()
+        com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
     }
 
     /**

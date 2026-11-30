@@ -62,7 +62,7 @@ fun DownloadsScreen(app: AsMusicApp) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                BrandTitle("Downloads", style = MaterialTheme.typography.headlineMedium)
+                BrandTitle("Downloads", style = MaterialTheme.typography.titleLarge)
                 val speed = app.downloads.totalSpeedBps()
                 Text(
                     "${app.downloads.activeCount()} active · ${tasks.count { it.state == DlState.DONE }} saved" +

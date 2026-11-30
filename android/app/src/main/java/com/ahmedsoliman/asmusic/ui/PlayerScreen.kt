@@ -282,8 +282,12 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
 
             // ---- transport
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { app.player.toggleShuffle() }) {
-                    Icon(AsIcons.Shuffle, "Shuffle", tint = if (shuffle) accent else Color.White.copy(alpha = 0.6f))
+                IconButton(
+                    onClick = { app.player.toggleShuffle() },
+                    modifier = Modifier.clip(CircleShape)
+                        .background(if (shuffle) accent.copy(alpha = 0.28f) else Color.Transparent)
+                ) {
+                    Icon(AsIcons.Shuffle, "Shuffle", tint = if (shuffle) accent else Color.White.copy(alpha = 0.4f))
                 }
                 Box(Modifier.size(56.dp).clip(CircleShape).bounceClick { app.player.previous() }, contentAlignment = Alignment.Center) {
                     Icon(AsIcons.Prev, "Previous", tint = Color.White, modifier = Modifier.size(36.dp))
@@ -310,10 +314,14 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 Box(Modifier.size(56.dp).clip(CircleShape).bounceClick { app.player.next() }, contentAlignment = Alignment.Center) {
                     Icon(AsIcons.Next, "Next", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
-                IconButton(onClick = { app.player.cycleRepeat() }) {
+                IconButton(
+                    onClick = { app.player.cycleRepeat() },
+                    modifier = Modifier.clip(CircleShape)
+                        .background(if (repeat != RepeatMode.OFF) accent.copy(alpha = 0.28f) else Color.Transparent)
+                ) {
                     Icon(
                         if (repeat == RepeatMode.ONE) AsIcons.RepeatOne else AsIcons.Repeat, "Repeat",
-                        tint = if (repeat == RepeatMode.OFF) Color.White.copy(alpha = 0.6f) else accent
+                        tint = if (repeat == RepeatMode.OFF) Color.White.copy(alpha = 0.4f) else accent
                     )
                 }
             }

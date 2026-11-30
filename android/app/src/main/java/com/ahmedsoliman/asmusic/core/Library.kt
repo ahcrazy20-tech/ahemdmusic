@@ -196,7 +196,8 @@ class Library(private val ctx: Context) {
 
     // ---------------------------------------------------------------- trash
 
-    fun deleteSong(song: Song, permanently: Boolean = false) {
+    fun deleteSong(song: Song, permanently: Boolean = false, dismiss: Boolean = true) {
+        if (dismiss) Dismissed.add(song.title, song.artist, song.sourceVid)
         val f = File(song.path)
         if (permanently) {
             f.delete()

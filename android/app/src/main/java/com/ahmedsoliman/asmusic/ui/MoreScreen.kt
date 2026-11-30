@@ -46,7 +46,7 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         "wrapped" -> WrappedDialog(app) { sheet = "" }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        BrandTitle("More", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
+        BrandTitle("More", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
         Group("Listen")
         MoreRow(AsIcons.Globe, "Radio", "Live stations: Quran, news, Arabic, pop") { sheet = "radio" }
         MoreRow(AsIcons.LibraryMusic, "Quran", "Recitations by reciter and surah") { sheet = "quran" }

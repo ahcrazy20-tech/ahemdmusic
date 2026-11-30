@@ -38,7 +38,8 @@ open class AsWidget : AppWidgetProvider() {
             }
             ACTION_NEXT -> app.player.next()
             ACTION_PREV -> app.player.previous()
-            ACTION_SHUFFLE -> shuffleAll(app)
+            ACTION_SHUFFLE -> if (app.player.current.value == null) shuffleAll(app) else app.player.toggleShuffle()
+            ACTION_REPEAT -> app.player.cycleRepeat()
         }
         if (intent.action != null && intent.action != AppWidgetManager.ACTION_APPWIDGET_UPDATE) refresh(ctx)
     }
@@ -53,6 +54,7 @@ open class AsWidget : AppWidgetProvider() {
         const val ACTION_TOGGLE = "com.ahmedsoliman.asmusic.WIDGET_TOGGLE"
         const val ACTION_NEXT = "com.ahmedsoliman.asmusic.WIDGET_NEXT"
         const val ACTION_PREV = "com.ahmedsoliman.asmusic.WIDGET_PREV"
+        const val ACTION_REPEAT = "com.ahmedsoliman.asmusic.WIDGET_REPEAT"
         const val ACTION_SHUFFLE = "com.ahmedsoliman.asmusic.WIDGET_SHUFFLE"
 
         private val widgetIo = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -126,6 +128,19 @@ open class AsWidget : AppWidgetProvider() {
             v.setImageViewResource(R.id.w_play, if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
             val fav = song != null && !song.id.startsWith("stream:") &&
                 runCatching { app?.library?.isFavorite(song) == true }.getOrDefault(false)
+            if (!compact) {
+                val shuf = app?.player?.shuffle?.value == true
+                val rep = app?.player?.repeat?.value ?: com.ahmedsoliman.asmusic.core.RepeatMode.OFF
+                v.setImageViewResource(R.id.w_shuffle, if (shuf) R.drawable.ic_w_shuffle_on else R.drawable.ic_w_shuffle_off)
+                v.setInt(R.id.w_shuffle, "setBackgroundResource", if (shuf) R.drawable.widget_toggle_on_bg else R.drawable.widget_toggle_off_bg)
+                v.setImageViewResource(R.id.w_repeat, when (rep) {
+                    com.ahmedsoliman.asmusic.core.RepeatMode.OFF -> R.drawable.ic_w_repeat_off
+                    com.ahmedsoliman.asmusic.core.RepeatMode.ALL -> R.drawable.ic_w_repeat_all
+                    com.ahmedsoliman.asmusic.core.RepeatMode.ONE -> R.drawable.ic_w_repeat_one
+                })
+                v.setInt(R.id.w_repeat, "setBackgroundResource",
+                    if (rep == com.ahmedsoliman.asmusic.core.RepeatMode.OFF) R.drawable.widget_toggle_off_bg else R.drawable.widget_toggle_on_bg)
+            }
             if (!compact) v.setImageViewResource(R.id.w_fav, if (fav) R.drawable.ic_w_heart else R.drawable.ic_w_heart_off)
             val streaming = app?.player?.streaming?.value == true
             if (song != null && streaming) v.setTextViewText(R.id.w_artist, "${song.artist} · streaming")
@@ -163,6 +178,7 @@ open class AsWidget : AppWidgetProvider() {
             if (!compact) {
                 v.setOnClickPendingIntent(R.id.w_prev, broadcast(ctx, ACTION_PREV, 3))
                 v.setOnClickPendingIntent(R.id.w_shuffle, broadcast(ctx, ACTION_SHUFFLE, 4))
+                v.setOnClickPendingIntent(R.id.w_repeat, broadcast(ctx, ACTION_REPEAT, 6))
                 v.setOnClickPendingIntent(R.id.w_fav, broadcast(ctx, ACTION_FAV, 5))
             }
             val open = PendingIntent.getActivity(

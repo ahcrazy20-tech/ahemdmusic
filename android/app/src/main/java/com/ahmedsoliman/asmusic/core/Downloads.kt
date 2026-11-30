@@ -86,6 +86,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             return false
         }
 
+        Dismissed.remove(result.title, result.artist, result.vid)   // asking for it again = wanted
         // Already on the phone? Don't spend data downloading it twice.
         if (!force && prefs.skipExisting.value) {
             val owned = Dedupe.existing(library, result.title, result.artist, result.vid)
@@ -121,7 +122,8 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
      */
     fun enqueueAll(results: List<SearchResult>, playlistId: String? = null): Pair<Int, Int> {
         if (results.isEmpty()) return 0 to 0
-        val owned = if (prefs.skipExisting.value) ForYou.Owned(library) else null
+        results.forEach { Dismissed.remove(it.title, it.artist, it.vid) }
+        val owned = if (prefs.skipExisting.value) ForYou.Owned(library, includeDismissed = false) else null
         val queuedVids = _tasks.value.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }
             .map { it.vid }.filter { it.isNotBlank() }.toHashSet()
         val fresh = ArrayList<DownloadTask>()
@@ -376,7 +378,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
                 it.id != saved.id && Dedupe.key(it) == Dedupe.key(saved)
             }
             if (twin != null && twin.sizeBytes >= saved.sizeBytes) {
-                library.deleteSong(saved, permanently = true)
+                library.deleteSong(saved, permanently = true, dismiss = false)
                 update(taskId) {
                     it.copy(state = DlState.DONE, progress = 1f, message = "Already had it — kept your copy")
                 }

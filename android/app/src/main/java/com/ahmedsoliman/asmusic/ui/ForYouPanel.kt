@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.DlState
 import com.ahmedsoliman.asmusic.core.Catalog
+import com.ahmedsoliman.asmusic.core.Dismissed
 import com.ahmedsoliman.asmusic.core.ForYou
 import com.ahmedsoliman.asmusic.core.SearchResult
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +102,8 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 
     // built off the main thread: it reads every song in the library
     var ownedNow by remember { mutableStateOf<ForYou.Owned?>(null) }
-    LaunchedEffect(songs, live) {
+    val dv by Dismissed.version.collectAsState()
+    LaunchedEffect(songs, live, dv) {
         delay(400)
         ownedNow = withContext(Dispatchers.Default) {
             ForYou.Owned(app.library, live.map { it.second to it.third }, live.map { it.first })
@@ -120,6 +122,10 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
     }
     val nowVid = (app.player.currentStreamResult?.vid).takeIf { current?.id?.startsWith("stream:") == true }
     val queued = remember(live) { live.map { it.first }.toHashSet() }
+    fun dismissSong(r: SearchResult) {
+        Dismissed.add(r.title, r.artist, r.vid)
+        android.widget.Toast.makeText(app, "Won't suggest \"${r.title}\" again (Settings > Library to undo)", android.widget.Toast.LENGTH_SHORT).show()
+    }
     fun play(list: List<SearchResult>, i: Int) { app.player.setRadioMode(true); app.player.playOnline(list, i) }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -128,7 +134,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                BrandTitle("For you", style = MaterialTheme.typography.headlineMedium)
+                BrandTitle("For you", style = MaterialTheme.typography.titleLarge)
                 busy?.let {
                     Text(
                         it, style = MaterialTheme.typography.bodySmall,
@@ -229,7 +235,8 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                             playing = nowVid != null && item.result.vid == nowVid,
                             queued = item.result.vid in queued,
                             onPlay = { play(list, i) },
-                            onDownload = { app.downloads.enqueue(item.result) }
+                            onDownload = { app.downloads.enqueue(item.result) },
+                            onDismiss = { dismissSong(item.result) }
                         )
                     }
                 }
@@ -271,7 +278,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     userScrollEnabled = false
-                ) { items(4) { SkeletonCard(160.dp) } }
+                ) { items(4) { SkeletonCard(112.dp) } }
             } else FancyEmpty(
                 AsIcons.Sparkles,
                 if (songs.isEmpty()) "Your mix starts here" else "Suggestions",
@@ -299,7 +306,8 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                             playing = nowVid != null && r.vid == nowVid,
                             queued = r.vid in queued,
                             onPlay = { play(sec.items, i) },
-                            onDownload = { app.downloads.enqueue(r) }
+                            onDownload = { app.downloads.enqueue(r) },
+                            onDismiss = { dismissSong(r) }
                         )
                     }
                 }
@@ -313,11 +321,11 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                     itemsIndexed(f.artists, key = { _, a -> "art" + a.name }) { _, a ->
                         val following = followed.any { Catalog.sameName(it, a.name) }
                         Column(
-                            modifier = Modifier.width(112.dp),
+                            modifier = Modifier.width(84.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(modifier = Modifier.clip(CircleShape).clickable { ArtistPageStore.open.value = a.name }) {
-                                ResultArt(SearchResult(vid = "artist-" + a.name.hashCode(), title = a.name, artist = a.name, thumbnail = a.picture), size = 84)
+                                ResultArt(SearchResult(vid = "artist-" + a.name.hashCode(), title = a.name, artist = a.name, thumbnail = a.picture), size = 64)
                             }
                             Text(
                                 a.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -361,11 +369,11 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 @Composable
 private fun SectionTitle(title: String, subtitle: String, action: (@Composable () -> Unit)?) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) Text(
                 subtitle, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -382,18 +390,19 @@ private fun ForYouCard(
     playing: Boolean,
     queued: Boolean,
     onPlay: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onDismiss: (() -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
-            .width(160.dp)
-            .height(208.dp)
-            .shadow(if (playing) 18.dp else 8.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary)
+            .width(112.dp)
+            .height(144.dp)
+            .shadow(if (playing) 12.dp else 4.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary)
             .clip(shape)
-            .bounceClick(onClick = onPlay)
+            .bounceClick(onLongClick = onDismiss, onClick = onPlay)
     ) {
-        ResultArt(r.copy(durationSec = 0), size = 208)
+        ResultArt(r.copy(durationSec = 0), size = 144)
         Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f))
@@ -407,16 +416,16 @@ private fun ForYouCard(
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(10.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .padding(6.dp)
+                .clip(RoundedCornerShape(6.dp))
                 .background(brandBrush())
-                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .padding(horizontal = 5.dp, vertical = 1.dp)
         )
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .size(34.dp)
+                .padding(5.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(if (queued) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f))
                 .bounceClick(enabled = !queued, onClick = onDownload),
@@ -426,21 +435,21 @@ private fun ForYouCard(
                 if (queued) AsIcons.Check else AsIcons.Download,
                 contentDescription = if (queued) "Queued" else "Download",
                 tint = Color.White,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
                     r.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall, color = Color.White
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White
                 )
                 Text(
                     r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f)
+                    style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f)
                 )
             }
             if (playing) MiniBars(Modifier.size(18.dp))

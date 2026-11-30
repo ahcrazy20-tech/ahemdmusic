@@ -90,11 +90,12 @@ object ForYou {
     class Owned(
         library: Library,
         extra: List<Pair<String, String>> = emptyList(),
-        extraVids: Collection<String> = emptyList()
+        extraVids: Collection<String> = emptyList(),
+        includeDismissed: Boolean = true
     ) {
         private val songs = library.songs.value
-        private val vids = (songs.mapNotNull { it.sourceVid } + extraVids).filter { it.isNotBlank() }.toHashSet()
-        private val prepped = (songs.map { it.title to it.artist } + extra).map { prep(it.first, it.second) }
+        private val vids = (songs.mapNotNull { it.sourceVid } + extraVids + (if (includeDismissed) Dismissed.vids() else emptyList())).filter { it.isNotBlank() }.toHashSet()
+        private val prepped = (songs.map { it.title to it.artist } + extra + (if (includeDismissed) Dismissed.pairs() else emptyList())).map { prep(it.first, it.second) }
         private val keys = prepped.map { it.key }.toHashSet()
         private val titles = prepped.map { it.title }.filter { it.length >= 4 }.toHashSet()
         private val tokens = prepped.map { tokenKey(it.title) }.filter { it.contains(' ') }.toHashSet()

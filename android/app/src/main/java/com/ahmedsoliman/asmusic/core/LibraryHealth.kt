@@ -22,7 +22,7 @@ object LibraryHealth {
 
     /** Broken files go to Recently Deleted (restorable); duplicates keep the best copy. */
     fun repair(library: Library, report: Report): Int {
-        report.broken.forEach { runCatching { library.deleteSong(it) } }
+        report.broken.forEach { runCatching { library.deleteSong(it, dismiss = false) } }
         val removed = runCatching { Dedupe.removeDuplicates(library) }.getOrDefault(0)
         return report.broken.size + removed
     }

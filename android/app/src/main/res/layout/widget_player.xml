@@ -113,14 +113,25 @@
                     android:layout_weight="1" />
 
                 <ImageButton
+                    android:id="@+id/w_repeat"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/widget_toggle_off_bg"
+                    android:src="@drawable/ic_w_repeat_off"
+                    android:scaleType="centerInside"
+                    android:padding="7dp"
+                    android:contentDescription="Repeat" />
+
+                <ImageButton
                     android:id="@+id/w_shuffle"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
-                    android:background="@android:color/transparent"
-                    android:src="@drawable/ic_w_shuffle"
+                    android:background="@drawable/widget_toggle_off_bg"
+                    android:src="@drawable/ic_w_shuffle_off"
                     android:scaleType="centerInside"
                     android:padding="7dp"
-                    android:contentDescription="Shuffle all" />
+                    android:contentDescription="Shuffle" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

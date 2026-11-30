@@ -53,12 +53,12 @@ class Prefs(ctx: Context) {
     private val _eq = MutableStateFlow(EqPreset.from(p.getString("eq", null)))
     val eq: StateFlow<EqPreset> = _eq
 
-    private val _uiScale = MutableStateFlow(p.getFloat("ui_scale", 1f))
+    private val _uiScale = MutableStateFlow(p.getFloat("ui_scale", 0.85f))
     /** Interface size: scales icons, touch targets and spacing together. */
     val uiScale: StateFlow<Float> = _uiScale
     fun setUiScale(v: Float) { _uiScale.value = v; p.edit().putFloat("ui_scale", v).apply() }
 
-    private val _textScale = MutableStateFlow(p.getFloat("text_scale", 1f))
+    private val _textScale = MutableStateFlow(p.getFloat("text_scale", 0.92f))
     val textScale: StateFlow<Float> = _textScale
     fun setTextScale(v: Float) { _textScale.value = v; p.edit().putFloat("text_scale", v).apply() }
 

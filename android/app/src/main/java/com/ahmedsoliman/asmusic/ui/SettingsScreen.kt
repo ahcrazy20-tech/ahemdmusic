@@ -129,6 +129,8 @@ fun SettingsScreen(app: AsMusicApp) {
     if (showWrapped) WrappedDialog(app) { showWrapped = false }
     var showLevel by remember { mutableStateOf(false) }
     var showVerify by remember { mutableStateOf(false) }
+    var showDismissed by remember { mutableStateOf(false) }
+    if (showDismissed) DismissedDialog { showDismissed = false }
     if (showVerify) VerifyDialog(app) { showVerify = false }
     var showStats by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
@@ -887,6 +889,8 @@ fun SettingsScreen(app: AsMusicApp) {
             MenuRowPadded("Level volume across the library") { showLevel = true }
         }
         if (page == "library") {
+            SectionHeader("Suggestions")
+            MenuRowPadded("Not interested list (${com.ahmedsoliman.asmusic.core.Dismissed.all().size}) - show songs again") { showDismissed = true }
             SectionHeader("Accuracy")
             MenuRowPadded("Verify song info") { showVerify = true }
             MenuRowPadded("Re-verify the whole library") {
@@ -1150,7 +1154,7 @@ fun SettingsScreen(app: AsMusicApp) {
                                     }
                                     MenuRow("   Delete the extra copies") {
                                         val keep = com.ahmedsoliman.asmusic.core.Dedupe.best(g)
-                                        g.filter { it.id != keep.id }.forEach { app.library.deleteSong(it) }
+                                        g.filter { it.id != keep.id }.forEach { app.library.deleteSong(it, dismiss = false) }
                                         deepGroups = deepGroups?.filterNot { it === g }
                                         note = "Kept \"${keep.title}\""
                                     }
@@ -1160,7 +1164,7 @@ fun SettingsScreen(app: AsMusicApp) {
                                 var n = 0
                                 dg.forEach { g ->
                                     val keep = com.ahmedsoliman.asmusic.core.Dedupe.best(g)
-                                    g.filter { it.id != keep.id }.forEach { app.library.deleteSong(it); n++ }
+                                    g.filter { it.id != keep.id }.forEach { app.library.deleteSong(it, dismiss = false); n++ }
                                 }
                                 deepGroups = emptyList()
                                 note = "Removed $n repeated recordings"
@@ -1189,7 +1193,7 @@ fun SettingsScreen(app: AsMusicApp) {
                                     groups = groups.filterNot { it === g }
                                     note = "Cleaned \"${keep.title}\""
                                     dupeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                        extra.forEach { runCatching { app.library.deleteSong(it) } }
+                                        extra.forEach { runCatching { app.library.deleteSong(it, dismiss = false) } }
                                     }
                                 }
                             }
@@ -1210,7 +1214,7 @@ fun SettingsScreen(app: AsMusicApp) {
                                 snapshot.forEach { g ->
                                     val keep = com.ahmedsoliman.asmusic.core.Dedupe.best(g)
                                     g.filter { it.id != keep.id }.forEach {
-                                        if (runCatching { app.library.deleteSong(it) }.isSuccess) removed++
+                                        if (runCatching { app.library.deleteSong(it, dismiss = false) }.isSuccess) removed++
                                     }
                                 }
                                 removed

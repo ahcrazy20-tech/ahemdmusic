@@ -85,7 +85,7 @@ object Dedupe {
         groups(library).forEach { group ->
             val keep = best(group)
             group.filter { it.id != keep.id }.forEach {
-                library.deleteSong(it)          // goes to Recently Deleted, not gone forever
+                library.deleteSong(it, dismiss = false)          // goes to Recently Deleted, not gone forever
                 removed++
             }
         }

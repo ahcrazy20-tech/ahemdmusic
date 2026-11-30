@@ -78,6 +78,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
         com.ahmedsoliman.asmusic.core.DjVoice.init(this)
+        com.ahmedsoliman.asmusic.core.Dismissed.init(this)
         library = Library(this)
         player = PlayerController(this, library, prefs)
         downloads = DownloadCenter(this, library, prefs)

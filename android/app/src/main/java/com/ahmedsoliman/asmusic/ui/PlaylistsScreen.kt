@@ -101,7 +101,7 @@ fun PlaylistsScreen(app: AsMusicApp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BrandTitle("Playlists", style = MaterialTheme.typography.headlineMedium)
+                BrandTitle("Playlists", style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     androidx.compose.material3.OutlinedButton(
