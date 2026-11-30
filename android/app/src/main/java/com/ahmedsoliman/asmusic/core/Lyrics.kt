@@ -20,6 +20,17 @@ object Lyrics {
         dir = File(ctx.filesDir, "lyrics").also { it.mkdirs() }
     }
 
+    /** Songs whose saved lyrics contain [query] (only lyrics already opened or fetched once). */
+    fun searchCached(query: String): Set<String> {
+        val q = Dedupe.normalize(query)
+        if (q.length < 3) return emptySet()
+        val ts = Regex("\\[[^\\]]*\\]")
+        return (dir.listFiles { f -> f.name.endsWith(".lrc") } ?: emptyArray()).mapNotNull { f ->
+            val text = runCatching { f.readText() }.getOrNull() ?: return@mapNotNull null
+            if (Dedupe.normalize(ts.replace(text, " ")).contains(q)) f.name.removeSuffix(".lrc") else null
+        }.toSet()
+    }
+
     private fun cacheFile(songId: String) = File(dir, "$songId.lrc")
 
     fun cached(songId: String): List<Line>? {

@@ -27,8 +27,19 @@ object SearchEngine {
     private val deadMirrors = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /** Runs all engines at once; returns as soon as they finish or the budget expires. */
-    fun search(query: String, budgetSec: Long = 12): List<SearchResult> =
-        searchProgressive(query, budgetSec, null)
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<SearchResult>>>()
+
+    /** Same query within 5 minutes is answered instantly (saves time, battery and data). */
+    fun search(query: String, budgetSec: Long = 12): List<SearchResult> {
+        val key = query.trim().lowercase()
+        searchCache[key]?.let { (at, r) -> if (System.currentTimeMillis() - at < 5 * 60_000L) return r }
+        val r = searchProgressive(query, budgetSec, null)
+        if (r.isNotEmpty()) {
+            if (searchCache.size > 40) searchCache.clear()
+            searchCache[key] = System.currentTimeMillis() to r
+        }
+        return r
+    }
 
     /**
      * Same engines and budget as [search], but [onPartial] gets the merged, ranked list

@@ -146,6 +146,46 @@ object Backup {
         if (!ok) ctx.startActivity(android.content.Intent.createChooser(send, "Save backup").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    // ---- automatic daily backup into a folder the person picks (Drive's folder works too)
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("asmusic_backup", Context.MODE_PRIVATE)
+
+    fun folder(ctx: Context): String? = sp(ctx).getString("tree", null)
+    fun lastAuto(ctx: Context): Long = sp(ctx).getLong("last", 0)
+
+    fun setFolder(ctx: Context, uri: Uri) {
+        runCatching {
+            ctx.contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        sp(ctx).edit().putString("tree", uri.toString()).putLong("last", 0).apply()
+    }
+
+    /** Writes tarab-auto-<date>.json into the chosen folder once a day and keeps the last 7. */
+    fun autoBackup(ctx: Context, library: Library, prefs: Prefs, ai: AiCore, force: Boolean = false): String {
+        val tree = folder(ctx) ?: return "Choose a backup folder first"
+        val now = System.currentTimeMillis()
+        if (!force && now - lastAuto(ctx) < 24L * 3600 * 1000) return ""
+        val dir = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, Uri.parse(tree)) ?: return "Backup folder not available"
+        val name = "tarab-auto-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".json"
+        val f = dir.createFile("application/octet-stream", name) ?: return "Could not create the backup file"
+        if (!writeTo(ctx, f.uri, export(ctx, library, prefs, ai))) return "Could not write the backup"
+        dir.listFiles().filter { it.name?.startsWith("tarab-auto-") == true }
+            .sortedByDescending { it.lastModified() }.drop(7).forEach { runCatching { it.delete() } }
+        sp(ctx).edit().putLong("last", now).apply()
+        return "Backup saved: $name"
+    }
+
+    /** One tap: restores the newest automatic backup in the chosen folder. */
+    fun restoreLatest(ctx: Context, library: Library, prefs: Prefs): String {
+        val tree = folder(ctx) ?: return "Choose a backup folder first"
+        val dir = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, Uri.parse(tree)) ?: return "Backup folder not available"
+        val latest = dir.listFiles().filter { it.name?.startsWith("tarab-auto-") == true }
+            .maxByOrNull { it.lastModified() } ?: return "No automatic backup found in that folder"
+        return import(ctx, latest.uri, library, prefs)
+    }
+
     private fun readRaw(ctx: Context, name: String): String =
         runCatching { File(ctx.filesDir, name).readText() }.getOrDefault("{}")
 

@@ -2,6 +2,7 @@ package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,13 +132,16 @@ fun ArtTile(seed: String, size: Int = 48, label: String? = null) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     song: Song,
     playing: Boolean,
     favorite: Boolean,
     onClick: () -> Unit,
-    onMenu: () -> Unit
+    onMenu: () -> Unit,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -145,9 +149,10 @@ fun SongRow(
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                else if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent
             )
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

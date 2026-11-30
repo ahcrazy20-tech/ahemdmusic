@@ -103,6 +103,17 @@ fun SettingsScreen(app: AsMusicApp) {
             app.player.applyAudioSettings()
         }
     }
+    val autoFolder = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            com.ahmedsoliman.asmusic.core.Backup.setFolder(ctx, uri)
+            backupNote = "Folder set. Backing up…"
+            kotlin.concurrent.thread(isDaemon = true) {
+                backupNote = com.ahmedsoliman.asmusic.core.Backup.autoBackup(ctx, app.library, app.prefs, app.ai, force = true)
+            }
+        }
+    }
     var keyStatus by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
@@ -252,6 +263,18 @@ fun SettingsScreen(app: AsMusicApp) {
                         },
                         label = { Text(p.label) }
                     )
+                }
+            }
+
+            val btEq by app.prefs.btEq.collectAsState()
+            Text("Bluetooth headphones preset (applied automatically while connected)", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = btEq.isBlank(), onClick = { app.prefs.setBtEq("") }, label = { Text("Off") })
+                listOf(EqPreset.BT_BUDS, EqPreset.BT_OVER_EAR, EqPreset.BASS, EqPreset.VOCAL, EqPreset.LOUDNESS).forEach { p ->
+                    FilterChip(selected = btEq == p.name, onClick = { app.prefs.setBtEq(p.name) }, label = { Text(p.label) })
                 }
             }
 
@@ -507,6 +530,23 @@ fun SettingsScreen(app: AsMusicApp) {
             exporter.launch(com.ahmedsoliman.asmusic.core.Backup.suggestedName())
         }
         MenuRowPadded("Restore from backup") { importer.launch(arrayOf("application/json", "*/*")) }
+        MenuRowPadded(
+            if (com.ahmedsoliman.asmusic.core.Backup.folder(ctx) == null) "Daily auto-backup: choose a folder (Drive works)"
+            else "Daily auto-backup folder: change"
+        ) { autoFolder.launch(null) }
+        if (com.ahmedsoliman.asmusic.core.Backup.folder(ctx) != null) {
+            MenuRowPadded("Back up now") {
+                kotlin.concurrent.thread(isDaemon = true) {
+                    backupNote = com.ahmedsoliman.asmusic.core.Backup.autoBackup(ctx, app.library, app.prefs, app.ai, force = true)
+                }
+            }
+            MenuRowPadded("Restore the latest auto-backup (one tap)") {
+                kotlin.concurrent.thread(isDaemon = true) {
+                    backupNote = com.ahmedsoliman.asmusic.core.Backup.restoreLatest(ctx, app.library, app.prefs)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { app.player.applyAudioSettings() }
+                }
+            }
+        }
         Text(
             if (backupNote.isNotBlank()) backupNote
             else "Tags, playlists, favourites and settings (not the songs). Also backed up to your Google account automatically.",

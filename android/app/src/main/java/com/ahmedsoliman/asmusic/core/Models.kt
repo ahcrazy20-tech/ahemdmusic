@@ -32,7 +32,16 @@ enum class EqPreset(val label: String, val gains: List<Int>) {
     VOCAL("Vocal Boost", listOf(-2, -2, -1, 1, 3, 4, 4, 3, 1, 0)),
     ARABIC("Arabic/Maqaam", listOf(3, 3, 2, 1, 0, 1, 2, 3, 4, 3)),
     TREBLE("Treble Boost", listOf(0, 0, 0, 0, 0, 1, 3, 5, 6, 6)),
-    ROCK("Rock", listOf(5, 4, 3, 1, -1, 1, 3, 4, 5, 5));
+    ROCK("Rock", listOf(5, 4, 3, 1, -1, 1, 3, 4, 5, 5)),
+    POP("Pop", listOf(-1, 1, 3, 4, 3, 1, -1, -1, 1, 2)),
+    JAZZ("Jazz", listOf(3, 2, 1, 2, -2, -2, 0, 1, 3, 4)),
+    CLASSICAL("Classical", listOf(4, 3, 2, 2, -1, -1, 0, 2, 3, 4)),
+    ELECTRONIC("Electronic", listOf(5, 4, 1, 0, -2, 2, 1, 3, 5, 5)),
+    HIPHOP("Hip-hop / Mahraganat", listOf(6, 5, 3, 3, 1, -1, 1, 1, 3, 3)),
+    LOUDNESS("Loudness", listOf(5, 4, 1, 0, 0, 0, 0, 1, 4, 5)),
+    SPEECH("Podcast / Speech", listOf(-3, -2, 0, 2, 4, 4, 3, 1, 0, -2)),
+    BT_BUDS("Bluetooth buds", listOf(2, 3, 2, 0, 0, 1, 2, 2, 3, 1)),
+    BT_OVER_EAR("Bluetooth over-ear", listOf(1, 2, 1, 0, 0, 0, 1, 2, 2, 1));
 
     companion object {
         fun from(name: String?): EqPreset = entries.firstOrNull { it.name == name } ?: FLAT

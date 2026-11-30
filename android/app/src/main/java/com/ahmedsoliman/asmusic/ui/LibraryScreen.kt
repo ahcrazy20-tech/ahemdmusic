@@ -70,6 +70,18 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     var pickedAlbumName by remember { mutableStateOf("") }
     var albumGroups by remember { mutableStateOf<List<Pair<String, List<Song>>>?>(null) }
 
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var langFilter by remember { mutableStateOf<String?>(null) }
+    var decade by remember { mutableStateOf<String?>(null) }
+    var verifiedOnly by remember { mutableStateOf(false) }
+    var lyricsMode by remember { mutableStateOf(false) }
+    var bulkAdd by remember { mutableStateOf(false) }
+    var bulkEdit by remember { mutableStateOf(false) }
+    var bulkDelete by remember { mutableStateOf(false) }
+    var bulkField by remember { mutableStateOf("artist") }
+    var bulkValue by remember { mutableStateOf("") }
+    val verifiedIds by com.ahmedsoliman.asmusic.core.Verify.verified.collectAsState()
+
     var smartResult by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
     var smartBusy by remember { mutableStateOf(false) }
     var smartNote by remember { mutableStateOf("") }
@@ -78,10 +90,25 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     val followed by app.follow.followed.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult, pickedArtist, pickedGenre, pickedAlbum) {
+    fun langOf(s: Song): String =
+        if ((s.title + s.artist).any { it in '\u0600'..'\u06FF' }) "ar" else "en"
+    fun yearOf(s: Song): Int? = app.library.tag(s.id, "year")?.take(4)?.toIntOrNull()
+    val decades = remember(songs) {
+        songs.mapNotNull { yearOf(it) }.filter { it in 1950..2100 }.map { "${it / 10 * 10}s" }.distinct().sortedDescending()
+    }
+    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult, pickedArtist, pickedGenre, pickedAlbum, langFilter, decade, verifiedOnly, lyricsMode, verifiedIds) {
         smartResult?.let { return@remember it }
         pickedAlbum?.let { album -> return@remember album.filter { s -> songs.any { it.id == s.id } } }
-        app.library.sorted(sort, query).let { list ->
+        (if (lyricsMode && query.isNotBlank()) {
+            val ids = com.ahmedsoliman.asmusic.core.Lyrics.searchCached(query)
+            songs.filter { it.id in ids }
+        } else app.library.sorted(sort, query)).let { list ->
+            list.filter { s ->
+                (langFilter == null || langOf(s) == langFilter) &&
+                    (decade == null || yearOf(s)?.let { "${it / 10 * 10}s" } == decade) &&
+                    (!verifiedOnly || s.id in verifiedIds)
+            }
+        }.let { list ->
             if (onlyFavorites) list.filter { favorites.contains(it.id) } else list
         }.let { list ->
             pickedArtist?.let { a -> list.filter { artistOf(it) == a } } ?: list
@@ -420,6 +447,86 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
         }
 
+        if (selected.isNotEmpty()) {
+            val chosen = songs.filter { it.id in selected }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${selected.size} selected", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { selected = visible.map { it.id }.toSet() }) { Text("All") }
+                TextButton(onClick = { bulkAdd = true }) { Text("Playlist") }
+                TextButton(onClick = { app.library.addFavorites(selected); selected = emptySet() }) { Text("♥") }
+                TextButton(onClick = { bulkField = "artist"; bulkValue = ""; bulkEdit = true }) { Text("Tag") }
+                TextButton(onClick = { bulkDelete = true }) { Text("Delete") }
+                TextButton(onClick = { selected = emptySet() }) { Text("✕") }
+            }
+            if (bulkAdd) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { bulkAdd = false },
+                title = { Text("Add ${chosen.size} songs to…") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (playlists.isEmpty()) Text("No playlists yet. Create one in Lists.")
+                        playlists.forEach { p ->
+                            MenuRow("${p.name}  ·  ${p.songIds.size}") {
+                                chosen.forEach { app.library.addToPlaylist(it, p) }
+                                bulkAdd = false; selected = emptySet()
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { bulkAdd = false }) { Text("Close") } }
+            )
+            if (bulkEdit) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { bulkEdit = false },
+                title = { Text("Set for ${chosen.size} songs") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("artist", "album", "genre", "year").forEach { f ->
+                                androidx.compose.material3.FilterChip(selected = bulkField == f, onClick = { bulkField = f }, label = { Text(f) })
+                            }
+                        }
+                        OutlinedTextField(value = bulkValue, onValueChange = { bulkValue = it }, singleLine = true, label = { Text("New $bulkField") })
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = bulkValue.isNotBlank(), onClick = {
+                        app.library.applyTags(chosen.associate { it.id to mapOf(bulkField to bulkValue.trim()) })
+                        bulkEdit = false; selected = emptySet()
+                    }) { Text("Apply") }
+                },
+                dismissButton = { TextButton(onClick = { bulkEdit = false }) { Text("Cancel") } }
+            )
+            if (bulkDelete) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { bulkDelete = false },
+                title = { Text("Delete ${chosen.size} songs?") },
+                text = { Text("They go to Recently Deleted, where you can restore them.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        bulkDelete = false; selected = emptySet()
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) { chosen.forEach { app.library.deleteSong(it) } }
+                    }) { Text("Delete") }
+                },
+                dismissButton = { TextButton(onClick = { bulkDelete = false }) { Text("Cancel") } }
+            )
+        } else if (songs.size >= 4) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item { androidx.compose.material3.FilterChip(selected = langFilter == "ar", onClick = { langFilter = if (langFilter == "ar") null else "ar" }, label = { Text("عربي") }) }
+                item { androidx.compose.material3.FilterChip(selected = langFilter == "en", onClick = { langFilter = if (langFilter == "en") null else "en" }, label = { Text("English") }) }
+                item { androidx.compose.material3.FilterChip(selected = verifiedOnly, onClick = { verifiedOnly = !verifiedOnly }, label = { Text("✓ Verified") }) }
+                items(decades.size) { i ->
+                    val d = decades[i]
+                    androidx.compose.material3.FilterChip(selected = decade == d, onClick = { decade = if (decade == d) null else d }, label = { Text(d) })
+                }
+                item { androidx.compose.material3.FilterChip(selected = lyricsMode, onClick = { lyricsMode = !lyricsMode }, label = { Text("Search lyrics") }) }
+            }
+        }
+
         if (visible.isEmpty()) {
             EmptyState(
                 title = if (songs.isEmpty()) "Your library is empty" else "Nothing matches that search",
@@ -459,10 +566,12 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                         playing = current?.id == song.id,
                         favorite = favorites.contains(song.id),
                         onClick = {
-                            app.player.playSong(song, visible)
-                            openPlayer()
+                            if (selected.isNotEmpty()) selected = if (song.id in selected) selected - song.id else selected + song.id
+                            else { app.player.playSong(song, visible); openPlayer() }
                         },
-                        onMenu = { menuFor = song }
+                        onMenu = { menuFor = song },
+                        selected = song.id in selected,
+                        onLongClick = { selected = selected + song.id }
                     )
                 }
                 item { Column(Modifier.height(24.dp)) {} }

@@ -1,5 +1,6 @@
 package com.ahmedsoliman.asmusic
 
+import android.os.Build
 import android.app.Application
 import com.ahmedsoliman.asmusic.core.AiCore
 import com.ahmedsoliman.asmusic.core.BackendHealth
@@ -91,6 +92,32 @@ class AsMusicApp : Application() {
         Resolver.cobaltKey = prefs.cobaltKey.value
         if (!safeMode) thread(isDaemon = true) { Registry.refreshIfStale(this) }
         if (!safeMode) watchNetwork()
+        if (!safeMode) watchBluetooth()
+    }
+
+    /** Switches the equalizer to the chosen Bluetooth preset while headphones are connected. */
+    private fun watchBluetooth() = runCatching {
+        val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        var before: String? = null
+        fun isBt(d: Array<android.media.AudioDeviceInfo>) = d.any {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || (Build.VERSION.SDK_INT >= 31 && it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+        am.registerAudioDeviceCallback(object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(d: Array<android.media.AudioDeviceInfo>) {
+                val n = prefs.btEq.value
+                if (n.isNotBlank() && isBt(d)) {
+                    if (before == null) before = prefs.eq.value.name
+                    prefs.setEq(com.ahmedsoliman.asmusic.core.EqPreset.from(n)); runCatching { player.applyAudioSettings() }
+                }
+            }
+            override fun onAudioDevicesRemoved(d: Array<android.media.AudioDeviceInfo>) {
+                val b = before
+                if (b != null && isBt(d)) {
+                    prefs.setEq(com.ahmedsoliman.asmusic.core.EqPreset.from(b)); before = null
+                    runCatching { player.applyAudioSettings() }
+                }
+            }
+        }, android.os.Handler(mainLooper))
     }
 
     /** Failed downloads restart by themselves when the connection comes back. */
@@ -120,6 +147,8 @@ class AsMusicApp : Application() {
                 if (fresh.isNotEmpty() && follow.autoDownload) android.os.Handler(mainLooper).post { downloads.enqueueAll(fresh.take(10).map { it.result }) }
             }
         }
+        runCatching { com.ahmedsoliman.asmusic.core.Backup.autoBackup(this, library, prefs, ai) }
+        runCatching { android.os.Handler(mainLooper).post { downloads.resumeFailed() } }
         runCatching { com.ahmedsoliman.asmusic.core.Updater.checkIfDue(this) }
         runCatching { com.ahmedsoliman.asmusic.core.Sync.syncIfDue(this, library) }
         runCatching { com.ahmedsoliman.asmusic.core.TripMix.warm(library) }

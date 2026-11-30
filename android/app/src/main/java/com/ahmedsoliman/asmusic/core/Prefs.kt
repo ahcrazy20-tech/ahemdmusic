@@ -53,6 +53,11 @@ class Prefs(ctx: Context) {
     private val _eq = MutableStateFlow(EqPreset.from(p.getString("eq", null)))
     val eq: StateFlow<EqPreset> = _eq
 
+    private val _btEq = MutableStateFlow(p.getString("bt_eq", "") ?: "")
+    /** Preset applied automatically while Bluetooth headphones are connected ("" = off). */
+    val btEq: StateFlow<String> = _btEq
+    fun setBtEq(v: String) { _btEq.value = v; p.edit().putString("bt_eq", v).apply() }
+
     private val _loudness = MutableStateFlow(p.getInt("loudness", 0))   // 0..10 dB
     val loudness: StateFlow<Int> = _loudness
 
