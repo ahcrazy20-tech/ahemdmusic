@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:gravity="center_vertical"
     android:background="@drawable/widget_bg"
     android:padding="14dp">
 
@@ -14,9 +16,13 @@
 
         <ImageView
             android:id="@+id/w_art"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
             android:background="@drawable/widget_art"
+            android:clipToOutline="true"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_w_note"
+            android:padding="0dp"
             android:contentDescription="Artwork" />
 
         <LinearLayout
@@ -24,7 +30,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:layout_marginStart="12dp">
+            android:layout_marginStart="14dp">
 
             <TextView
                 android:id="@+id/w_title"
@@ -32,8 +38,8 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textColor="#F2F2F7"
-                android:textSize="15sp"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
                 android:textStyle="bold"
                 android:text="AS Music" />
 
@@ -43,54 +49,80 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textColor="#A9A9BC"
-                android:textSize="12sp"
-                android:text="Nothing playing" />
+                android:textColor="#B3FFFFFF"
+                android:textSize="13sp"
+                android:text="Tap shuffle to start" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="8dp">
+
+                <ImageButton
+                    android:id="@+id/w_fav"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@android:color/transparent"
+                    android:src="@drawable/ic_w_heart_off"
+                    android:scaleType="centerInside"
+                    android:padding="7dp"
+                    android:contentDescription="Favourite" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/w_prev"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/widget_btn_bg"
+                    android:src="@drawable/ic_w_prev"
+                    android:scaleType="centerInside"
+                    android:padding="8dp"
+                    android:contentDescription="Previous" />
+
+                <ImageButton
+                    android:id="@+id/w_play"
+                    android:layout_width="50dp"
+                    android:layout_height="50dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/widget_play_bg"
+                    android:src="@drawable/ic_w_play"
+                    android:scaleType="centerInside"
+                    android:padding="11dp"
+                    android:contentDescription="Play or pause" />
+
+                <ImageButton
+                    android:id="@+id/w_next"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/widget_btn_bg"
+                    android:src="@drawable/ic_w_next"
+                    android:scaleType="centerInside"
+                    android:padding="8dp"
+                    android:contentDescription="Next" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/w_shuffle"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@android:color/transparent"
+                    android:src="@drawable/ic_w_shuffle"
+                    android:scaleType="centerInside"
+                    android:padding="7dp"
+                    android:contentDescription="Shuffle all" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:layout_marginTop="8dp">
-
-        <ImageButton
-            android:id="@+id/w_prev"
-            android:layout_width="46dp"
-            android:layout_height="40dp"
-            android:background="@android:color/transparent"
-            android:src="@android:drawable/ic_media_previous"
-            android:tint="#FFFFFF"
-            android:contentDescription="Previous" />
-
-        <ImageButton
-            android:id="@+id/w_play"
-            android:layout_width="56dp"
-            android:layout_height="40dp"
-            android:background="@android:color/transparent"
-            android:src="@android:drawable/ic_media_play"
-            android:tint="#FFFFFF"
-            android:contentDescription="Play or pause" />
-
-        <ImageButton
-            android:id="@+id/w_next"
-            android:layout_width="46dp"
-            android:layout_height="40dp"
-            android:background="@android:color/transparent"
-            android:src="@android:drawable/ic_media_next"
-            android:tint="#FFFFFF"
-            android:contentDescription="Next" />
-
-        <ImageButton
-            android:id="@+id/w_shuffle"
-            android:layout_width="46dp"
-            android:layout_height="40dp"
-            android:background="@android:color/transparent"
-            android:src="@android:drawable/ic_menu_rotate"
-            android:tint="#7FE7FF"
-            android:contentDescription="Shuffle all" />
     </LinearLayout>
 
     <TextView
@@ -101,7 +133,7 @@
         android:ellipsize="end"
         android:textColor="#7FE7FF"
         android:textSize="11sp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:visibility="gone"
         android:text="" />
 
@@ -109,7 +141,7 @@
         android:id="@+id/w_dl_bar"
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
+        android:layout_height="4dp"
         android:layout_marginTop="4dp"
         android:visibility="gone"
         android:max="100" />

@@ -208,7 +208,19 @@ fun AppRoot(app: AsMusicApp) {
                                     else androidx.compose.ui.graphics.Color.Unspecified
                                 )
                             },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = {
+                                // One line always: "Downloads" used to wrap into "Downloa/ds".
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Visible
+                                )
+                            }
                         )
                     }
                 }
@@ -236,7 +248,19 @@ fun AppRoot(app: AsMusicApp) {
                                     else androidx.compose.ui.graphics.Color.Unspecified
                                 )
                             },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = {
+                                // One line always: "Downloads" used to wrap into "Downloa/ds".
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Visible
+                                )
+                            }
                         )
                     }
                 }

@@ -28,21 +28,26 @@ class AsWidget : AppWidgetProvider() {
         super.onReceive(ctx, intent)
         val app = ctx.applicationContext as? AsMusicApp ?: return
         when (intent.action) {
-            ACTION_TOGGLE -> app.player.toggle()
+            // Nothing loaded (e.g. the phone killed the app): start the library
+            // shuffled instead of doing nothing.
+            ACTION_TOGGLE -> if (app.player.current.value == null) shuffleAll(app) else app.player.toggle()
+            ACTION_FAV -> app.player.current.value?.let { song ->
+                if (!song.id.startsWith("stream:")) app.library.toggleFavorite(song)
+            }
             ACTION_NEXT -> app.player.next()
             ACTION_PREV -> app.player.previous()
-            ACTION_SHUFFLE -> {
-                val songs = app.library.songs.value
-                if (songs.isNotEmpty()) {
-                    val shuffled = songs.shuffled()
-                    app.player.play(shuffled, 0)
-                }
-            }
+            ACTION_SHUFFLE -> shuffleAll(app)
         }
         if (intent.action != null && intent.action != AppWidgetManager.ACTION_APPWIDGET_UPDATE) refresh(ctx)
     }
 
+    private fun shuffleAll(app: AsMusicApp) {
+        val songs = app.library.songs.value
+        if (songs.isNotEmpty()) app.player.play(songs.shuffled(), 0)
+    }
+
     companion object {
+        const val ACTION_FAV = "com.ahmedsoliman.asmusic.WIDGET_FAV"
         const val ACTION_TOGGLE = "com.ahmedsoliman.asmusic.WIDGET_TOGGLE"
         const val ACTION_NEXT = "com.ahmedsoliman.asmusic.WIDGET_NEXT"
         const val ACTION_PREV = "com.ahmedsoliman.asmusic.WIDGET_PREV"
@@ -60,11 +65,27 @@ class AsWidget : AppWidgetProvider() {
          * pushed from a worker thread and throttled to ~1/s. Doing this on the UI thread
          * once per second (download ticker) was part of the stutter.
          */
+        @Volatile
+        private var trailingQueued = false
+
         fun refreshAsync(ctx: Context) {
-            val now = System.currentTimeMillis()
-            if (now - lastPush < 900) return
-            lastPush = now
             val app = ctx.applicationContext
+            val now = System.currentTimeMillis()
+            if (now - lastPush < 900) {
+                // Throttled, but still send one last update afterwards: dropping it left
+                // the widget showing "play" after a quick play→pause, or the old song.
+                if (!trailingQueued) {
+                    trailingQueued = true
+                    widgetIo.execute {
+                        runCatching { Thread.sleep(950) }
+                        trailingQueued = false
+                        lastPush = System.currentTimeMillis()
+                        runCatching { refresh(app) }
+                    }
+                }
+                return
+            }
+            lastPush = now
             widgetIo.execute { runCatching { refresh(app) } }
         }
 
@@ -86,13 +107,25 @@ class AsWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.w_title, song?.title ?: "AS Music")
             v.setTextViewText(R.id.w_artist, song?.artist ?: "Tap shuffle to start")
             val art = song?.let { com.ahmedsoliman.asmusic.core.Artwork.cached(it.id) }
-            if (art != null) v.setImageViewBitmap(R.id.w_art, art)
-            else v.setImageViewResource(R.id.w_art, android.R.color.transparent)
+            if (art != null) {
+                // Scaled down: a full-size cover can exceed the RemoteViews size limit.
+                val small = runCatching {
+                    android.graphics.Bitmap.createScaledBitmap(art, 256, 256 * art.height / maxOf(1, art.width), true)
+                }.getOrDefault(art)
+                v.setImageViewBitmap(R.id.w_art, small)
+                v.setViewPadding(R.id.w_art, 0, 0, 0, 0)
+            } else {
+                v.setImageViewResource(R.id.w_art, R.drawable.ic_w_note)
+                val pad = (24 * ctx.resources.displayMetrics.density).toInt()
+                v.setViewPadding(R.id.w_art, pad, pad, pad, pad)
+            }
 
-            v.setImageViewResource(
-                R.id.w_play,
-                if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
-            )
+            v.setImageViewResource(R.id.w_play, if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
+            val fav = song != null && !song.id.startsWith("stream:") &&
+                runCatching { app?.library?.isFavorite(song) == true }.getOrDefault(false)
+            v.setImageViewResource(R.id.w_fav, if (fav) R.drawable.ic_w_heart else R.drawable.ic_w_heart_off)
+            val streaming = app?.player?.streaming?.value == true
+            if (song != null && streaming) v.setTextViewText(R.id.w_artist, "${song.artist} · streaming")
 
             // Download line — this is what makes background work visible.
             val tasks = app?.downloads?.tasks?.value.orEmpty()
@@ -124,13 +157,13 @@ class AsWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.w_next, broadcast(ctx, ACTION_NEXT, 2))
             v.setOnClickPendingIntent(R.id.w_prev, broadcast(ctx, ACTION_PREV, 3))
             v.setOnClickPendingIntent(R.id.w_shuffle, broadcast(ctx, ACTION_SHUFFLE, 4))
-            v.setOnClickPendingIntent(
-                R.id.w_title,
-                PendingIntent.getActivity(
-                    ctx, 10, Intent(ctx, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
+            v.setOnClickPendingIntent(R.id.w_fav, broadcast(ctx, ACTION_FAV, 5))
+            val open = PendingIntent.getActivity(
+                ctx, 10, Intent(ctx, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
+            v.setOnClickPendingIntent(R.id.w_title, open)
+            v.setOnClickPendingIntent(R.id.w_art, open)
             return v
         }
 

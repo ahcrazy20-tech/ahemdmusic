@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -50,17 +52,31 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     var renaming by remember { mutableStateOf<Song?>(null) }
     var addingTo by remember { mutableStateOf<Song?>(null) }
     var onlyFavorites by remember { mutableStateOf(false) }
+    // 0 = Songs, 1 = Artists, 2 = Genres. Picking an artist/genre narrows Songs to it.
+    var view by remember { mutableStateOf(0) }
+    var pickedArtist by remember { mutableStateOf<String?>(null) }
+    var pickedGenre by remember { mutableStateOf<String?>(null) }
 
     var smartResult by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
     var smartBusy by remember { mutableStateOf(false) }
     var smartNote by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult) {
+    val visible = remember(songs, query, sort, onlyFavorites, favorites, smartResult, pickedArtist, pickedGenre) {
         smartResult?.let { return@remember it }
         app.library.sorted(sort, query).let { list ->
             if (onlyFavorites) list.filter { favorites.contains(it.id) } else list
+        }.let { list ->
+            pickedArtist?.let { a -> list.filter { artistOf(it) == a } } ?: list
+        }.let { list ->
+            pickedGenre?.let { g -> list.filter { genreOf(it) == g } } ?: list
         }
+    }
+    val artistGroups = remember(songs) {
+        songs.groupBy { artistOf(it) }.toList().sortedByDescending { it.second.size }
+    }
+    val genreGroups = remember(songs) {
+        songs.groupBy { genreOf(it) }.toList().sortedByDescending { it.second.size }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -115,6 +131,66 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Songs", "Artists", "Genres").forEachIndexed { i, label ->
+                FilterChip(
+                    selected = view == i,
+                    onClick = { view = i },
+                    label = { Text(label, fontWeight = FontWeight.SemiBold) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                )
+            }
+        }
+        if (view == 1 || view == 2) {
+            val groups = if (view == 1) artistGroups else genreGroups
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(groups, key = { it.first }) { (name, list) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (view == 1) { pickedArtist = name; pickedGenre = null }
+                                else { pickedGenre = name; pickedArtist = null }
+                                view = 0
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SongArt(song = list.first(), size = 52, rounded = if (view == 1) 26 else 10)
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(name, maxLines = 1, fontWeight = FontWeight.SemiBold,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(
+                                "${list.size} song${if (list.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { app.player.play(list, 0); openPlayer() }) {
+                            Icon(AsIcons.Play, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                item { Column(Modifier.height(24.dp)) {} }
+            }
+            return@Column
+        }
+        (pickedArtist ?: pickedGenre)?.let { picked ->
+            androidx.compose.material3.InputChip(
+                selected = true,
+                onClick = { pickedArtist = null; pickedGenre = null },
+                label = { Text(picked, maxLines = 1) },
+                trailingIcon = { Icon(AsIcons.Close, contentDescription = "Show all", modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -310,3 +386,8 @@ fun MenuRow(label: String, onClick: () -> Unit) {
     )
 }
 
+/** Artist used for grouping: trimmed, and the placeholder artist shown as Unknown. */
+private fun artistOf(s: Song): String =
+    s.artist.trim().ifBlank { "Unknown artist" }.let { if (it.equals("AS Music", true)) "Unknown artist" else it }
+
+private fun genreOf(s: Song): String = s.genre?.trim()?.ifBlank { null } ?: "No genre"

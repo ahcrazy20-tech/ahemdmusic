@@ -537,6 +537,22 @@ class PlaybackService : MediaLibraryService() {
             )
             .build()
 
+    /**
+     * content:// URI for a cover, readable by Android Auto (and the system media UI),
+     * which can't open file:// paths in this app's private storage.
+     */
+    private fun carArtUri(art: File): Uri? = runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.art", art)
+        listOf(
+            "com.google.android.projection.gearhead",   // Android Auto
+            "com.android.systemui",
+            "com.google.android.autosimulator"
+        ).forEach { pkg ->
+            runCatching { grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+        uri
+    }.getOrNull()
+
     private fun playable(song: Song): MediaItem {
         val art = Artwork.file(song.id)
         return MediaItem.Builder()
@@ -549,7 +565,7 @@ class PlaybackService : MediaLibraryService() {
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                    .apply { if (art.exists()) setArtworkUri(Uri.fromFile(art)) }
+                    .apply { if (art.exists()) carArtUri(art)?.let { setArtworkUri(it) } }
                     .build()
             )
             .build()

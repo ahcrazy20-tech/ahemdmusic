@@ -166,7 +166,13 @@ class Library(private val ctx: Context) {
         } else {
             val dest = File(trashDir, f.name)
             if (dest.exists()) dest.delete()
-            if (!f.renameTo(dest)) f.delete()
+            // The music folder is on external storage and Trash is internal, so a
+            // rename usually fails across the two; copy first so "Recently deleted"
+            // really can restore it instead of the file being lost.
+            if (!f.renameTo(dest)) {
+                runCatching { f.copyTo(dest, overwrite = true) }
+                f.delete()
+            }
         }
         _playlists.value = _playlists.value.map { p -> p.copy(songIds = p.songIds - song.id) }
         savePlaylists()

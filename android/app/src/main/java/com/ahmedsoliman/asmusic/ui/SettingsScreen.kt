@@ -1003,17 +1003,34 @@ fun SettingsScreen(app: AsMusicApp) {
     }
 
     if (showDupes) {
-        var groups by remember {
-            mutableStateOf(com.ahmedsoliman.asmusic.core.Dedupe.groups(app.library))
-        }
+        // Grouping runs every title through TitleDoctor's regexes; on a big library that
+        // is too slow for the main thread, so it happens on IO and the dialog shows
+        // "Looking…" meanwhile.
+        var groups by remember { mutableStateOf<List<List<com.ahmedsoliman.asmusic.core.Song>>>(emptyList()) }
+        var loadingGroups by remember { mutableStateOf(true) }
+        var cleaning by remember { mutableStateOf(false) }
         var note by remember { mutableStateOf("") }
+        val dupeScope = androidx.compose.runtime.rememberCoroutineScope()
+        fun regroup() {
+            dupeScope.launch {
+                loadingGroups = true
+                groups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.ahmedsoliman.asmusic.core.Dedupe.groups(app.library) }.getOrDefault(emptyList())
+                }
+                loadingGroups = false
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) { regroup() }
         var deepGroups by remember {
             mutableStateOf<List<List<com.ahmedsoliman.asmusic.core.Song>>?>(null)
         }
         var scanning by remember { mutableStateOf(false) }
         var progress by remember { mutableStateOf(0f) }
         val scanScope = androidx.compose.runtime.rememberCoroutineScope()
-        val wasted = remember(groups) { com.ahmedsoliman.asmusic.core.Dedupe.wastedBytes(app.library) }
+        // Computed from the groups already found, not by grouping the library again.
+        val wasted = remember(groups) {
+            groups.sumOf { g -> g.sumOf { it.sizeBytes } - com.ahmedsoliman.asmusic.core.Dedupe.best(g).sizeBytes }
+        }
         AlertDialog(
             onDismissRequest = { showDupes = false },
             title = { Text("Duplicate finder") },
@@ -1023,7 +1040,10 @@ fun SettingsScreen(app: AsMusicApp) {
                         .heightIn(max = 460.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    if (groups.isEmpty()) {
+                    if (loadingGroups) {
+                        Text("Looking for copies…")
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                    } else if (groups.isEmpty()) {
                         Text("No duplicates found by name. Try the deep scan below — it compares the audio itself.")
                     } else {
                         Text(
@@ -1104,9 +1124,10 @@ fun SettingsScreen(app: AsMusicApp) {
                         }
                     }
 
-                    androidx.compose.foundation.lazy.LazyColumn {
-                        items(groups.size) { i ->
-                            val g = groups[i]
+                    // A plain loop, not a LazyColumn: a lazy list inside this
+                    // verticalScroll Column is measured with infinite height and
+                    // throws, which is what crashed the Duplicate finder on open.
+                    groups.forEach { g ->
                             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                                 Text(
                                     "${g.first().title} · ${g.size} copies",
@@ -1120,24 +1141,42 @@ fun SettingsScreen(app: AsMusicApp) {
                                 )
                                 MenuRow("   Clean this one") {
                                     val keep = com.ahmedsoliman.asmusic.core.Dedupe.best(g)
-                                    g.filter { it.id != keep.id }.forEach { app.library.deleteSong(it) }
-                                    groups = com.ahmedsoliman.asmusic.core.Dedupe.groups(app.library)
+                                    val extra = g.filter { it.id != keep.id }
+                                    groups = groups.filterNot { it === g }
                                     note = "Cleaned \"${keep.title}\""
+                                    dupeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                        extra.forEach { runCatching { app.library.deleteSong(it) } }
+                                    }
                                 }
                             }
-                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = groups.isNotEmpty(),
+                    enabled = groups.isNotEmpty() && !cleaning && !loadingGroups,
                     onClick = {
-                        val n = com.ahmedsoliman.asmusic.core.Dedupe.removeDuplicates(app.library)
-                        groups = com.ahmedsoliman.asmusic.core.Dedupe.groups(app.library)
-                        note = "Removed $n duplicate files"
+                        // Deletes the copies of the groups shown (not a fresh regroup)
+                        // off the main thread, then looks again.
+                        val snapshot = groups
+                        cleaning = true
+                        dupeScope.launch {
+                            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                var removed = 0
+                                snapshot.forEach { g ->
+                                    val keep = com.ahmedsoliman.asmusic.core.Dedupe.best(g)
+                                    g.filter { it.id != keep.id }.forEach {
+                                        if (runCatching { app.library.deleteSong(it) }.isSuccess) removed++
+                                    }
+                                }
+                                removed
+                            }
+                            cleaning = false
+                            note = "Removed $n duplicate files"
+                            regroup()
+                        }
                     }
-                ) { Text("Clean all") }
+                ) { Text(if (cleaning) "Cleaning…" else "Clean all") }
             },
             dismissButton = { TextButton(onClick = { showDupes = false }) { Text("Close") } }
         )
