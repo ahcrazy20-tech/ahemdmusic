@@ -67,9 +67,18 @@ fun AsMusicTheme(
     themeIndex: Int,
     mode: ThemeMode = ThemeMode.DARK,
     dynamicColor: Boolean = false,
+    accentOverride: Color? = null,
     content: @Composable () -> Unit
 ) {
-    val t = AsThemes[themeIndex.coerceIn(0, AsThemes.lastIndex)]
+    val base = AsThemes[themeIndex.coerceIn(0, AsThemes.lastIndex)]
+    // "Colours from the cover": swap in the artwork's colour, keeping the theme's
+    // dark gradient so text contrast stays the same.
+    val t = if (accentOverride == null) base else base.copy(
+        primary = accentOverride,
+        secondary = accentOverride.lighten(0.35f),
+        gradTop = accentOverride.darken(0.82f),
+        surface = base.surface.blend(accentOverride, 0.08f)
+    )
     val systemDark = isSystemInDarkTheme()
     val dark = when (mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -159,6 +168,18 @@ val AsShapes = androidx.compose.material3.Shapes(
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(32.dp)
 )
+
+/**
+ * A readable accent from a cover's average colour: keeps the hue, lifts the
+ * saturation and brightness so a dark or greyish cover still gives a vivid accent.
+ */
+fun coverAccent(avg: Int): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(avg, hsv)
+    hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
+    hsv[2] = hsv[2].coerceIn(0.80f, 1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
 
 private fun Color.blend(other: Color, f: Float) = Color(
     red + (other.red - red) * f,

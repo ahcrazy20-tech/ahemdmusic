@@ -80,6 +80,7 @@ fun SettingsScreen(app: AsMusicApp) {
     val quality by app.prefs.quality.collectAsState()
     val themeMode by app.prefs.themeMode.collectAsState()
     val dynamicColor by app.prefs.dynamicColor.collectAsState()
+    val coverColors by app.prefs.coverColors.collectAsState()
     val sleepLeft by app.player.sleepLeft.collectAsState()
     val crossfade by app.prefs.crossfade.collectAsState()
     val gapless by app.prefs.gapless.collectAsState()
@@ -323,6 +324,17 @@ fun SettingsScreen(app: AsMusicApp) {
                     }
                     Switch(checked = dynamicColor, onCheckedChange = { app.prefs.setDynamicColor(it) })
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Colours from the cover", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "The accent follows the artwork of the song that's playing",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = coverColors, onCheckedChange = { app.prefs.setCoverColors(it) })
             }
 
             Text("Sleep timer", style = MaterialTheme.typography.bodyMedium)

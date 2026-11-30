@@ -645,6 +645,17 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         CrashLog.note("restored last session at ${songs[index].title} · ${pos / 1000}s")
     }
 
+    /**
+     * Cover for the notification, lock screen and Bluetooth displays: the cached cover
+     * file when there is one (most downloads), otherwise the web thumbnail. Before, only
+     * the web URL was passed, so downloaded songs showed no cover there.
+     */
+    private fun coverUri(s: Song): Uri? {
+        val f = Artwork.file(s.id)
+        if (f.exists()) return Uri.fromFile(f)
+        return s.artworkUrl?.let { Uri.parse(it) }
+    }
+
     private fun itemFor(s: Song): MediaItem =
         MediaItem.Builder()
             .setMediaId(s.id)
@@ -653,7 +664,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 MediaMetadata.Builder()
                     .setTitle(s.title)
                     .setArtist(s.artist)
-                    .setArtworkUri(s.artworkUrl?.let { Uri.parse(it) })
+                    .setArtworkUri(coverUri(s))
                     .build()
             )
             .build()
@@ -685,7 +696,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     MediaMetadata.Builder()
                         .setTitle(s.title)
                         .setArtist(s.artist)
-                        .setArtworkUri(s.artworkUrl?.let { Uri.parse(it) })
+                        .setArtworkUri(coverUri(s))
                         .build()
                 )
                 .build()

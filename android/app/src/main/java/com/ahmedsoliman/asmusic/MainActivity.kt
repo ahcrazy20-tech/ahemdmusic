@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.ahmedsoliman.asmusic.ui.AppRoot
 import com.ahmedsoliman.asmusic.ui.AsMusicTheme
 
@@ -54,7 +55,28 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !darkUi
                     }
             }
-            AsMusicTheme(accent, mode, dynamic) { AppRoot(app, initialTab = intent?.getIntExtra("tab", 0) ?: 0) }
+            val coverColors by app.prefs.coverColors.collectAsState()
+            val nowPlaying by app.player.current.collectAsState()
+            val artVersion = com.ahmedsoliman.asmusic.core.Artwork.version
+            var coverAccent by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+            }
+            LaunchedEffect(coverColors, nowPlaying?.id, artVersion) {
+                val song = nowPlaying
+                coverAccent = if (!coverColors || song == null) null else
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val bmp = com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
+                                ?: com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
+                            bmp?.let {
+                                com.ahmedsoliman.asmusic.ui.coverAccent(
+                                    android.graphics.Bitmap.createScaledBitmap(it, 1, 1, true).getPixel(0, 0)
+                                )
+                            }
+                        }.getOrNull()
+                    } ?: coverAccent
+            }
+            AsMusicTheme(accent, mode, dynamic && coverAccent == null, coverAccent) { AppRoot(app, initialTab = intent?.getIntExtra("tab", 0) ?: 0) }
         }
     }
 

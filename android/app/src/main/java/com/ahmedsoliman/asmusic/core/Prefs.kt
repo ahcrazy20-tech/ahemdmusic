@@ -43,6 +43,10 @@ class Prefs(ctx: Context) {
         p.edit().remove("search_history").apply()
     }
 
+    private val _coverColors = MutableStateFlow(p.getBoolean("cover_colors", false))
+    val coverColors: StateFlow<Boolean> = _coverColors
+    fun setCoverColors(v: Boolean) { _coverColors.value = v; p.edit().putBoolean("cover_colors", v).apply() }
+
     fun setThemeMode(v: String) { _themeMode.value = v; p.edit().putString("theme_mode", v).apply() }
     fun setDynamicColor(v: Boolean) { _dynamicColor.value = v; p.edit().putBoolean("dynamic_color", v).apply() }
 

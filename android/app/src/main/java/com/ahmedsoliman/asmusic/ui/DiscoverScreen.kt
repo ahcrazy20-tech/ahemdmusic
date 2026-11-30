@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
@@ -115,6 +116,7 @@ fun DiscoverScreen(app: AsMusicApp) {
     val current by app.player.current.collectAsState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
 
     fun runSearch(text: String = query) {
         val q = text.trim()
@@ -341,7 +343,14 @@ fun DiscoverScreen(app: AsMusicApp) {
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(20.dp)
-                        ) else Icon(AsIcons.Arrow, contentDescription = "Go", modifier = Modifier.size(22.dp))
+                        ) else Icon(
+                            AsIcons.Arrow,
+                            contentDescription = "Go",
+                            // point the other way when the phone is in Arabic (RTL)
+                            modifier = Modifier.size(22.dp).graphicsLayer {
+                                scaleX = if (rtl) -1f else 1f
+                            }
+                        )
                     }
                 }
             }
