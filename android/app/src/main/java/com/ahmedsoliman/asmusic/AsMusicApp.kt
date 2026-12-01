@@ -117,6 +117,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
         mark("caches")
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
+        com.ahmedsoliman.asmusic.core.ArtistDiscovery.init(this)
         mark("foryou")
         com.ahmedsoliman.asmusic.core.DjVoice.init(this)
         com.ahmedsoliman.asmusic.core.Dismissed.init(this)
@@ -237,5 +238,6 @@ class AsMusicApp : Application() {
         runCatching { com.ahmedsoliman.asmusic.core.Sync.syncIfDue(this, library) }
         runCatching { com.ahmedsoliman.asmusic.core.TripMix.warm(library) }
         runCatching { com.ahmedsoliman.asmusic.core.ForYou.refresh(library, ai, follow) }
+        runCatching { com.ahmedsoliman.asmusic.core.ArtistDiscovery.refresh(library, ai, follow) }
     }
 }

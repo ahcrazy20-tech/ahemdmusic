@@ -311,6 +311,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
         }
     }
 
+    val explorerOpen by ArtistExplorerStore.open.collectAsState()
+    if (explorerOpen) ArtistExplorer(app) { ArtistExplorerStore.open.value = false }
     val artistOpen by ArtistPageStore.open.collectAsState()
     artistOpen?.let { n -> ArtistPage(app, n) { ArtistPageStore.open.value = null } }
 

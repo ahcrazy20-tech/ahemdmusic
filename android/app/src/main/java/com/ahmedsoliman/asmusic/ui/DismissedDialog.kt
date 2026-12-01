@@ -32,6 +32,15 @@ fun DismissedDialog(onClose: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (list.isEmpty()) Text("Nothing here. Songs you delete, or long-press in Discover, are listed here and never suggested again.")
+                val artists = remember(v) { Dismissed.artists() }
+                if (artists.isNotEmpty()) Text("Artists", style = MaterialTheme.typography.titleSmall)
+                artists.forEach { a ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(a, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { Dismissed.removeArtist(a) }) { Text("Show again") }
+                    }
+                }
+                if (artists.isNotEmpty() && list.isNotEmpty()) Text("Songs", style = MaterialTheme.typography.titleSmall)
                 list.forEach { it ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

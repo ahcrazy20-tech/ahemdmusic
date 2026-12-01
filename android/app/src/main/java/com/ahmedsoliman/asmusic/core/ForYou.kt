@@ -47,7 +47,10 @@ object ForYou {
     // ----------------------------------------------------------------- taste
 
     /** Artists ranked by how much you listen to them, best first. */
-    fun tasteArtists(library: Library, limit: Int = 6): List<String> {
+    fun tasteArtists(library: Library, limit: Int = 6): List<String> = tasteScores(library, limit).map { it.first }
+
+    /** [tasteArtists] with the weight of each (higher = played more). */
+    fun tasteScores(library: Library, limit: Int = 6): List<Pair<String, Double>> {
         val score = HashMap<String, Double>()
         val display = HashMap<String, String>()
         fun add(name: String?, w: Double) {
@@ -66,7 +69,32 @@ object ForYou {
         library.playCounts.value.forEach { (id, n) -> add(byId[id]?.artist, n * 0.3) }
         library.favorites.value.forEach { id -> add(byId[id]?.artist, 3.0) }
         library.songs.value.forEach { add(it.artist, 0.15) }
-        return score.entries.sortedByDescending { it.value }.take(limit).mapNotNull { display[it.key] }
+        return score.entries.sortedByDescending { it.value }.take(limit).mapNotNull { e -> display[e.key]?.let { it to e.value } }
+    }
+
+    /** Songs you loved (favourite or played 3+ times) but haven't played for over a month. */
+    fun forgotten(library: Library, limit: Int = 24): List<Song> {
+        val now = System.currentTimeMillis()
+        val last = HashMap<String, Long>()
+        PlayHistory.all().forEach { e -> if (e.at > (last[e.songId] ?: 0L)) last[e.songId] = e.at }
+        val counts = library.playCounts.value
+        val favs = library.favorites.value
+        val day = now / 86_400_000L
+        return library.songs.value.filter { s ->
+            val loved = s.id in favs || (counts[s.id] ?: 0) >= 3
+            loved && now - (last[s.id] ?: 0L) > 30L * 86_400_000L
+        }.sortedByDescending { (counts[it.id] ?: 0) + if (it.id in favs) 5 else 0 }
+            .take(limit * 2).shuffled(java.util.Random(day)).take(limit)
+    }
+
+    /** Downloaded at least three days ago and never played once. */
+    fun neverPlayed(library: Library, limit: Int = 24): List<Song> {
+        val now = System.currentTimeMillis()
+        val counts = library.playCounts.value
+        val played = PlayHistory.all().map { it.songId }.toHashSet()
+        return library.songs.value.filter { s ->
+            s.addedAt in 1 until now - 3L * 86_400_000L && (counts[s.id] ?: 0) == 0 && s.id !in played
+        }.shuffled(java.util.Random(now / 86_400_000L)).take(limit)
     }
 
     /**
@@ -189,8 +217,23 @@ object ForYou {
 
                 // 3. A taste of the new artists
                 _busy.value = "Picking new artists to try…"
-                val discover = pool.invokeAll(artistCards.take(6).map { c ->
-                    Callable { songsOf(c.name, Catalog.findArtist(c.name), owned, 2) }
+                // the wide artist finder's best picks when it has run, else the related cards
+                val wide = ArtistDiscovery.list.value.take(8).map { it.name }
+                val tryNames = if (wide.size >= 4) wide else artistCards.take(6).map { it.name }
+                val discover = pool.invokeAll(tryNames.map { n ->
+                    Callable { songsOf(n, Catalog.findArtist(ArtistDiscovery.lookupName(n)), owned, 2) }
+                }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }
+
+                // 3b. Hidden gems: songs of your artists past their top hits
+                _busy.value = "Digging for hidden gems…"
+                val gems = pool.invokeAll(catalogArtists.mapNotNull { it.second }.map { a ->
+                    Callable {
+                        Catalog.topTracks(a, 20, index = 15)
+                            .filterNot { owned.has(it.title, it.artist) }
+                            .shuffled(java.util.Random(System.currentTimeMillis() / 86_400_000L))
+                            .take(3)
+                            .mapNotNull { t -> Catalog.toPlayable(t)?.takeIf { !owned.has(it) } }
+                    }
                 }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }
 
                 // 4. Daily mix: AI picks first (if any), then a day-seeded blend of the rest
@@ -204,6 +247,7 @@ object ForYou {
                     if (mix.isNotEmpty()) add(Section("mix", "Your daily mix", "", mix))
                     addAll(because)
                     if (discover.isNotEmpty()) add(Section("new", "New artists to try", "", discover))
+                    if (gems.isNotEmpty()) add(Section("gems", "Hidden gems", "Deeper songs from artists you love", gems))
                 }
                 val feed = Feed(System.currentTimeMillis(), sections, artistCards)
                 _feed.value = feed

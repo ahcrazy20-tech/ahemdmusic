@@ -56,4 +56,28 @@ object Dismissed {
     fun all(): List<Item> = items
     fun pairs(): List<Pair<String, String>> = items.map { it.title to it.artist }
     fun vids(): List<String> = items.map { it.vid }.filter { it.isNotBlank() }
+
+    // ------------------------------------------------ artists ("not interested")
+
+    private var artistList: List<String>? = null
+
+    /** Artists never to suggest again in "Artists you might like". */
+    @Synchronized fun artists(): List<String> = artistList ?: runCatching {
+        val a = JSONArray(p?.getString("artists", "[]") ?: "[]")
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList()).also { artistList = it }
+
+    @Synchronized fun addArtist(name: String) {
+        val n = name.trim()
+        if (n.isEmpty() || artists().any { it.equals(n, true) }) return
+        setArtists(artists() + n)
+    }
+
+    @Synchronized fun removeArtist(name: String) = setArtists(artists().filterNot { it.equals(name, true) })
+
+    @Synchronized private fun setArtists(list: List<String>) {
+        artistList = list
+        p?.edit()?.putString("artists", JSONArray(list).toString())?.apply()
+        version.value = version.value + 1
+    }
 }
