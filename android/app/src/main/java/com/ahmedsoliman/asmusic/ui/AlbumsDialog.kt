@@ -52,36 +52,69 @@ object AlbumStore {
     val status = MutableStateFlow<String?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.ahmedsoliman.asmusic.core.CrashLog.handler("AlbumsDialog"))
 
+    // One album at a time. This used to be judged from the status text: the top-songs
+    // button wrote "Finding top songs…" and then download() saw "Finding" and quit, so
+    // nothing happened and the stuck text blocked every album button after it.
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The artist's top songs: looked up here, then downloaded like an album. */
+    fun downloadTop(app: AsMusicApp, artist: Catalog.Artist) {
+        val name = "${artist.name} · Top songs"
+        run(name) {
+            status.value = "Finding top songs…"
+            val top = runCatching { Catalog.topTracks(artist, 25) }.getOrDefault(emptyList())
+            if (top.isEmpty()) status.value = "Couldn't get the top songs right now. Try again in a minute."
+            else work(app, name, top)
+        }
+    }
+
     fun download(app: AsMusicApp, name: String, tracks: List<Catalog.Track>) {
-        if (status.value != null && status.value!!.startsWith("Finding")) return
+        run(name) { work(app, name, tracks) }
+    }
+
+    private fun run(name: String, block: suspend CoroutineScope.() -> Unit) {
+        if (!busy.compareAndSet(false, true)) {
+            status.value = "Still preparing the last one, wait a moment… (${status.value ?: name})"
+            return
+        }
         scope.launch {
-            val owned = ForYou.Owned(app.library)
-            val todo = tracks.filterNot { owned.has(it.title, it.artist) }
-            if (todo.isEmpty()) { status.value = "You already have all of \"$name\""; return@launch }
-            val found = java.util.concurrent.atomic.AtomicInteger(0)
-            status.value = "Finding $name… 0/${todo.size}"
-            val gate = Semaphore(3)
-            val results = todo.map { t ->
-                async {
-                    gate.withPermit {
-                        val r = runCatching { Catalog.toPlayable(t, 10) }.getOrNull()
-                        status.value = "Finding $name… ${found.incrementAndGet()}/${todo.size}"
-                        r
-                    }
+            try { block() } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                status.value = "Something went wrong with \"$name\". Try again."
+                com.ahmedsoliman.asmusic.core.CrashLog.note("album download failed: ${e.javaClass.simpleName}: ${e.message}")
+            } finally { busy.set(false) }
+        }
+    }
+
+    private suspend fun CoroutineScope.work(app: AsMusicApp, name: String, tracks: List<Catalog.Track>) {
+        val owned = ForYou.Owned(app.library)
+        val todo = tracks.filterNot { owned.has(it.title, it.artist) }
+        if (todo.isEmpty()) { status.value = "All ${tracks.size} songs of \"$name\" are already in your library"; return }
+        val found = java.util.concurrent.atomic.AtomicInteger(0)
+        status.value = "Finding $name… 0/${todo.size}"
+        val gate = Semaphore(3)
+        val results = todo.map { t ->
+            async {
+                gate.withPermit {
+                    val r = runCatching { Catalog.toPlayable(t, 10) }.getOrNull()
+                    status.value = "Finding $name… ${found.incrementAndGet()}/${todo.size}"
+                    r
                 }
-            }.awaitAll()
-            // keep album order
-            val ok = results.filterNotNull()
-            val queued = withContext(Dispatchers.Main) {
-                val pl = app.library.playlists.value.firstOrNull { it.name.equals(name, true) } ?: app.library.createPlaylist(name)
-                app.downloads.enqueueAll(ok, pl.id).first
             }
-            val skipped = tracks.size - todo.size
-            status.value = buildString {
-                append("Downloading $queued of ${tracks.size} into \"$name\"")
-                if (skipped > 0) append(" · $skipped already in your library")
-                if (ok.size < todo.size) append(" · ${todo.size - ok.size} not found")
-            }
+        }.awaitAll()
+        // keep album order
+        val ok = results.filterNotNull()
+        val (queued, dup) = withContext(Dispatchers.Main) {
+            val pl = app.library.playlists.value.firstOrNull { it.name.equals(name, true) } ?: app.library.createPlaylist(name)
+            app.downloads.enqueueAll(ok, pl.id)
+        }
+        val have = tracks.size - todo.size + dup
+        val missing = todo.size - ok.size
+        status.value = buildString {
+            append("$queued downloading")
+            if (have > 0) append(" · $have already in your library or downloads")
+            if (missing > 0) append(" · $missing not found online")
+            if (queued == 0 && missing == 0) append(" · nothing new to download")
         }
     }
 }
@@ -123,11 +156,7 @@ fun AlbumsDialog(app: AsMusicApp, artistName: String, onClose: () -> Unit) {
                         else -> {
                             OutlinedButton(onClick = {
                                 val a = artist ?: return@OutlinedButton
-                                AlbumStore.status.value = "Finding top songs…"
-                                kotlinx.coroutines.CoroutineScope(Dispatchers.IO + com.ahmedsoliman.asmusic.core.CrashLog.handler("top songs")).launch {
-                                    val top = Catalog.topTracks(a, 25)
-                                    AlbumStore.download(app, "${a.name} · Top songs", top)
-                                }
+                                AlbumStore.downloadTop(app, a)
                             }, modifier = Modifier.fillMaxWidth()) { Text("Download all top songs") }
                             if (list.isEmpty()) Text("No albums listed.")
                             LazyColumn(Modifier.heightIn(max = 420.dp)) {
