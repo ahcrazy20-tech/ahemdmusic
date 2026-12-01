@@ -55,20 +55,30 @@ class Library(private val ctx: Context) {
 
     // ------------------------------------------------------------- scanning
 
+    @Volatile private var lastScanAt = 0L
+
+    /** Skips the scan when one just ran (the app start used to scan the folder twice). */
+    fun rescanIfStale(maxAgeMs: Long = 10_000) {
+        if (android.os.SystemClock.elapsedRealtime() - lastScanAt > maxAgeMs) rescan()
+    }
+
     @Synchronized
     fun rescan() {
         val files = musicDir.listFiles()?.filter {
             it.isFile && it.extension.lowercase() in AUDIO && !it.name.endsWith(".part")
         } ?: emptyList()
 
-        _songs.value = files.map { f ->
+        val list = files.map { f ->
             val id = stableId(f.name)
             val m = meta[id]
-            val fallback = TitleCleaner.clean(f.nameWithoutExtension)
+            val title = m?.optString("title")?.ifBlank { null }
+            val artist = m?.optString("artist")?.ifBlank { null }
+            // the regex-heavy cleaner only for files the app knows nothing about
+            val fallback = if (title == null || artist == null) TitleCleaner.clean(f.nameWithoutExtension) else null
             Song(
                 id = id,
-                title = m?.optString("title")?.ifBlank { null } ?: fallback.first,
-                artist = m?.optString("artist")?.ifBlank { null } ?: fallback.second,
+                title = title ?: fallback!!.first,
+                artist = artist ?: fallback!!.second,
                 path = f.absolutePath,
                 artworkUrl = m?.optString("art")?.ifBlank { null },
                 sourceVid = m?.optString("vid")?.ifBlank { null },
@@ -76,23 +86,49 @@ class Library(private val ctx: Context) {
                 addedAt = f.lastModified(),
                 sizeBytes = f.length()
             )
-        }.sortedBy { it.title.lowercase() }
+        }
+        // lowercase once per song, not twice per comparison
+        _songs.value = list.map { it to it.title.lowercase() }.sortedBy { it.second }.map { it.first }
+        lastScanAt = android.os.SystemClock.elapsedRealtime()
     }
 
+    // Search text and id lookup, rebuilt only when the song list changes.
+    @Volatile private var searchIndex: Pair<List<Song>, Array<String>>? = null
+    @Volatile private var idIndex: Pair<List<Song>, Map<String, Song>>? = null
+
+    private fun searchTexts(list: List<Song>): Array<String> {
+        searchIndex?.let { (l, t) -> if (l === list) return t }
+        val t = Array(list.size) { DupMatch.normalize(list[it].title + " " + list[it].artist) }
+        searchIndex = list to t
+        return t
+    }
+
+    /**
+     * Library search: every word typed must appear in the title or artist, in any
+     * order, ignoring case, diacritics and Arabic letter forms (امال finds آمال).
+     */
     fun sorted(mode: SortMode, query: String = ""): List<Song> {
-        val q = query.trim().lowercase()
-        val base = if (q.isEmpty()) songs.value else songs.value.filter {
-            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+        val all = songs.value
+        val words = DupMatch.normalize(query).split(' ').filter { it.isNotBlank() }
+        val base = if (words.isEmpty()) all else {
+            val texts = searchTexts(all)
+            all.filterIndexed { i, _ -> val t = texts[i]; words.all { t.contains(it) } }
         }
         return when (mode) {
-            SortMode.TITLE -> base.sortedBy { it.title.lowercase() }
-            SortMode.ARTIST -> base.sortedBy { it.artist.lowercase() }
+            SortMode.TITLE -> base                      // the list is kept in title order
+            SortMode.ARTIST -> base.map { it to it.artist.lowercase() }.sortedBy { it.second }.map { it.first }
             SortMode.RECENT -> base.sortedByDescending { it.addedAt }
-            SortMode.MOST_PLAYED -> base.sortedByDescending { _playCounts.value[it.id] ?: 0 }
+            SortMode.MOST_PLAYED -> { val c = _playCounts.value; base.sortedByDescending { c[it.id] ?: 0 } }
         }
     }
 
-    fun song(id: String): Song? = songs.value.firstOrNull { it.id == id }
+    fun song(id: String): Song? {
+        val list = songs.value
+        idIndex?.let { (l, m) -> if (l === list) return m[id] }
+        val m = list.associateBy { it.id }
+        idIndex = list to m
+        return m[id]
+    }
 
     fun artists(): List<Pair<String, Int>> =
         songs.value.groupBy { it.artist }.map { it.key to it.value.size }.sortedByDescending { it.second }

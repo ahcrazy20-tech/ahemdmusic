@@ -91,6 +91,10 @@ android {
             "DebugProbesKt.bin"
         )
     }
+    testOptions {
+        // core logic tests run on the plain JVM; Android calls return defaults there
+        unitTests.isReturnDefaultValues = true
+    }
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -120,4 +124,6 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.zxing:core:3.5.3")
+
+    testImplementation("junit:junit:4.13.2")
 }

@@ -57,6 +57,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.launch
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import com.ahmedsoliman.asmusic.core.RepeatMode
 import com.ahmedsoliman.asmusic.core.formatTime
 
@@ -82,10 +84,53 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
         if (!updateDismissed) UpdateDialog(u) { com.ahmedsoliman.asmusic.core.Updater.dismissed.value = true }
     }
 
+    // After a crash: say so plainly and offer the report (nothing leaves the phone
+    // unless the person shares it).
+    var lastCrash by remember { mutableStateOf(com.ahmedsoliman.asmusic.core.CrashLog.pendingCrash()) }
+    lastCrash?.let { crash ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        fun done() { com.ahmedsoliman.asmusic.core.CrashLog.dismissPending(); lastCrash = null }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { done() },
+            title = { Text("Tarab closed unexpectedly") },
+            text = {
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Text("A crash report was saved on this phone. Sharing it is the fastest way to get the cause fixed. Nothing is sent unless you share it.")
+                    Text(
+                        crash.lines().drop(1).firstOrNull { it.isNotBlank() }?.trim()?.take(160) ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (app.safeMode) Text("Safe mode is on for now, so the app opens with extras switched off.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { com.ahmedsoliman.asmusic.core.CrashLog.share(ctx); done() }) { Text("Share report") }
+            },
+            dismissButton = {
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(com.ahmedsoliman.asmusic.core.CrashLog.report()))
+                        done()
+                    }) { Text("Copy") }
+                    TextButton(onClick = { done() }) { Text("Not now") }
+                }
+            }
+        )
+    }
+
     LaunchedEffect(flash) {
-        flash?.let {
-            snackbar.showSnackbar(it)
+        flash?.let { f ->
             app.downloads.consumeFlash()
+            // short and non-blocking even with a button ("Download anyway")
+            val r = snackbar.showSnackbar(
+                message = f.text,
+                actionLabel = f.actionLabel,
+                withDismissAction = false,
+                duration = SnackbarDuration.Short
+            )
+            if (r == SnackbarResult.ActionPerformed) runCatching { f.action?.invoke() }
         }
     }
 
@@ -107,7 +152,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
 
     Box(modifier = Modifier.fillMaxSize().background(LocalAppGradient.current)) {
         val animBg by app.prefs.animBg.collectAsState()
-        if (animBg) AuroraBackground()
+        if (animBg && !safeBanner) AuroraBackground()
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -125,11 +170,13 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Safe mode after a crash. Details in Settings → App log.",
+                                "Safe mode: Tarab crashed twice, so extras are off (auto-checks, resume, animations).",
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = { app.leaveSafeMode(); safeBanner = false }) { Text("OK") }
+                            val bannerCtx = androidx.compose.ui.platform.LocalContext.current
+                            TextButton(onClick = { com.ahmedsoliman.asmusic.core.CrashLog.share(bannerCtx) }) { Text("Report") }
+                            TextButton(onClick = { app.leaveSafeMode(); safeBanner = false }) { Text("Exit safe mode") }
                         }
                     }
                 }

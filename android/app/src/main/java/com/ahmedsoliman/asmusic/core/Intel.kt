@@ -41,8 +41,11 @@ object Intel {
         sp = ctx.getSharedPreferences("asmusic_intel", Context.MODE_PRIVATE)
         _keys.value = KeyKind.entries.associateWith { sp?.getString(it.pref, "") ?: "" }
         cacheFile = File(ctx.filesDir, "intel_artists.json")
-        loadCache()
+        // parsed off the main thread; anything that needs it first waits for it
+        kotlin.concurrent.thread(isDaemon = true, name = "intel-load") { loaded }
     }
+
+    private val loaded: Boolean by lazy { loadCache(); true }
 
     fun key(k: KeyKind): String = _keys.value[k].orEmpty()
 
@@ -131,6 +134,7 @@ object Intel {
     }
 
     fun flush() {
+        loaded
         runCatching {
             val o = JSONObject()
             cache.forEach { (k, v) ->
@@ -141,7 +145,7 @@ object Intel {
         }
     }
 
-    fun cachedInfo(name: String): ArtistInfo? = cache[nameKey(name)]
+    fun cachedInfo(name: String): ArtistInfo? { loaded; return cache[nameKey(name)] }
 
     private fun hasArabic(s: String) = s.any { it in '؀'..'ۿ' }
 
@@ -239,6 +243,7 @@ object Intel {
 
     /** Asks every source who this name is. Cached on disk, so a library is looked up once. */
     fun artistInfo(name: String): ArtistInfo {
+        loaded
         val k = nameKey(name)
         if (k.isEmpty()) return ArtistInfo(name, emptySet(), emptySet())
         cache[k]?.let { return it }
@@ -262,6 +267,7 @@ object Intel {
 
     /** Same person? Spelling first, then what the sources say about the aliases. */
     fun sameArtist(a: String, b: String, net: Boolean = true, strict: Boolean = false): Boolean {
+        loaded
         val x = nameKey(a); val y = nameKey(b)
         if (x.isEmpty() || y.isEmpty()) return false
         if (if (strict) (x == y || (minOf(x.length, y.length) >= 6 && lev(x, y) <= 1)) else closeKeys(x, y)) return true

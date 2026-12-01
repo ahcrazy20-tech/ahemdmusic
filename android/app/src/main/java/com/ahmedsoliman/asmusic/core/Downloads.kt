@@ -16,7 +16,6 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.UUID
 
-enum class DlState { QUEUED, RESOLVING, DOWNLOADING, DONE, FAILED, CANCELLED }
 
 data class DownloadTask(
     val id: String,
@@ -36,7 +35,11 @@ data class DownloadTask(
     val threads: Int = 1,
     /** When set, the finished song is filed into this playlist automatically. */
     val playlistId: String? = null,
-    val attempt: Int = 0
+    val attempt: Int = 0,
+    /** Known length from the search result, for duplicate matching. */
+    val durationSec: Int = 0,
+    /** "Download anyway": the person asked for a second copy, keep it. */
+    val force: Boolean = false
 ) {
     val etaSeconds: Long
         get() = if (speedBps > 0 && bytesTotal > bytesDone) (bytesTotal - bytesDone) / speedBps else -1
@@ -66,8 +69,15 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks
 
-    private val _flash = MutableStateFlow<String?>(null)
-    val flash: StateFlow<String?> = _flash
+    /** A short, non-blocking message; [action] adds a button such as "Download anyway". */
+    data class Flash(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
+
+    private val _flash = MutableStateFlow<Flash?>(null)
+    val flash: StateFlow<Flash?> = _flash
+
+    private fun flash(text: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
+        _flash.value = Flash(text, actionLabel, action)
+    }
 
     fun activeCount(): Int = _tasks.value.count {
         it.state == DlState.QUEUED || it.state == DlState.RESOLVING || it.state == DlState.DOWNLOADING
@@ -76,29 +86,72 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     /** Aggregate throughput, for the notification and the Magic DL header. */
     fun totalSpeedBps(): Long = _tasks.value.filter { it.state == DlState.DOWNLOADING }.sumOf { it.speedBps }
 
-    /** Returns true when the track was actually queued. */
-    fun enqueue(result: SearchResult, playlistId: String? = null, force: Boolean = false): Boolean {
-        if (result.vid.isNotBlank() && _tasks.value.any {
-                it.vid == result.vid && it.state != DlState.FAILED && it.state != DlState.CANCELLED
-            }
-        ) {
-            _flash.value = "\"${result.title}\" is already in the queue"
-            return false
-        }
+    // ------------------------------------------------------ duplicate guard
 
+    // Built once per library change (the song list is replaced on every rescan).
+    @Volatile private var libIndex: Pair<List<Song>, DupMatch.Index>? = null
+    private val enqueueLock = Any()
+
+    private fun libraryIndex(): DupMatch.Index? {
+        if (!prefs.skipExisting.value) return null
+        val songs = library.songs.value
+        libIndex?.let { (list, idx) -> if (list === songs) return idx }
+        val idx = DupMatch.Index(songs.map {
+            DupMatch.Item(it.id, it.title, it.artist, it.sourceVid, (TripMix.durationMs(it) / 1000).toInt())
+        })
+        libIndex = songs to idx
+        return idx
+    }
+
+    private fun taskInfos() = _tasks.value.map {
+        DownloadPolicy.TaskInfo(it.id, it.vid, it.title, it.artist, it.state, it.message, it.durationSec)
+    }
+
+    private fun itemOf(r: SearchResult) = DupMatch.Item("", r.title, r.artist, r.vid.ifBlank { null }, r.durationSec)
+
+    /** Files an already-owned song into the playlist an import was filling. */
+    private fun fileInto(playlistId: String?, songId: String) {
+        val pid = playlistId ?: return
+        val song = library.song(songId) ?: return
+        library.playlists.value.firstOrNull { it.id == pid }?.let { pl -> library.addToPlaylist(song, pl) }
+    }
+
+    /**
+     * Returns true when the track was actually queued. Before anything is fetched the
+     * library, the queue and earlier failed or paused attempts are checked
+     * ([DownloadPolicy.decide]); [force] is the "Download anyway" button.
+     */
+    fun enqueue(result: SearchResult, playlistId: String? = null, force: Boolean = false): Boolean = enqueueLocked(result, playlistId, force)
+
+    private fun enqueueLocked(result: SearchResult, playlistId: String?, force: Boolean): Boolean { synchronized(enqueueLock) {
         Dismissed.remove(result.title, result.artist, result.vid)   // asking for it again = wanted
-        // Already on the phone? Don't spend data downloading it twice.
-        if (!force && prefs.skipExisting.value) {
-            val owned = Dedupe.existing(library, result.title, result.artist, result.vid)
-            if (owned != null) {
-                // a playlist import should still file the song it already has
-                playlistId?.let { pid ->
-                    library.playlists.value.firstOrNull { it.id == pid }
-                        ?.let { pl -> library.addToPlaylist(owned, pl) }
+        val verdict = runCatching { DownloadPolicy.decide(itemOf(result), libraryIndex(), taskInfos(), force) }
+            .onFailure { CrashLog.note("duplicate check failed: ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrDefault(DownloadPolicy.Verdict.New)
+        when (verdict) {
+            is DownloadPolicy.Verdict.InLibrary -> {
+                fileInto(playlistId, verdict.songId)
+                flash("Already in your library: \"${verdict.title}\"", "Download anyway") {
+                    enqueue(result, playlistId, force = true)
                 }
-                _flash.value = "Already in your library: \"${owned.title}\""
                 return false
             }
+            is DownloadPolicy.Verdict.JustDownloaded -> {
+                flash("Already downloaded: \"${verdict.title}\"", "Download anyway") {
+                    enqueue(result, playlistId, force = true)
+                }
+                return false
+            }
+            is DownloadPolicy.Verdict.Queued -> {
+                flash("\"${verdict.title}\" is already downloading")
+                return false
+            }
+            is DownloadPolicy.Verdict.Revive -> {
+                _tasks.value.firstOrNull { it.id == verdict.taskId }?.let { retry(it) }
+                flash("\"${verdict.title}\" was already in your downloads · trying it again")
+                return false
+            }
+            DownloadPolicy.Verdict.New -> {}
         }
         val task = DownloadTask(
             id = UUID.randomUUID().toString(),
@@ -107,43 +160,51 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             artist = result.artist,
             thumbnail = result.thumbnail,
             directUrl = result.directUrl,
-            playlistId = playlistId
+            playlistId = playlistId,
+            durationSec = result.durationSec,
+            force = force
         )
         _tasks.value = listOf(task) + _tasks.value
         start(task.id)
         return true
-    }
+    } }
 
     /**
-     * Returns added to skipped, so bulk import can report honestly. One pass over the
-     * library builds the "already have it" index, all tasks are added in a single state
-     * update, and the work is started afterwards: 20 taps worth of work no longer
-     * freezes the screen.
+     * Returns added to skipped, so bulk import can report honestly. The library index is
+     * built once, every request is checked against it, the queue and the rest of the
+     * batch, all new tasks are added in a single state update, and the work is started
+     * afterwards: 20 taps worth of work no longer freezes the screen.
      */
-    fun enqueueAll(results: List<SearchResult>, playlistId: String? = null): Pair<Int, Int> {
+    fun enqueueAll(results: List<SearchResult>, playlistId: String? = null, force: Boolean = false): Pair<Int, Int> { synchronized(enqueueLock) {
         if (results.isEmpty()) return 0 to 0
         results.forEach { Dismissed.remove(it.title, it.artist, it.vid) }
-        val owned = if (prefs.skipExisting.value) ForYou.Owned(library, includeDismissed = false) else null
-        val queuedVids = _tasks.value.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }
-            .map { it.vid }.filter { it.isNotBlank() }.toHashSet()
+        val lib = runCatching { libraryIndex() }.getOrNull()
+        val infos = taskInfos().toMutableList()
         val fresh = ArrayList<DownloadTask>()
-        var skipped = 0
+        val skippedResults = ArrayList<SearchResult>()
+        var revived = 0
         for (r in results) {
-            val dup = (r.vid.isNotBlank() && (r.vid in queuedVids || fresh.any { it.vid == r.vid })) ||
-                (owned != null && owned.has(r))
-            if (dup) {
-                skipped++
-                if (owned != null && playlistId != null) {
-                    Dedupe.existing(library, r.title, r.artist, r.vid)?.let { have ->
-                        library.playlists.value.firstOrNull { it.id == playlistId }?.let { pl -> library.addToPlaylist(have, pl) }
-                    }
+            val verdict = runCatching { DownloadPolicy.decide(itemOf(r), lib, infos, force) }
+                .getOrDefault(DownloadPolicy.Verdict.New)
+            when (verdict) {
+                is DownloadPolicy.Verdict.InLibrary -> { fileInto(playlistId, verdict.songId); skippedResults.add(r); continue }
+                is DownloadPolicy.Verdict.JustDownloaded -> { skippedResults.add(r); continue }
+                is DownloadPolicy.Verdict.Queued -> { continue }
+                is DownloadPolicy.Verdict.Revive -> {
+                    _tasks.value.firstOrNull { it.id == verdict.taskId }?.let { retry(it); revived++ }
+                    infos.replaceAll { if (it.id == verdict.taskId) it.copy(state = DlState.QUEUED) else it }
+                    continue
                 }
-                continue
+                DownloadPolicy.Verdict.New -> {}
             }
-            fresh.add(DownloadTask(
+            val t = DownloadTask(
                 id = UUID.randomUUID().toString(), vid = r.vid, title = r.title, artist = r.artist,
-                thumbnail = r.thumbnail, directUrl = r.directUrl, playlistId = playlistId
-            ))
+                thumbnail = r.thumbnail, directUrl = r.directUrl, playlistId = playlistId,
+                durationSec = r.durationSec, force = force
+            )
+            fresh.add(t)
+            // later items in the same batch are checked against this one too
+            infos.add(DownloadPolicy.TaskInfo(t.id, t.vid, t.title, t.artist, DlState.QUEUED, "", t.durationSec))
         }
         if (fresh.isNotEmpty()) {
             _tasks.flowUpdate { fresh.reversed() + it }
@@ -151,13 +212,40 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             // gates hold the extra tasks as "Queued"; only a few ever run at once
             fresh.forEach { startNoService(it.id) }
         }
-        _flash.value = "${fresh.size} queued" + if (skipped > 0) " · $skipped already in your library" else ""
+        val skipped = results.size - fresh.size
+        val text = "${fresh.size} queued" +
+            (if (skippedResults.isNotEmpty()) " · ${skippedResults.size} already in your library" else "") +
+            (if (revived > 0) " · $revived retried" else "") +
+            (skipped - skippedResults.size - revived).let { if (it > 0) " · $it already downloading" else "" }
+        if (skippedResults.isNotEmpty()) {
+            val again = skippedResults.toList()
+            flash(text, "Download anyway") { enqueueAll(again, playlistId, force = true) }
+        } else flash(text)
         return fresh.size to skipped
-    }
+    } }
 
     /** Port of `enqueueDirect`: a URL we already have (in-app browser, SoundCloud). */
-    fun enqueueDirect(url: String, suggestedName: String, referer: String? = null) {
+    fun enqueueDirect(url: String, suggestedName: String, referer: String? = null, force: Boolean = false) { synchronized(enqueueLock) {
         val (title, artist) = TitleCleaner.clean(suggestedName)
+        val req = SearchResult(vid = "", title = title, artist = artist.ifBlank { "Web" }, directUrl = url)
+        if (!force) {
+            val queuedSameUrl = _tasks.value.firstOrNull {
+                it.directUrl == url && DownloadPolicy.slotOf(it.state, it.message) == DownloadPolicy.Slot.ACTIVE
+            }
+            if (queuedSameUrl != null) { flash("\"$title\" is already downloading"); return }
+            val verdict = runCatching { DownloadPolicy.decide(itemOf(req), libraryIndex(), taskInfos()) }
+                .getOrDefault(DownloadPolicy.Verdict.New)
+            val owned = when (verdict) {
+                is DownloadPolicy.Verdict.InLibrary -> verdict.title
+                is DownloadPolicy.Verdict.JustDownloaded -> verdict.title
+                is DownloadPolicy.Verdict.Queued -> { flash("\"${verdict.title}\" is already downloading"); return }
+                else -> null
+            }
+            if (owned != null) {
+                flash("Already in your library: \"$owned\"", "Download anyway") { enqueueDirect(url, suggestedName, referer, force = true) }
+                return
+            }
+        }
         val task = DownloadTask(
             id = UUID.randomUUID().toString(),
             vid = "",
@@ -165,11 +253,12 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             artist = artist.ifBlank { "Web" },
             thumbnail = null,
             directUrl = url,
-            referer = referer
+            referer = referer,
+            force = force
         )
         _tasks.value = listOf(task) + _tasks.value
         start(task.id)
-    }
+    } }
 
     fun cancel(task: DownloadTask) {
         cancelled.add(task.id)
@@ -181,7 +270,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     fun pause(task: DownloadTask) {
         cancelled.add(task.id)
         retrying.remove(task.id)
-        update(task.id) { it.copy(state = DlState.CANCELLED, message = "Paused — tap ↻ to resume") }
+        update(task.id) { it.copy(state = DlState.CANCELLED, message = "${DownloadPolicy.PAUSED_PREFIX} — tap ↻ to resume") }
     }
 
     fun pauseAll() {
@@ -197,7 +286,14 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     /** Network came back: restart only what failed (never what the user cancelled). */
     fun resumeFailed() {
-        _tasks.value.filter { it.state == DlState.FAILED }.forEach { retry(it) }
+        val lib = runCatching { libraryIndex() }.getOrNull()
+        _tasks.value.filter { it.state == DlState.FAILED }.forEach { t ->
+            // it may have arrived another way since (a second search, an import)
+            val have = if (t.force || lib == null) null
+            else runCatching { lib.find(DupMatch.Item("", t.title, t.artist, t.vid.ifBlank { null }, t.durationSec)) }.getOrNull()
+            if (have != null) update(t.id) { it.copy(state = DlState.DONE, progress = 1f, message = "Already in your library") }
+            else retry(t)
+        }
     }
 
     fun retry(task: DownloadTask) {
@@ -215,6 +311,9 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     fun clearCompleted() {
         _tasks.value = _tasks.value.filterNot { it.state == DlState.DONE || it.state == DlState.CANCELLED }
     }
+
+    /** Builds the "already have it" index off the main thread so the first tap is instant. */
+    fun warmDuplicateIndex() { runCatching { libraryIndex() } }
 
     fun consumeFlash() {
         _flash.value = null
@@ -258,14 +357,12 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     private fun scheduleRetry(taskId: String) {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
         if (taskId in cancelled || task.state == DlState.DONE) return
-        if (task.attempt >= 3) {
+        val wait = DownloadPolicy.retryDelaySec(task.attempt)
+        if (wait == null) {
             update(taskId) {
                 it.copy(state = DlState.FAILED, message = "Gave up after ${it.attempt} tries — tap ↻")
             }
             return
-        }
-        val wait = when (task.attempt) {
-            0 -> 30; 1 -> 90; else -> 180
         }
         update(taskId) { it.copy(state = DlState.QUEUED, attempt = it.attempt + 1, progress = 0f, bytesDone = 0) }
         if (!retrying.add(taskId)) return        // a countdown is already running
@@ -383,7 +480,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         try {
         library.registerDownloaded(target, resolved.title ?: task.title, task.artist, task.vid, task.thumbnail)
         val saved = library.song(Library.stableId(target.name))
-        if (saved != null && prefs.skipExisting.value) {
+        if (saved != null && prefs.skipExisting.value && !task.force) {
             // the file only reveals its real tags after it lands, so check once more
             val twin = library.songs.value.firstOrNull {
                 it.id != saved.id && Dedupe.key(it) == Dedupe.key(saved)
@@ -417,7 +514,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
                     "(${"%.1f".format(mb / secs)} MB/s, ${it.threads} streams)"
             )
         }
-        _flash.value = "Saved \"${task.title}\" · ${"%.1f".format(mb / secs)} MB/s"
+        flash("Saved \"${task.title}\" · ${"%.1f".format(mb / secs)} MB/s")
         return true
     }
 

@@ -4,6 +4,7 @@ package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -168,7 +169,13 @@ fun AppHealthDialog(onClose: () -> Unit) {
     FullSheet("App health", onClose) {
         Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$crashes crashes recorded on this phone. This log never leaves the device.", fontWeight = FontWeight.SemiBold)
-            OutlinedButton(onClick = { CrashLog.clear(); log = "" }) { Text("Clear the log") }
+            val hctx = androidx.compose.ui.platform.LocalContext.current
+            val hclip = androidx.compose.ui.platform.LocalClipboardManager.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { CrashLog.share(hctx) }) { Text("Share report") }
+                OutlinedButton(onClick = { hclip.setText(androidx.compose.ui.text.AnnotatedString(CrashLog.report())) }) { Text("Copy") }
+                OutlinedButton(onClick = { CrashLog.clear(); log = "" }) { Text("Clear") }
+            }
             Text(log.takeLast(4000).ifBlank { "Nothing recorded. All good ✓" }, style = MaterialTheme.typography.bodySmall)
         }
     }

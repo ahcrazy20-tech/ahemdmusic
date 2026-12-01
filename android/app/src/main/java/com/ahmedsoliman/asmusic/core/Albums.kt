@@ -20,6 +20,12 @@ object Albums {
 
     fun init(ctx: Context) {
         cacheFile = File(ctx.filesDir, "albums.json")
+    }
+
+    // read on first use (Albums screen), not on the main thread at every start
+    private val loaded: Boolean by lazy { load(); true }
+
+    private fun load() {
         runCatching {
             if (!cacheFile.exists()) return@runCatching
             val o = JSONObject(cacheFile.readText())
@@ -33,6 +39,7 @@ object Albums {
     /** Blocking: call on a background thread. Songs without an album tag land in "Singles". */
     @Synchronized
     fun groups(songs: List<Song>): List<Pair<String, List<Song>>> {
+        loaded
         var changed = false
         val byAlbum = LinkedHashMap<String, MutableList<Song>>()
         songs.forEach { s ->

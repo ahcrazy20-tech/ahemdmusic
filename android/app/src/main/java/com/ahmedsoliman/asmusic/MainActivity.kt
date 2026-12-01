@@ -20,6 +20,11 @@ import com.ahmedsoliman.asmusic.ui.AsMusicTheme
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        // a process logs its own cold-start time once, not on every rotation or reopen
+        @Volatile private var firstFrameLogged = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()   // One UI 8.5 / Android 16 draws edge-to-edge by default
         super.onCreate(savedInstanceState)
@@ -27,6 +32,15 @@ class MainActivity : ComponentActivity() {
         publishShortcuts()
         handleVoiceIntent(intent, app)
         handleShareLink(intent)
+
+        // time from process start to the first drawn frame, logged once per cold start
+        if (savedInstanceState == null && Build.VERSION.SDK_INT >= 24 && !firstFrameLogged) {
+            firstFrameLogged = true
+            window.decorView.post {
+                val ms = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+                com.ahmedsoliman.asmusic.core.CrashLog.note("first screen ${ms} ms after process start")
+            }
+        }
 
         setContent {
             val accent by app.prefs.accent.collectAsState()
@@ -37,7 +51,7 @@ class MainActivity : ComponentActivity() {
             ) { }
             LaunchedEffect(Unit) {
                 if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.library.rescan() }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.library.rescanIfStale() }
                 // Open where you stopped last time (paused), unless in safe mode.
                 if (!app.safeMode) app.player.restoreSession()
                 kotlinx.coroutines.delay(4000)

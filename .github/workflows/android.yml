@@ -45,6 +45,21 @@ jobs:
             echo "No keystore secret: signing with the committed CI key."
           fi
 
+      # Matching, title parsing and download-queue rules. A failing test stops the
+      # job here, so nothing is built or published to the in-app updater.
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :app:testReleaseUnitTest
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: android/app/build/reports/tests/
+          retention-days: 14
+
       - name: Build
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

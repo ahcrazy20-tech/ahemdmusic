@@ -491,7 +491,7 @@ fun SettingsScreen(app: AsMusicApp) {
             run {
                 val skipExisting by app.prefs.skipExisting.collectAsState()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingText("Skip songs I already have", "Never download a song twice", Modifier.weight(1f))
+                    SettingText("Skip songs I already have", "Checks your library and downloads first, even with other spellings", Modifier.weight(1f))
                     Switch(checked = skipExisting, onCheckedChange = { app.prefs.setSkipExisting(it) })
                 }
             }
@@ -1040,20 +1040,25 @@ fun SettingsScreen(app: AsMusicApp) {
 
     if (showLog) {
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val logCtx = androidx.compose.ui.platform.LocalContext.current
         val logText = remember { CrashLog.read() }
         AlertDialog(
             onDismissRequest = { showLog = false },
             title = { Text("App log") },
             text = {
                 Column(modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    Text("Share sends the full report (build, phone model, last crash, log) to the app you pick.", style = MaterialTheme.typography.labelSmall)
                     Text(logText, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(logText))
-                    showLog = false
-                }) { Text("Copy") }
+                Row {
+                    TextButton(onClick = { CrashLog.share(logCtx) }) { Text("Share") }
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(CrashLog.report()))
+                        showLog = false
+                    }) { Text("Copy") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { CrashLog.clear(); showLog = false }) { Text("Clear") }

@@ -23,15 +23,21 @@ object CrashLog {
     /** Run (best effort) just before the process dies from a crash. */
     @Volatile var onCrash: (() -> Unit)? = null
     private lateinit var file: File
+    /** The latest crash on its own, so the next launch can offer to share it. */
+    private lateinit var pending: File
+    private var header = ""
 
     fun install(ctx: Context) {
         file = File(ctx.filesDir, "crash.log")
+        pending = File(ctx.filesDir, "last_crash.txt")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
                 val sw = StringWriter()
                 error.printStackTrace(PrintWriter(sw))
                 append("CRASH on thread \"${thread.name}\"\n$sw")
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+                pending.writeText("[$stamp] CRASH on thread \"${thread.name}\"\n${sw.toString().take(8000)}")
             }
             // the widget would otherwise keep showing "playing" for an app that is gone
             runCatching { onCrash?.invoke() }
@@ -43,7 +49,22 @@ object CrashLog {
             else @Suppress("DEPRECATION") pi.versionCode.toLong()
             "v${pi.versionName} ($code)"
         }.getOrDefault("unknown build")
+        header = "Tarab $version · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · " +
+            "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
         note("app started · $version")
+    }
+
+    /** The crash from the previous run that has not been shown yet, or null. */
+    fun pendingCrash(): String? =
+        if (::pending.isInitialized && pending.exists()) runCatching { pending.readText().trim() }.getOrNull()?.ifBlank { null } else null
+
+    fun dismissPending() { runCatching { if (::pending.isInitialized) pending.delete() } }
+
+    /** Everything a developer needs in one text: build, phone, the last crash, the log. */
+    fun report(): String = buildString {
+        append("Tarab crash report\n").append(header).append("\n\n")
+        pendingCrash()?.let { append("LAST CRASH\n").append(it).append("\n\n") }
+        append("LOG\n").append(read())
     }
 
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -69,11 +90,25 @@ object CrashLog {
      * ~1.2 s the stall is logged **with the main thread's stack trace**, so a future
      * freeze points straight at the code that caused it instead of being a mystery.
      */
+    private val fgLock = Object()
+    @Volatile private var foreground = false
+
+    /**
+     * The watchdog only matters while a screen is visible. In the background (music
+     * playing with the screen off) it used to wake the CPU and the UI thread every 3 s
+     * for nothing; now it sleeps until an activity is shown again.
+     */
+    fun setForeground(visible: Boolean) {
+        foreground = visible
+        if (visible) synchronized(fgLock) { fgLock.notifyAll() }
+    }
+
     fun startWatchdog() {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         Thread {
             val mainThread = android.os.Looper.getMainLooper().thread
             while (true) {
+                synchronized(fgLock) { while (!foreground) fgLock.wait() }
                 val sent = System.currentTimeMillis()
                 val ran = java.util.concurrent.atomic.AtomicBoolean(false)
                 main.post { ran.set(true) }
@@ -113,5 +148,8 @@ object CrashLog {
 
     fun hasCrash(): Boolean = read().contains("CRASH on thread")
 
-    fun clear() = runCatching { if (::file.isInitialized) file.writeText("") }
+    fun clear() = runCatching { if (::file.isInitialized) file.writeText(""); dismissPending() }
+
+    /** Shares [report] through any app (WhatsApp, Gmail, …); returns false if none. */
+    fun share(ctx: Context): Boolean = ShareKit.shareText(ctx, report(), "Share crash report").isSuccess
 }

@@ -45,6 +45,14 @@ object AudioFingerprint {
 
     fun init(ctx: android.content.Context) {
         cacheFile = File(ctx.filesDir, "fingerprints.json")
+    }
+
+    // Each print holds a 120-point envelope, so this file grows with the library. It
+    // used to be parsed on the main thread at every app start; now only when the
+    // duplicate finder or the identifier first needs it.
+    private val loaded: Boolean by lazy { load(); true }
+
+    private fun load() {
         runCatching {
             if (!cacheFile.exists()) return@runCatching
             val arr = JSONArray(cacheFile.readText())
@@ -62,6 +70,7 @@ object AudioFingerprint {
     }
 
     private fun persist() = runCatching {
+        loaded
         val arr = JSONArray()
         cache.values.forEach { p ->
             arr.put(
@@ -76,6 +85,7 @@ object AudioFingerprint {
 
     /** Blocking. Decodes only when the cache misses. */
     fun of(song: Song): Print? {
+        loaded
         val f = File(song.path)
         if (!f.exists()) return null
         cache[song.id]?.let { if (it.size == f.length()) return it }
@@ -289,6 +299,7 @@ object AudioFingerprint {
     }
 
     fun clearCache() {
+        loaded
         cache.clear()
         runCatching { if (::cacheFile.isInitialized) cacheFile.delete() }
     }
