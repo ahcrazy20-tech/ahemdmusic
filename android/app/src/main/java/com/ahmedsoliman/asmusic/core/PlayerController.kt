@@ -219,9 +219,12 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
                 val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
                 _current.value = song
+                // Only after the new song is set: this used to run first, so the widget's
+                // worker could read the previous song and nothing redrew it until the next
+                // play/pause. The flow watcher below also catches it; this is belt and braces.
+                com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
                 song?.let { s ->
                     if (!s.id.startsWith("stream:")) library.notePlayed(s)
                     // Reading ID3 ReplayGain tags opens the file and scans up to 512 KB —
@@ -285,6 +288,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     val d = player.duration
                     if (d > 0) _duration.value = d
                     applyVolumeCurve()
+                    resyncCurrent()
                     if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
                     runCatching {
                         com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, _position.value, _duration.value, true)
@@ -524,6 +528,40 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     private val _buffering = MutableStateFlow<String?>(null)
     val buffering: StateFlow<String?> = _buffering
+
+    init {
+        // The home-screen widgets follow the player itself, not the screen: every change of
+        // song, play state, shuffle, repeat or streaming pushes a fresh picture, whether the
+        // app is open, in the background or the screen is off, and whether the skip came
+        // from the app, the notification, a Bluetooth button or the next song starting.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(_current, _isPlaying, _shuffle, _repeat, _streaming) { c, p, s, r, st ->
+                WidgetKey(c?.id, c?.title, p, s, r, st)
+            }.collect { com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx) }
+        }
+        // A cover that finishes loading after the song started used to leave the widget
+        // on the music-note placeholder until something else changed.
+        com.ahmedsoliman.asmusic.core.Artwork.onLoaded = { id ->
+            if (_current.value?.id == id) com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+        }
+    }
+
+    private data class WidgetKey(
+        val id: String?, val title: String?, val playing: Boolean,
+        val shuffle: Boolean, val repeat: RepeatMode, val streaming: Boolean
+    )
+
+    /**
+     * Safety net: if the player has moved to another item but [current] still names the old
+     * one (a missed or out-of-order callback), correct it. Main thread, cheap (map lookup).
+     */
+    private fun resyncCurrent() {
+        val mid = player.currentMediaItem?.mediaId ?: return
+        if (mid == _current.value?.id) return
+        val song = library.song(mid) ?: streamSongs[mid] ?: return
+        CrashLog.note("now-playing was stale (${_current.value?.title} → ${song.title}), fixed")
+        _current.value = song
+    }
 
     /** The result currently streaming, so the UI can offer "save to library". */
     @Volatile

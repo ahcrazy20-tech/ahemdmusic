@@ -10,6 +10,7 @@ import android.widget.RemoteViews
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.MainActivity
 import com.ahmedsoliman.asmusic.R
+import com.ahmedsoliman.asmusic.core.CrashLog
 import com.ahmedsoliman.asmusic.core.DlState
 
 /**
@@ -41,7 +42,7 @@ open class AsWidget : AppWidgetProvider() {
             ACTION_SHUFFLE -> if (app.player.current.value == null) shuffleAll(app) else app.player.toggleShuffle()
             ACTION_REPEAT -> app.player.cycleRepeat()
         }
-        if (intent.action != null && intent.action != AppWidgetManager.ACTION_APPWIDGET_UPDATE) refresh(ctx)
+        if (intent.action != null && intent.action != AppWidgetManager.ACTION_APPWIDGET_UPDATE) refreshAsync(ctx)
     }
 
     private fun shuffleAll(app: AsMusicApp) {
@@ -57,12 +58,11 @@ open class AsWidget : AppWidgetProvider() {
         const val ACTION_REPEAT = "com.ahmedsoliman.asmusic.WIDGET_REPEAT"
         const val ACTION_SHUFFLE = "com.ahmedsoliman.asmusic.WIDGET_SHUFFLE"
 
-        private val widgetIo = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-            Thread(r, "widget-io").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+        private val widgetIo = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "widget-io").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
         }
 
-        @Volatile
-        private var lastPush = 0L
+        private val gate = RefreshGate(900)
 
         /** Set while the process is going down, so the last picture says "stopped". */
         @Volatile
@@ -76,31 +76,18 @@ open class AsWidget : AppWidgetProvider() {
 
         /**
          * Building RemoteViews touches the artwork cache and crosses a binder, so it is
-         * pushed from a worker thread and throttled to ~1/s. Doing this on the UI thread
-         * once per second (download ticker) was part of the stutter.
+         * pushed from a worker thread, at most about once a second, and always once more
+         * after the last change so the newest song is what stays on screen.
          */
-        @Volatile
-        private var trailingQueued = false
-
         fun refreshAsync(ctx: Context) {
             val app = ctx.applicationContext
-            val now = System.currentTimeMillis()
-            if (now - lastPush < 900) {
-                // Throttled, but still send one last update afterwards: dropping it left
-                // the widget showing "play" after a quick play→pause, or the old song.
-                if (!trailingQueued) {
-                    trailingQueued = true
-                    widgetIo.execute {
-                        runCatching { Thread.sleep(950) }
-                        trailingQueued = false
-                        lastPush = System.currentTimeMillis()
-                        runCatching { refresh(app) }
-                    }
-                }
-                return
-            }
-            lastPush = now
-            widgetIo.execute { runCatching { refresh(app) } }
+            val wait = gate.request(System.currentTimeMillis()) ?: return
+            runCatching {
+                widgetIo.schedule(Runnable {
+                    gate.firing(System.currentTimeMillis())
+                    refresh(app).onFailure { CrashLog.note("widget refresh failed: $it") }
+                }, wait, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }.onFailure { gate.firing(System.currentTimeMillis()) }
         }
 
         /** Push a fresh snapshot to every placed widget. Safe to call often. */
@@ -121,7 +108,14 @@ open class AsWidget : AppWidgetProvider() {
             val playing = !dying && app?.player?.isPlaying?.value == true
             v.setTextViewText(R.id.w_title, song?.title ?: "Tarab")
             v.setTextViewText(R.id.w_artist, song?.artist ?: "Tap shuffle to start")
-            val art = song?.let { com.ahmedsoliman.asmusic.core.Artwork.cached(it.id) }
+            // Off the main thread the cover may be read from disk: the memory cache only
+            // holds recent covers, and a miss used to leave the placeholder up for good.
+            val offMain = android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
+            val art = song?.let {
+                com.ahmedsoliman.asmusic.core.Artwork.cached(it.id)
+                    ?: (if (offMain) runCatching { com.ahmedsoliman.asmusic.core.Artwork.load(it.id) }.getOrNull() else null)
+                    ?: run { com.ahmedsoliman.asmusic.core.Artwork.ensure(it); null }
+            }
             if (art != null) {
                 // Scaled down: a full-size cover can exceed the RemoteViews size limit.
                 // Cached per song: the download ticker refreshes every second and used to

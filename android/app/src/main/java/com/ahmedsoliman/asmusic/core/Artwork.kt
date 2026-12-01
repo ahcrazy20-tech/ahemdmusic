@@ -43,6 +43,11 @@ object Artwork {
     private val versionState = androidx.compose.runtime.mutableIntStateOf(0)
     val version: Int get() = versionState.intValue
 
+    /** Told (on a worker thread) which song's cover just became available. */
+    @Volatile var onLoaded: ((String) -> Unit)? = null
+
+    private fun notifyLoaded(id: String) { runCatching { onLoaded?.invoke(id) } }
+
     fun init(ctx: Context) {
         dir = File(ctx.filesDir, "art").also { it.mkdirs() }
     }
@@ -80,7 +85,7 @@ object Artwork {
         pool.execute {
             try {
                 // maybe it is already on disk from a previous run
-                if (load(song.id) != null) { versionState.intValue++; return@execute }
+                if (load(song.id) != null) { versionState.intValue++; notifyLoaded(song.id); return@execute }
                 val ok = extractEmbedded(song) ||
                     (allowNetwork && downloadTo(song.artworkUrl, song.id)) ||
                     (allowNetwork && fetchFromItunes(song))
@@ -88,6 +93,7 @@ object Artwork {
                     memory.remove(song.id)
                     load(song.id)
                     versionState.intValue++
+                    notifyLoaded(song.id)
                 } else {
                     missing.add(song.id)
                 }
