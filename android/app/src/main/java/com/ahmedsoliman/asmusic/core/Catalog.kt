@@ -129,8 +129,9 @@ object Catalog {
         fans = o.optInt("nb_fan")
     )
 
-    fun topTracks(artist: Artist, limit: Int = 8): List<Track> = runCatching {
-        val arr = Net.getJson("$DZ/artist/${artist.id}/top?limit=$limit", 10000)?.optJSONArray("data")
+    /** Most popular first; [index] pages deeper ("the next 50"). */
+    fun topTracks(artist: Artist, limit: Int = 8, index: Int = 0): List<Track> = runCatching {
+        val arr = Net.getJson("$DZ/artist/${artist.id}/top?limit=$limit&index=$index", 10000)?.optJSONArray("data")
             ?: return@runCatching emptyList()
         (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> dzTrack(o) } }
     }.getOrDefault(emptyList())

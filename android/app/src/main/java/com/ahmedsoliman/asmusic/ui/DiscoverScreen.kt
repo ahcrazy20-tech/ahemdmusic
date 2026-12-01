@@ -477,11 +477,11 @@ fun DiscoverScreen(app: AsMusicApp) {
                             Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text("  Play all")
                         }
-                        OutlinedButton(onClick = { app.downloads.enqueueAll(shown.take(10)) }) {
+                        OutlinedButton(onClick = { app.downloads.downloadNew(shown, 10, "these results") }) {
                             Icon(AsIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(" Top 10")
                         }
-                        OutlinedButton(onClick = { app.downloads.enqueueAll(shown.take(20)) }) {
+                        OutlinedButton(onClick = { app.downloads.downloadNew(shown, 20, "these results") }) {
                             Text("All")
                         }
                     }

@@ -117,6 +117,12 @@ class DupMatchTest {
         same(item("Nour El Ein", "Amr Diab"), item("Nour El Ein", "Amr Dyab"))
     }
 
+    @Test fun differentNumbersAreDifferentSongs() {
+        different(item("Song number 1", "Tamer Ashour"), item("Song number 2", "Tamer Ashour"))
+        different(item("Ya Leila Part 1", "Amr Diab"), item("Ya Leila Part 2", "Amr Diab"))
+        same(item("Ya Leila Part 2 (Official Video)", "Amr Diab"), item("Ya Leila Part 2", "Amr Diab"))
+    }
+
     @Test fun differentSongsBySameArtistDoNotMatch() {
         different(item("Tamally Maak", "Amr Diab"), item("Nour El Ein", "Amr Diab"))
         different(item("Ya Habibi", "Amr Diab"), item("Ya Habibi Ya Albi Ya Rouhi Ya Omri", "Amr Diab"))

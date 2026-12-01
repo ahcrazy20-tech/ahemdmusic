@@ -228,7 +228,7 @@ class AsMusicApp : Application() {
         runCatching {
             if (follow.artists().isNotEmpty() && System.currentTimeMillis() - follow.lastCheck() > 6L * 3600 * 1000) {
                 val fresh = follow.checkReleases(library)
-                if (fresh.isNotEmpty() && follow.autoDownload) android.os.Handler(mainLooper).post { downloads.enqueueAll(fresh.take(10).map { it.result }) }
+                if (fresh.isNotEmpty() && follow.autoDownload) android.os.Handler(mainLooper).post { downloads.downloadNew(fresh.map { it.result }, 10, "the new releases") }
             }
         }
         runCatching { com.ahmedsoliman.asmusic.core.Backup.autoBackup(this, library, prefs, ai) }

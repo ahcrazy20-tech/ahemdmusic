@@ -61,12 +61,64 @@ object AlbumStore {
     fun downloadTop(app: AsMusicApp, artist: Catalog.Artist) {
         val name = "${artist.name} · Top songs"
         run(name) {
-            status.value = "Finding top songs…"
-            val top = runCatching { Catalog.topTracks(artist, 25) }.getOrDefault(emptyList())
-            if (top.isEmpty()) status.value = "Couldn't get the top songs right now. Try again in a minute."
-            else work(app, name, top)
+            status.value = "Finding top songs you don't have yet…"
+            // Walk the artist's chart past what is already downloaded: a second tap gets
+            // the next 25 new songs, not the same 25 again.
+            val notFound = HashSet<String>()
+            val ready = ArrayList<com.ahmedsoliman.asmusic.core.SearchResult>()
+            var skipped = 0
+            var exhausted = false
+            val pageSize = 50
+            var rounds = 0
+            while (ready.size < TOP_WANT && !exhausted && rounds < 3) {
+                rounds++
+                val pick = com.ahmedsoliman.asmusic.core.FreshPick.pick(
+                    want = TOP_WANT - ready.size,
+                    owned = { t: Catalog.Track ->
+                        "${t.artist}\u0000${t.title}" in notFound ||
+                            ready.any { it.title == t.title } ||
+                            app.downloads.isOwned(t.title, t.artist, null, t.durationSec)
+                    },
+                    key = { t -> com.ahmedsoliman.asmusic.core.DupMatch.Item("", t.title, t.artist, null, t.durationSec) },
+                    maxPages = 6
+                ) { p -> Catalog.topTracks(artist, pageSize, p * pageSize) }
+                if (rounds == 1) skipped = pick.skippedOwned
+                exhausted = pick.exhausted
+                if (pick.picked.isEmpty()) break
+                status.value = "Finding ${pick.picked.size} new songs online…"
+                val found = java.util.concurrent.atomic.AtomicInteger(0)
+                val gate = Semaphore(3)
+                val res = pick.picked.map { t ->
+                    async {
+                        gate.withPermit {
+                            val r = runCatching { Catalog.toPlayable(t, 10) }.getOrNull()
+                            status.value = "Finding new songs… ${found.incrementAndGet()}/${pick.picked.size}"
+                            if (r == null) synchronized(notFound) { notFound.add("${t.artist}\u0000${t.title}") }
+                            r
+                        }
+                    }
+                }.awaitAll()
+                res.filterNotNull().forEach { if (ready.size < TOP_WANT) ready.add(it) }
+            }
+            if (ready.isEmpty()) {
+                status.value = if (skipped > 0) "You have all of ${artist.name}'s top songs (checked ${skipped})"
+                else "Couldn't get the top songs right now. Try again in a minute."
+                return@run
+            }
+            val queued = withContext(Dispatchers.Main) {
+                val pl = app.library.playlists.value.firstOrNull { it.name.equals(name, true) } ?: app.library.createPlaylist(name)
+                app.downloads.enqueueAll(ready, pl.id).first
+            }
+            status.value = buildString {
+                append("$queued new top songs downloading")
+                if (skipped > 0) append(" · skipped $skipped you already have")
+                if (notFound.isNotEmpty()) append(" · ${notFound.size} not found online")
+                if (exhausted && queued < TOP_WANT) append(" · that's all of ${artist.name}'s top songs")
+            }
         }
     }
+
+    private const val TOP_WANT = 25
 
     fun download(app: AsMusicApp, name: String, tracks: List<Catalog.Track>) {
         run(name) { work(app, name, tracks) }

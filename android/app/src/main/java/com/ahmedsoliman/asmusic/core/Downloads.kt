@@ -109,6 +109,52 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     private fun itemOf(r: SearchResult) = DupMatch.Item("", r.title, r.artist, r.vid.ifBlank { null }, r.durationSec)
 
+    /**
+     * Already in the library, queued, downloading or just downloaded (failed downloads
+     * count too: asking for them again retries them). Ignores the "skip songs I already
+     * have" switch on purpose: this decides what is *new*, not what may be downloaded.
+     */
+    fun isOwned(title: String, artist: String, vid: String? = null, durationSec: Int = 0): Boolean {
+        val item = DupMatch.Item("", title, artist, vid?.ifBlank { null }, durationSec)
+        val v = runCatching { DownloadPolicy.decide(item, ownedIndex(), taskInfos()) }.getOrDefault(DownloadPolicy.Verdict.New)
+        return v != DownloadPolicy.Verdict.New
+    }
+
+    fun isOwned(r: SearchResult): Boolean = isOwned(r.title, r.artist, r.vid, r.durationSec)
+
+    @Volatile private var ownIndex: Pair<List<Song>, DupMatch.Index>? = null
+
+    private fun ownedIndex(): DupMatch.Index {
+        if (prefs.skipExisting.value) libraryIndex()?.let { return it }
+        val songs = library.songs.value
+        ownIndex?.let { (list, idx) -> if (list === songs) return idx }
+        val idx = DupMatch.Index(songs.map {
+            DupMatch.Item(it.id, it.title, it.artist, it.sourceVid, (TripMix.durationMs(it) / 1000).toInt())
+        })
+        ownIndex = songs to idx
+        return idx
+    }
+
+    /**
+     * "Download all / Top 10" on any discovery list: walks the whole ranked list and
+     * queues the first [want] songs you don't have yet, instead of the first [want]
+     * songs (which on a second tap were all already downloaded). Returns queued count.
+     */
+    fun downloadNew(candidates: List<SearchResult>, want: Int, label: String = "these", playlistId: String? = null): Int {
+        val pick = FreshPick.fromList(want, candidates, { isOwned(it) }) { DupMatch.Item("", it.title, it.artist, it.vid.ifBlank { null }, it.durationSec) }
+        if (pick.picked.isEmpty()) {
+            flash(if (candidates.isEmpty()) "Nothing to download" else "You already have all of $label (${pick.skippedOwned} songs)")
+            return 0
+        }
+        val (queued, _) = enqueueAll(pick.picked, playlistId)
+        flash(buildString {
+            append("$queued new downloading")
+            if (pick.skippedOwned > 0) append(" · skipped ${pick.skippedOwned} you already have")
+            if (pick.exhausted && pick.picked.size < want) append(" · that's everything new here")
+        })
+        return queued
+    }
+
     /** Files an already-owned song into the playlist an import was filling. */
     private fun fileInto(playlistId: String?, songId: String) {
         val pid = playlistId ?: return

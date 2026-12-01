@@ -216,7 +216,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                     FilledTonalButton(onClick = { play(list, 0) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(AsIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" Play all")
                     }
-                    FilledTonalButton(onClick = { app.downloads.enqueueAll(list.take(20)) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    FilledTonalButton(onClick = { app.downloads.downloadNew(list, 20, "the new releases") }, contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(AsIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp)); Text(" Download all")
                     }
                 }
@@ -291,7 +291,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                         IconButton(onClick = { play(sec.items, 0) }) {
                             Icon(AsIcons.Play, contentDescription = "Play all", tint = MaterialTheme.colorScheme.primary)
                         }
-                        IconButton(onClick = { app.downloads.enqueueAll(sec.items.take(20)) }) {
+                        IconButton(onClick = { app.downloads.downloadNew(sec.items, 20, "\"${sec.title}\"") }) {
                             Icon(AsIcons.Download, contentDescription = "Download all")
                         }
                     }

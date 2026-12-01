@@ -152,9 +152,9 @@ fun DownloadsScreen(app: AsMusicApp) {
                                 busy = false
                                 if (found.isEmpty()) note = "Nothing new from your artists"
                                 else {
-                                    app.downloads.enqueueAll(found.take(10))
+                                    val queued = app.downloads.downloadNew(found, 10, "the new songs from your artists")
                                     app.follow.markSeen(found.map { it.vid })
-                                    note = "Queued ${minOf(found.size, 10)} new songs"
+                                    note = if (queued == 0) "You already have everything new from your artists" else "Queued $queued new songs"
                                 }
                             }
                         }

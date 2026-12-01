@@ -314,6 +314,8 @@ object DupMatch {
         return ArtistFit.DIFFERENT
     }
 
+    private fun numbers(p: Parsed): Set<String> = p.words.filter { w -> w.all { it.isDigit() } }.toSet()
+
     private fun durationsClash(a: Item, b: Item): Boolean {
         if (a.durationSec <= 0 || b.durationSec <= 0) return false
         val d = kotlin.math.abs(a.durationSec - b.durationSec)
@@ -327,6 +329,8 @@ object DupMatch {
         val a = parse(q.title, q.artist)
         val b = parse(c.title, c.artist)
         if (a.versions != b.versions) return null
+        // "Part 1" / "Part 2", "Song 7" / "Song 8": a different number is a different song
+        if (numbers(a) != numbers(b)) return null
         val fit = artistFit(a, b)
         if (fit == ArtistFit.DIFFERENT) {
             // channel names in the artist field: only a long, identical title still counts
