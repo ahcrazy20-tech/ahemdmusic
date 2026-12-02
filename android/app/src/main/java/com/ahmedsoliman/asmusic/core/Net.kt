@@ -174,6 +174,9 @@ object Net {
 
     private fun open(url: String, timeoutMs: Int, referer: String?): HttpURLConnection {
         val c = URL(sanitize(url)).openConnection() as HttpURLConnection
+        // Inside a server race the loser's connections are closed the moment someone
+        // wins, so a slow server can't keep a thread (or cnvmp3's gate) busy afterwards.
+        Race.token()?.register(java.io.Closeable { runCatching { c.disconnect() } })
         c.connectTimeout = timeoutMs
         c.readTimeout = timeoutMs
         c.instanceFollowRedirects = true

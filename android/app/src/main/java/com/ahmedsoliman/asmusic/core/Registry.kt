@@ -51,6 +51,15 @@ object Registry {
 
     @Volatile private var pipedOverride: List<String>? = null
     @Volatile private var invidiousOverride: List<String>? = null
+    /**
+     * Extra streaming servers that speak the "My server" API (`GET {base}/extract?v=ID`
+     * → `{"url": "...", "ext": "m4a"}`). Empty by default; add URLs to
+     * `extractServers` in backend-registry.json and every phone picks them up within a
+     * day, no new APK needed. They join the "ask everyone at once" race.
+     */
+    @Volatile private var extractOverride: List<String> = emptyList()
+    fun extractServers(): List<String> = extractOverride
+
     @Volatile private var pipedEnabled = true
     @Volatile private var invidiousEnabled = true
 
@@ -72,6 +81,7 @@ object Registry {
         val j = org.json.JSONObject(body)
         j.optJSONArray("pipedMirrors")?.let { pipedOverride = it.toStringList() }
         j.optJSONArray("invidiousInstances")?.let { invidiousOverride = it.toStringList() }
+        j.optJSONArray("extractServers")?.let { extractOverride = it.toStringList().take(8) }
         if (j.has("pipedEnabled")) pipedEnabled = j.optBoolean("pipedEnabled", true)
         if (j.has("invidiousEnabled")) invidiousEnabled = j.optBoolean("invidiousEnabled", true)
         true

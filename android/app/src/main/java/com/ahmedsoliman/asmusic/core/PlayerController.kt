@@ -578,25 +578,39 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     private var streamAttempt = 0
 
+    /**
+     * Bumped on every tap. A resolve that finishes after the user already tapped another
+     * song is thrown away (it used to start the *old* song, or leave "Connecting…" on
+     * screen), and its server race is stopped instead of running on in the background.
+     */
+    @Volatile private var streamGen = 0
+    private var streamJob: kotlinx.coroutines.Job? = null
+
     private fun startStream(result: SearchResult, attempt: Int = 0) {
         _streaming.value = true
         streamAttempt = attempt
+        val gen = ++streamGen
+        streamJob?.cancel()
         _buffering.value = if (attempt == 0) "Connecting to \"${result.title}\"…"
         else "Stream failed — trying another source…"
         currentStreamResult = result
-        scope.launch {
+        streamJob = scope.launch {
             val resolved = withContext(Dispatchers.IO) {
                 if (result.directUrl != null) Sources.resolveDirect(result.directUrl)
-                // Parallel race with a short budget: never wait for a slow engine when
-                // a fast one can answer in about a second.
-                else Resolver.resolveForStream(result.vid, budgetSec = if (attempt == 0) 30 else 45) { stage ->
-                    _buffering.value = stage
+                // Every server at once, first playable link wins (Resolver/Race).
+                else Resolver.resolveForStream(
+                    result.vid,
+                    budgetSec = if (attempt == 0) 30 else 45,
+                    isCancelled = { gen != streamGen }
+                ) { stage ->
+                    if (gen == streamGen) _buffering.value = stage
                 }
             }
+            if (gen != streamGen) return@launch          // the user moved on
             if (resolved == null) {
-                _buffering.value = "Could not stream that track — tap ↓ to download it instead"
-                delay(3000)
-                _buffering.value = null
+                _buffering.value = "No server answered — check your connection, tap the song to retry or ↓ to download"
+                delay(5000)
+                if (gen == streamGen) _buffering.value = null
                 return@launch
             }
             val id = "stream:" + result.vid.ifBlank { result.title.hashCode().toString() }
