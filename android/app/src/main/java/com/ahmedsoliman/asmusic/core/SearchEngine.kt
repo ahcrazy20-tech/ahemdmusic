@@ -261,7 +261,7 @@ object SearchEngine {
 
     private fun piped(query: String): List<SearchResult> {
         val q = Net.enc(query)
-        for (base in Registry.piped().take(6)) {
+        for (base in Servers.ranked(Servers.Kind.PIPED).take(6)) {
             if (base in deadMirrors) continue
             val body = Net.getString("$base/search?q=$q&filter=music_songs", 7000)
                 ?: Net.getString("$base/search?q=$q&filter=videos", 7000)
@@ -295,7 +295,7 @@ object SearchEngine {
 
     private fun invidious(query: String): List<SearchResult> {
         val q = Net.enc(query)
-        for (base in Registry.invidious().take(6)) {
+        for (base in Servers.ranked(Servers.Kind.INVIDIOUS).take(6)) {
             if (base in deadMirrors) continue
             val body = Net.getString("$base/api/v1/search?q=$q&type=video", 7000)
             if (body == null) {

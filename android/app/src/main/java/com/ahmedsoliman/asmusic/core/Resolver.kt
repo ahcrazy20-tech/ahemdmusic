@@ -89,12 +89,17 @@ object Resolver {
         if (cobaltUrl.isNotBlank()) chain.add("My cobalt")
         // cnv.cx is pinned ahead of the scored list: measured 1.1 s vs cnvmp3's 11.7 s,
         // and it does not rate-limit. Health scoring still orders everything after it.
-        if (!BackendHealth.isParked("cnv.cx")) chain.add("cnv.cx")
+        if (!BackendHealth.isParked("cnv.cx") && Servers.isOn(Servers.Kind.CNVCX)) chain.add("cnv.cx")
+        // Servers removed in Settings → Servers are skipped here too.
+        val offline = HashSet<String>()
+        if (!Servers.isOn(Servers.Kind.CNVMP3)) offline.add("cnvmp3")
+        if (!Servers.isOn(Servers.Kind.MP3JUICE)) offline.add("Mp3Juice")
         chain.addAll(
             BackendHealth.order(
                 listOf("cnvmp3", "Mp3Juice", "Piped", "Invidious", "My server")
-            )
+            ).filter { it !in offline }
         )
+        chain.add("Cobalt")   // public cobalt is slow (~20 s), so it is the last rung
         val order = chain
         for (backend in order) {
             if (BackendHealth.isParked(backend)) continue
@@ -104,6 +109,7 @@ object Resolver {
                 "Mp3Juice" -> worker(vid)
                 "Piped" -> pipedAudio(vid)
                 "Invidious" -> invidiousAudio(vid)
+                "Cobalt" -> Servers.ranked(Servers.Kind.COBALT).take(2).firstNotNullOfOrNull { cobaltAt(it, "", "Cobalt", vid) }
                 "My cobalt" -> cobalt(vid)
                 "cnv.cx" -> cnvcx(vid)
                 "My server" -> if (customServer.isNotBlank()) customExtractor(vid) else null
@@ -201,7 +207,11 @@ object Resolver {
             budgetMs = budgetSec * 1000,
             isCancelled = isCancelled,
             onTick = { ms, left -> onStage("Connecting… ${ms / 1000}s · $left servers still trying") },
-            onLaneDone = { name, ok, ms -> if (!ok) CrashLog.note("stream: $name failed after ${ms}ms") }
+            onLaneDone = { name, ok, ms ->
+                if (!ok) CrashLog.note("stream: $name failed after ${ms}ms")
+                // keep Settings → Servers live from real listening
+                laneIds[name]?.let { Servers.record(it, ok, ms, if (ok) "" else "failed while playing") }
+            }
         )
         if (win == null) {
             CrashLog.note("stream: no server answered for $vid within ${budgetSec}s (${lanes.size} tried)")
@@ -222,19 +232,48 @@ object Resolver {
      */
     private fun streamLanes(vid: String, full: Boolean): List<Race.Lane<Resolved>> {
         val out = ArrayList<Race.Lane<Resolved>>()
+        val on = Servers.all()
+        fun has(k: Servers.Kind) = on.any { it.kind == k }
         fun add(name: String, timeout: Long = LANE_TIMEOUT_MS, run: () -> Resolved?) {
             if (!BackendHealth.isParked(name)) out.add(Race.Lane(name, timeout, run))
         }
         if (cobaltUrl.isNotBlank()) add("My cobalt") { cobalt(vid) }
-        add("cnv.cx") { cnvcx(vid) }
-        add("Mp3Juice") { worker(vid) }
+        if (has(Servers.Kind.CNVCX)) add("cnv.cx") { cnvcx(vid) }
+        if (has(Servers.Kind.MP3JUICE)) add("Mp3Juice") { worker(vid) }
         if (!full) return out
         if (customServer.isNotBlank()) add("My server") { customExtractor(vid) }
-        add("cnvmp3") { cnvmp3(vid) }
-        Registry.extractServers().forEach { base -> add("extract ${host(base)}") { extractFrom(base, vid) } }
-        Registry.piped().take(6).forEach { base -> add("Piped ${host(base)}", 15_000L) { pipedOne(base, vid) } }
-        Registry.invidious().take(4).forEach { base -> add("Invidious ${host(base)}", 15_000L) { invidiousOne(base, vid) } }
+        if (has(Servers.Kind.CNVMP3)) add("cnvmp3") { cnvmp3(vid) }
+        Servers.ranked(Servers.Kind.EXTRACT).take(8).forEach { base -> add("extract ${host(base)}") { extractFrom(base, vid) } }
+        Servers.ranked(Servers.Kind.COBALT).take(5).forEach { base -> add("Cobalt ${host(base)}") { cobaltAt(base, "", "Cobalt", vid) } }
+        Servers.ranked(Servers.Kind.PIPED).take(6).forEach { base -> add("Piped ${host(base)}", 15_000L) { pipedOne(base, vid) } }
+        Servers.ranked(Servers.Kind.INVIDIOUS).take(5).forEach { base -> add("Invidious ${host(base)}", 15_000L) { invidiousOne(base, vid) } }
         return out
+    }
+
+    /** Lane name -> Servers id, so race results update the Servers page. */
+    private val laneIds: Map<String, String>
+        get() = Servers.all().associate { s ->
+            when (s.kind) {
+                Servers.Kind.EXTRACT -> "extract ${host(s.url)}"
+                else -> s.name
+            } to s.id
+        }
+
+    /**
+     * Test one server on its own (Settings → Servers → Test): same code the race uses,
+     * with a hard timeout and every connection closed afterwards.
+     */
+    fun probeServer(s: Servers.Server, vid: String): Resolved? {
+        val run: () -> Resolved? = when (s.kind) {
+            Servers.Kind.CNVCX -> { { cnvcx(vid) } }
+            Servers.Kind.MP3JUICE -> { { worker(vid) } }
+            Servers.Kind.CNVMP3 -> { { cnvmp3(vid) } }
+            Servers.Kind.COBALT -> { { cobaltAt(s.url, "", "Cobalt", vid) } }
+            Servers.Kind.PIPED -> { { pipedOne(s.url, vid) } }
+            Servers.Kind.INVIDIOUS -> { { invidiousOne(s.url, vid) } }
+            Servers.Kind.EXTRACT -> { { extractFrom(s.url, vid) } }
+        }
+        return Race.first(listOf(Race.Lane(s.name, 30_000L, run)), budgetMs = 30_000L)?.value
     }
 
     private fun host(url: String): String = runCatching { java.net.URL(url).host }.getOrDefault(url)
@@ -426,7 +465,7 @@ object Resolver {
 
 
     private fun pipedAudio(vid: String): Resolved? {
-        for (base in Registry.piped().take(8)) {
+        for (base in Servers.ranked(Servers.Kind.PIPED).take(8)) {
             val j = Net.getJson("$base/streams/$vid", 9000) ?: continue
             if (j.has("error")) continue
             val arr = j.optJSONArray("audioStreams") ?: continue
@@ -456,7 +495,7 @@ object Resolver {
     // ---------------------------------------------------------- Invidious
 
     private fun invidiousAudio(vid: String): Resolved? {
-        for (base in Registry.invidious().take(6)) {
+        for (base in Servers.ranked(Servers.Kind.INVIDIOUS).take(6)) {
             listOf(
                 "$base/latest_version?id=$vid&itag=140",
                 "$base/latest_version?id=$vid&itag=140&local=true"
@@ -480,12 +519,16 @@ object Resolver {
      * the bgutil PO-token provider (see SELF-HOSTED-SERVER.md) and YouTube keeps working
      * even from a datacenter address.
      */
-    private fun cobalt(vid: String): Resolved? {
-        val base = cobaltUrl.trim().trimEnd('/')
+    private fun cobalt(vid: String): Resolved? = cobaltAt(cobaltUrl, cobaltKey, "My cobalt", vid)
+
+    /** Any cobalt instance: your own one, or a public one that needs no Turnstile token. */
+    private fun cobaltAt(rawBase: String, key: String, label: String, vid: String): Resolved? {
+        val base = rawBase.trim().trimEnd('/')
         if (base.isBlank()) return null
         val headers = HashMap<String, String>()
         headers["Accept"] = "application/json"
-        if (cobaltKey.isNotBlank()) headers["Authorization"] = "Api-Key $cobaltKey"
+        headers["Content-Type"] = "application/json"
+        if (key.isNotBlank()) headers["Authorization"] = "Api-Key $key"
 
         val body = JSONObject()
             .put("url", "https://www.youtube.com/watch?v=$vid")
@@ -495,7 +538,7 @@ object Resolver {
             .toString()
 
         val (code, raw) = Net.postFull(base, body, 90000, null, headers)
-        if (code == 429) { BackendHealth.park("My cobalt", 60); return null }
+        if (code == 429) { BackendHealth.park(label, 60); return null }
         val j = raw?.let { Net.parseObj(it) } ?: return null
         val status = j.optString("status", "")
         val url = when (status) {
@@ -505,7 +548,8 @@ object Resolver {
             else -> ""
         }
         if (url.isBlank()) return null
-        return Resolved(url, "mp3", "My cobalt", null, j.optString("filename", "").ifBlank { null })
+        if (label != "My cobalt" && !Net.probeForAudio(url, null, 15000)) return null
+        return Resolved(url, "mp3", label, null, j.optString("filename", "").ifBlank { null })
     }
 
     private fun customExtractor(vid: String): Resolved? {
