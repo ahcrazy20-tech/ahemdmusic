@@ -635,6 +635,10 @@ fun SettingsScreen(app: AsMusicApp) {
         }
         }
 
+        if (page == "servers") {
+            ServersPage()
+        }
+
         if (page == "advanced") {
         SectionHeader("Your own server (unlimited)")
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

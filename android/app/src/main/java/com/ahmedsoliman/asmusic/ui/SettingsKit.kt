@@ -167,7 +167,8 @@ fun SettingsHome(songCount: Int, aiLabel: String, themeLabel: String, onOpen: (S
             NavItem("ai", "AI", aiLabel, AsIcons.Sparkles, Color(0xFFAB47BC))
         ),
         "More" to listOf(
-            NavItem("advanced", "Advanced", "Servers, engines, diagnostics", AsIcons.Tune, Color(0xFF78909C)),
+            NavItem("servers", "Servers", "Which servers work, test, remove, add", AsIcons.Globe, Color(0xFF26C6DA)),
+            NavItem("advanced", "Advanced", "Your own server, engines, diagnostics", AsIcons.Tune, Color(0xFF78909C)),
             NavItem("about", "About", "", AsIcons.Info, Color(0xFF5C6BC0))
         )
     )
@@ -182,7 +183,7 @@ fun SettingsHome(songCount: Int, aiLabel: String, themeLabel: String, onOpen: (S
 val settingsPageTitles = mapOf(
     "sound" to "Sound", "look" to "Appearance", "car" to "Car & Android Auto",
     "downloads" to "Downloads & artists", "library" to "Library & backup", "stats" to "Listening stats",
-    "ai" to "AI", "advanced" to "Advanced", "about" to "About"
+    "ai" to "AI", "servers" to "Servers", "advanced" to "Advanced", "about" to "About"
 )
 
 /** Tappable row inside a settings page: looks like an option, with a chevron. */
@@ -214,7 +215,8 @@ private val settingsIndex = listOf(
     "Fix artist names" to "library", "Last.fm, Discogs, TheAudioDB keys" to "library", "Duplicates" to "library",
     "Tarab Sync" to "library", "Gemini / AI keys" to "ai", "AI model and provider" to "ai",
     "Car mode and Bluetooth" to "car", "Android Auto" to "car", "Listening stats" to "stats",
-    "App log and safe mode" to "advanced", "Custom download server" to "advanced", "Updates and version" to "about"
+    "App log and safe mode" to "advanced", "Custom download server" to "advanced",
+    "Servers status, test, remove dead" to "servers", "Add Piped / Invidious / cobalt server" to "servers", "Updates and version" to "about"
 )
 
 @Composable

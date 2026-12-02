@@ -17,36 +17,34 @@ object Registry {
     private const val KEY_AT = "fetched_at"
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
-    // Order matters: these two answered on 2026-09-26, the rest are kept as spares.
+    // Live-tested 2026-12-02 (scripts/server_check.py in CI). Order = best first.
+    // Most public Piped mirrors are behind YouTube's "confirm you're not a bot" wall
+    // right now; they stay listed because they come back, and the app ranks them by
+    // what actually works on this phone (Settings → Servers).
     val bundledPiped = listOf(
         "https://api.piped.private.coffee",
         "https://pipedapi.ducks.party",
-        "https://pipedapi.kavin.rocks",
-        "https://pipedapi-libre.kavin.rocks",
-        "https://pipedapi.leptons.xyz",
-        "https://pipedapi.adminforge.de",
-        "https://api.piped.private.coffee",
-        "https://pipedapi.nosebs.ru",
-        "https://piped-api.privacy.com.de",
-        "https://api.piped.yt",
-        "https://pipedapi.drgns.space",
-        "https://pipedapi.owo.si",
-        "https://pipedapi.ducks.party",
-        "https://piped-api.codespace.cz",
         "https://pipedapi.reallyaweso.me",
-        "https://pipedapi.darkness.services",
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.in.projectsegfau.lt",
+        "https://api.piped.projectsegfau.lt",
+        "https://pipedapi.leptons.xyz",
         "https://pipedapi.orangenet.cc"
     )
 
     val bundledInvidious = listOf(
-        "https://invidious.f5.si",
-        "https://iv.melmac.space",
+        "https://yt.chocolatemoo53.com",      // 2026-12-02: 1.5 s, real audio
+        "https://invidious.ducks.party",
+        "https://invidious.darkness.services",
         "https://invidious.nerdvpn.de",
         "https://inv.nadeko.net",
-        "https://yewtu.be",
-        "https://vid.puffyan.us",
-        "https://invidious.snopyta.org",
-        "https://inv.in.projectsegfau.lt"
+        "https://invidious.f5.si",
+        "https://invidious.materialio.us"
+    )
+
+    /** Public cobalt instances that answer without a Turnstile token. */
+    val bundledCobalt = listOf(
+        "https://api.cobalt.liubquanti.click"   // 2026-12-02: works, ~20 s per song
     )
 
     @Volatile private var pipedOverride: List<String>? = null
@@ -63,9 +61,15 @@ object Registry {
     @Volatile private var pipedEnabled = true
     @Volatile private var invidiousEnabled = true
 
-    fun piped(): List<String> = (pipedOverride ?: bundledPiped).takeIf { pipedEnabled } ?: emptyList()
+    @Volatile private var cobaltOverride: List<String> = emptyList()
+
+    // Bundled (freshly tested) first, then whatever the remote registry adds, so an
+    // old remote list can no longer hide a new working mirror.
+    fun piped(): List<String> =
+        if (!pipedEnabled) emptyList() else (bundledPiped + (pipedOverride ?: emptyList())).distinct()
     fun invidious(): List<String> =
-        (invidiousOverride ?: bundledInvidious).takeIf { invidiousEnabled } ?: emptyList()
+        if (!invidiousEnabled) emptyList() else (bundledInvidious + (invidiousOverride ?: emptyList())).distinct()
+    fun cobalt(): List<String> = (bundledCobalt + cobaltOverride).distinct()
 
     /** Call from a background thread. Silent no-op when offline or rate-limited. */
     fun refreshIfStale(ctx: Context) {
@@ -81,6 +85,7 @@ object Registry {
         val j = org.json.JSONObject(body)
         j.optJSONArray("pipedMirrors")?.let { pipedOverride = it.toStringList() }
         j.optJSONArray("invidiousInstances")?.let { invidiousOverride = it.toStringList() }
+        j.optJSONArray("cobaltInstances")?.let { cobaltOverride = it.toStringList().take(8) }
         j.optJSONArray("extractServers")?.let { extractOverride = it.toStringList().take(8) }
         if (j.has("pipedEnabled")) pipedEnabled = j.optBoolean("pipedEnabled", true)
         if (j.has("invidiousEnabled")) invidiousEnabled = j.optBoolean("invidiousEnabled", true)

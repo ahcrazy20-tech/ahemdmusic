@@ -67,7 +67,7 @@ object Bulk {
     // ------------------------------------------------------------- YouTube
 
     private fun piped(listId: String): Import? {
-        for (mirror in Registry.piped()) {
+        for (mirror in Servers.ranked(Servers.Kind.PIPED)) {
             val body = Net.getString("$mirror/playlists/$listId", 15000) ?: continue
             val j = runCatching { JSONObject(body) }.getOrNull() ?: continue
             val streams = j.optJSONArray("relatedStreams") ?: continue

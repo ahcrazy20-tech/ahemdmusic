@@ -103,6 +103,7 @@ class AsMusicApp : Application() {
         mark("log")
         prefs = Prefs(this)
         BackendHealth.init(this)
+        com.ahmedsoliman.asmusic.core.Servers.init(this)
         com.ahmedsoliman.asmusic.core.Artwork.init(this)
         com.ahmedsoliman.asmusic.core.Lyrics.init(this)
         mark("prefs")
