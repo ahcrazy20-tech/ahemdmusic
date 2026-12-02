@@ -1,0 +1,20 @@
+name: Server check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["scripts/server_check.py", ".github/workflows/server-check.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check every streaming server
+        run: python3 scripts/server_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-check
+          path: server_check.json
