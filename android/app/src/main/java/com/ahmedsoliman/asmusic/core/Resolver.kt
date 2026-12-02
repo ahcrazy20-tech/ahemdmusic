@@ -163,48 +163,99 @@ object Resolver {
     }
 
     /**
-     * Streaming resolve: every fast engine fired **at once** with a short budget, first
-     * answer wins. Sequential fallback is fine for a download queue, but when someone
-     * taps "listen" they must not wait ~12 s for cnvmp3 before a 1 s engine is tried.
+     * Streaming resolve: **every** server is asked at once and the first one that hands
+     * back a playable link wins; the rest are stopped immediately (see [Race]).
+     *
+     * Lanes: your cobalt / your server (if set), cnv.cx, the Mp3Juice worker, cnvmp3,
+     * each Piped mirror and each Invidious instance on its own lane, plus any extra
+     * `extractServers` from the remote registry. Piped/Invidious used to be skipped
+     * when listening, so when the three converters were down or slow the tap just sat
+     * on "Connecting…" until the 30 s budget ran out.
+     *
+     * Each lane has its own timeout ([LANE_TIMEOUT_MS]) and the whole race has
+     * [budgetSec]. [isCancelled] lets the player abandon the race the moment the user
+     * taps another song, instead of leaving it running in the background.
      */
-    fun resolveForStream(vid: String, budgetSec: Long = 30, onStage: (String) -> Unit = {}): Resolved? {
+    fun resolveForStream(
+        vid: String,
+        budgetSec: Long = 30,
+        isCancelled: () -> Boolean = { false },
+        onStage: (String) -> Unit = {}
+    ): Resolved? {
         linkCache[vid]?.let { (at, r) ->
             if (System.currentTimeMillis() - at < CACHE_TTL_MS) return r
             linkCache.remove(vid)
         }
-        onStage("Connecting…")
-        val ecs = ExecutorCompletionService<Resolved?>(pool)
-        val jobs = ArrayList<Callable<Resolved?>>()
-        if (cobaltUrl.isNotBlank()) jobs.add(Callable { cobalt(vid) })
-        jobs.add(Callable { cnvcx(vid) })
-        jobs.add(Callable { worker(vid) })
-        jobs.add(Callable { cnvmp3(vid) })
-
-        val futures = jobs.map { ecs.submit(it) }
-        var answer: Resolved? = null
-        val deadline = System.currentTimeMillis() + budgetSec * 1000
-        try {
-            repeat(jobs.size) {
-                val left = deadline - System.currentTimeMillis()
-                if (left <= 0 || answer != null) return@repeat
-                val f = ecs.poll(left, TimeUnit.MILLISECONDS) ?: return@repeat
-                val r = runCatching { f.get() }.getOrNull()
-                if (r != null && answer == null) answer = r
-            }
-        } catch (_: Throwable) {
-        } finally {
-            futures.forEach { it.cancel(true) }
+        // A prefetch of this very song may already be running: join it instead of
+        // starting a second race against the same servers. Only briefly though: if the
+        // fast engines haven't answered in a few seconds, the full race takes over.
+        inflight[vid]?.let { f ->
+            onStage("Connecting…")
+            val r = runCatching { f.get(minOf(budgetSec, 6L), TimeUnit.SECONDS) }.getOrNull()
+            if (r != null || isCancelled()) return r
         }
-        answer?.let { linkCache[vid] = System.currentTimeMillis() to it }
-        return answer
+        val lanes = streamLanes(vid, full = true)
+        onStage("Connecting… asking ${lanes.size} servers")
+        val win = Race.first(
+            lanes,
+            budgetMs = budgetSec * 1000,
+            isCancelled = isCancelled,
+            onTick = { ms, left -> onStage("Connecting… ${ms / 1000}s · $left servers still trying") },
+            onLaneDone = { name, ok, ms -> if (!ok) CrashLog.note("stream: $name failed after ${ms}ms") }
+        )
+        if (win == null) {
+            CrashLog.note("stream: no server answered for $vid within ${budgetSec}s (${lanes.size} tried)")
+            return null
+        }
+        CrashLog.note("stream: ${win.lane} won in ${win.tookMs}ms")
+        linkCache[vid] = System.currentTimeMillis() to win.value
+        return win.value
+    }
+
+    /** No single server may hold a lane longer than this; the race budget caps the rest. */
+    private const val LANE_TIMEOUT_MS = 25_000L
+
+    /**
+     * The racers. [full] = a real tap (everything); otherwise a background prefetch,
+     * which only uses the cheap fast engines so it never floods the network or trips
+     * a rate limit before the user even taps.
+     */
+    private fun streamLanes(vid: String, full: Boolean): List<Race.Lane<Resolved>> {
+        val out = ArrayList<Race.Lane<Resolved>>()
+        fun add(name: String, timeout: Long = LANE_TIMEOUT_MS, run: () -> Resolved?) {
+            if (!BackendHealth.isParked(name)) out.add(Race.Lane(name, timeout, run))
+        }
+        if (cobaltUrl.isNotBlank()) add("My cobalt") { cobalt(vid) }
+        add("cnv.cx") { cnvcx(vid) }
+        add("Mp3Juice") { worker(vid) }
+        if (!full) return out
+        if (customServer.isNotBlank()) add("My server") { customExtractor(vid) }
+        add("cnvmp3") { cnvmp3(vid) }
+        Registry.extractServers().forEach { base -> add("extract ${host(base)}") { extractFrom(base, vid) } }
+        Registry.piped().take(6).forEach { base -> add("Piped ${host(base)}", 15_000L) { pipedOne(base, vid) } }
+        Registry.invidious().take(4).forEach { base -> add("Invidious ${host(base)}", 15_000L) { invidiousOne(base, vid) } }
+        return out
+    }
+
+    private fun host(url: String): String = runCatching { java.net.URL(url).host }.getOrDefault(url)
+
+    private val inflight = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Future<Resolved?>>()
+    private val prefetchPool = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "prefetch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
 
     /** Warm the cache in the background so the next tap plays instantly. */
     fun prefetch(vid: String) {
-        if (vid.isBlank() || linkCache.containsKey(vid)) return
-        Thread {
-            runCatching { resolveForStream(vid, budgetSec = 25) }
-        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+        if (vid.isBlank() || linkCache.containsKey(vid) || inflight.containsKey(vid)) return
+        val task = java.util.concurrent.FutureTask<Resolved?> {
+            try {
+                Race.first(streamLanes(vid, full = false), budgetMs = 20_000)?.value
+                    ?.also { linkCache[vid] = System.currentTimeMillis() to it }
+            } finally {
+                inflight.remove(vid)
+            }
+        }
+        if (inflight.putIfAbsent(vid, task) == null) prefetchPool.execute(task)
     }
 
     /** Drop a cached link that turned out to be dead. */
@@ -333,6 +384,46 @@ object Resolver {
     }
 
     // -------------------------------------------------------------- Piped
+
+    /** One Piped mirror, for the streaming race (each mirror races on its own lane). */
+    private fun pipedOne(base: String, vid: String): Resolved? {
+        val j = Net.getJson("$base/streams/$vid", 9000) ?: return null
+        if (j.has("error")) return null
+        val arr = j.optJSONArray("audioStreams") ?: return null
+        var best: JSONObject? = null
+        var bestScore = -1
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val container = o.optString("container", "").lowercase()
+            val codec = o.optString("codec", "").lowercase()
+            val bonus = if (container.contains("m4a") || container.contains("mp4") ||
+                codec.contains("aac") || codec.contains("mp4a")
+            ) 1_000_000 else 0
+            val score = bonus + o.optInt("bitrate", 0)
+            if (score > bestScore) { bestScore = score; best = o }
+        }
+        val url = best?.optString("url", "")?.ifBlank { null } ?: return null
+        if (!Net.probeForAudio(url, null, 8000)) return null
+        val container = best.optString("container", "m4a").lowercase()
+        val ext = if (container.contains("webm") || container.contains("opus")) "webm" else "m4a"
+        return Resolved(url, ext, "Piped", null, j.optString("title", "").ifBlank { null })
+    }
+
+    /** One Invidious instance, for the streaming race. */
+    private fun invidiousOne(base: String, vid: String): Resolved? {
+        val c = "$base/latest_version?id=$vid&itag=140&local=true"
+        return if (Net.probeForAudio(c, null, 10000)) Resolved(c, "m4a", "Invidious", null) else null
+    }
+
+    /** A server from the registry's `extractServers`: same API as "My server". */
+    private fun extractFrom(base: String, vid: String): Resolved? {
+        val j = Net.getJson("${base.trimEnd('/')}/extract?v=$vid", 20000) ?: return null
+        val url = j.optString("url", "").ifBlank { return null }
+        val ext = j.optString("ext", "m4a").ifBlank { "m4a" }
+        if (!Net.probeForAudio(url, null, 10000)) return null
+        return Resolved(url, ext, "extract", null, j.optString("title", "").ifBlank { null })
+    }
+
 
     private fun pipedAudio(vid: String): Resolved? {
         for (base in Registry.piped().take(8)) {
