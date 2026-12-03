@@ -10,6 +10,7 @@ import com.ahmedsoliman.asmusic.core.PlayerController
 import com.ahmedsoliman.asmusic.core.Prefs
 import com.ahmedsoliman.asmusic.core.Registry
 import com.ahmedsoliman.asmusic.core.Resolver
+import com.ahmedsoliman.asmusic.core.CrashLog
 import kotlin.concurrent.thread
 
 class AsMusicApp : Application() {
@@ -130,6 +131,8 @@ class AsMusicApp : Application() {
         follow = com.ahmedsoliman.asmusic.core.Follow(this)
         ai = AiCore(this)
         player.aiForRadio = ai
+        // "Keep what I keep playing": quietly skip songs the library already has
+        player.onAutoKeep = { r -> runCatching { if (!downloads.isOwned(r)) downloads.enqueue(r) } }
         com.ahmedsoliman.asmusic.core.Albums.override = { id -> library.tag(id, "album") }
         // the artist dictionary (Arabic/English spellings) feeds the duplicate check
         com.ahmedsoliman.asmusic.core.DupMatch.aliases = { name ->
@@ -176,29 +179,53 @@ class AsMusicApp : Application() {
         private const val SAFE_WINDOW_MS = 10L * 60 * 1000
     }
 
-    /** Switches the equalizer to the chosen Bluetooth preset while headphones are connected. */
+    /**
+     * Each output gets its own equalizer: the car, Bluetooth headphones and wired / USB-C
+     * headphones can each have a preset (Settings → Sound), switched in and out by
+     * themselves as they connect. The phone speaker keeps the user's main preset, which
+     * is saved while an output preset stands in for it, even across a restart.
+     */
     private fun watchBluetooth() = runCatching {
         val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-        var before: String? = null
-        fun isBt(d: Array<android.media.AudioDeviceInfo>) = d.any {
-            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || (Build.VERSION.SDK_INT >= 31 && it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)
-        }
         am.registerAudioDeviceCallback(object : android.media.AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(d: Array<android.media.AudioDeviceInfo>) {
-                val n = prefs.btEq.value
-                if (n.isNotBlank() && isBt(d)) {
-                    if (before == null) before = prefs.eq.value.name
-                    prefs.setEq(com.ahmedsoliman.asmusic.core.EqPreset.from(n)); runCatching { player.applyAudioSettings() }
-                }
-            }
-            override fun onAudioDevicesRemoved(d: Array<android.media.AudioDeviceInfo>) {
-                val b = before
-                if (b != null && isBt(d)) {
-                    prefs.setEq(com.ahmedsoliman.asmusic.core.EqPreset.from(b)); before = null
-                    runCatching { player.applyAudioSettings() }
-                }
-            }
+            override fun onAudioDevicesAdded(d: Array<android.media.AudioDeviceInfo>) { refreshOutputEq() }
+            override fun onAudioDevicesRemoved(d: Array<android.media.AudioDeviceInfo>) { refreshOutputEq() }
         }, android.os.Handler(mainLooper))
+    }
+
+    /** Re-checks what is playing the sound and applies its preset. Main thread. */
+    fun refreshOutputEq() {
+        runCatching {
+            val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            val bt = outs.any {
+                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    (Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                        it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))
+            }
+            val wired = outs.any {
+                it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+            val car = bt && runCatching { com.ahmedsoliman.asmusic.core.CarBluetooth.connectedNow(this) }.getOrDefault(false)
+            val out = com.ahmedsoliman.asmusic.core.OutputEq.output(car, bt, wired)
+            val target = com.ahmedsoliman.asmusic.core.OutputEq.pick(out, prefs.carEq.value, prefs.btEq.value, prefs.wiredEq.value)
+            val before = prefs.eqBefore
+            if (target != null) {
+                if (before.isBlank()) prefs.eqBefore = prefs.eq.value.name
+                if (prefs.eq.value.name != target) {
+                    prefs.setEq(com.ahmedsoliman.asmusic.core.EqPreset.from(target))
+                    runCatching { player.applyAudioSettings() }
+                    CrashLog.note("eq: $out → $target")
+                }
+            } else if (before.isNotBlank()) {
+                prefs.eqBefore = ""
+                prefs.setEq(com.ahmedsoliman.asmusic.core.EqPreset.from(before))
+                runCatching { player.applyAudioSettings() }
+                CrashLog.note("eq: $out → back to $before")
+            }
+        }.onFailure { CrashLog.note("output eq failed: ${it.message}") }
     }
 
     /** Failed downloads restart by themselves when the connection comes back. */

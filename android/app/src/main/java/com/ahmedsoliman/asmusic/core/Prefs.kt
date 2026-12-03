@@ -84,6 +84,30 @@ class Prefs(ctx: Context) {
     val btEq: StateFlow<String> = _btEq
     fun setBtEq(v: String) { _btEq.value = v; p.edit().putString("bt_eq", v).apply() }
 
+    private val _carEq = MutableStateFlow(p.getString("car_eq", "") ?: "")
+    /** Preset for the car's Bluetooth ("" = use the Bluetooth preset). */
+    val carEq: StateFlow<String> = _carEq
+    fun setCarEq(v: String) { _carEq.value = v; p.edit().putString("car_eq", v).apply() }
+
+    private val _wiredEq = MutableStateFlow(p.getString("wired_eq", "") ?: "")
+    /** Preset for wired / USB-C headphones ("" = off). */
+    val wiredEq: StateFlow<String> = _wiredEq
+    fun setWiredEq(v: String) { _wiredEq.value = v; p.edit().putString("wired_eq", v).apply() }
+
+    /** The user's own main preset while an output preset has replaced it (survives a restart). */
+    var eqBefore: String
+        get() = p.getString("eq_before", "") ?: ""
+        set(v) { p.edit().putString("eq_before", v).apply() }
+
+    private val _autoKeep = MutableStateFlow(p.getBoolean("auto_keep", false))
+    /** Download a song by itself after it was streamed [autoKeepPlays] times. */
+    val autoKeep: StateFlow<Boolean> = _autoKeep
+    fun setAutoKeep(v: Boolean) { _autoKeep.value = v; p.edit().putBoolean("auto_keep", v).apply() }
+
+    private val _autoKeepPlays = MutableStateFlow(p.getInt("auto_keep_plays", 3).coerceIn(2, 10))
+    val autoKeepPlays: StateFlow<Int> = _autoKeepPlays
+    fun setAutoKeepPlays(v: Int) { _autoKeepPlays.value = v.coerceIn(2, 10); p.edit().putInt("auto_keep_plays", v.coerceIn(2, 10)).apply() }
+
     private val _loudness = MutableStateFlow(p.getInt("loudness", 0))   // 0..10 dB
     val loudness: StateFlow<Int> = _loudness
 

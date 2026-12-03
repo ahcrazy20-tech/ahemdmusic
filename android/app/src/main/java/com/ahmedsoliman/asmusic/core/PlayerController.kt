@@ -290,6 +290,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     applyVolumeCurve()
                     resyncCurrent()
                     if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
+                    if (_streaming.value && keepCountedToken != listenToken && _position.value >= AutoKeep.MIN_LISTEN_MS) countListen()
                     runCatching {
                         com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, _position.value, _duration.value, true)
                     }
@@ -537,7 +538,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         scope.launch {
             kotlinx.coroutines.flow.combine(_current, _isPlaying, _shuffle, _repeat, _streaming) { c, p, s, r, st ->
                 WidgetKey(c?.id, c?.title, p, s, r, st)
-            }.collect { com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx) }
+            }.collect {
+                com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
+                com.ahmedsoliman.asmusic.widget.PlayTile.refresh(ctx)
+            }
         }
         // A cover that finishes loading after the song started used to leave the widget
         // on the music-note placeholder until something else changed.
@@ -586,8 +590,32 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     @Volatile private var streamGen = 0
     private var streamJob: kotlinx.coroutines.Job? = null
 
+    // ------------------------------------------------------- auto-keep
+
+    /** Called on the main thread when a streamed song earned its download (see [AutoKeep]). */
+    var onAutoKeep: ((SearchResult) -> Unit)? = null
+    private val keepStore by lazy { AutoKeepStore(ctx) }
+    /** One per fresh tap (a retry after a dead link keeps it), so a listen counts once. */
+    private var listenToken = 0
+    private var keepCountedToken = -1
+
+    private fun countListen() {
+        keepCountedToken = listenToken
+        if (!prefs.autoKeep.value) return
+        val r = currentStreamResult ?: return
+        if (r.vid.isBlank() && r.directUrl == null) return
+        runCatching {
+            val key = AutoKeep.key(r.vid, r.title, r.artist)
+            if (keepStore.listen(key, prefs.autoKeepPlays.value)) {
+                CrashLog.note("auto-keep: \"${r.title}\" streamed ${prefs.autoKeepPlays.value}× — downloading")
+                onAutoKeep?.invoke(r)
+            }
+        }.onFailure { CrashLog.note("auto-keep failed: ${it.message}") }
+    }
+
     private fun startStream(result: SearchResult, attempt: Int = 0) {
         _streaming.value = true
+        if (attempt == 0) listenToken++
         streamAttempt = attempt
         val gen = ++streamGen
         streamJob?.cancel()
