@@ -275,9 +275,33 @@ fun SettingsScreen(app: AsMusicApp) {
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(selected = btEq.isBlank(), onClick = { app.prefs.setBtEq("") }, label = { Text("Off") })
+                FilterChip(selected = btEq.isBlank(), onClick = { app.prefs.setBtEq(""); app.refreshOutputEq() }, label = { Text("Off") })
                 listOf(EqPreset.BT_BUDS, EqPreset.BT_OVER_EAR, EqPreset.BASS, EqPreset.VOCAL, EqPreset.LOUDNESS).forEach { p ->
-                    FilterChip(selected = btEq == p.name, onClick = { app.prefs.setBtEq(p.name) }, label = { Text(p.label) })
+                    FilterChip(selected = btEq == p.name, onClick = { app.prefs.setBtEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
+                }
+            }
+
+            val carEq by app.prefs.carEq.collectAsState()
+            Text("Car preset (your car's Bluetooth, set in Car mode)", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = carEq.isBlank(), onClick = { app.prefs.setCarEq(""); app.refreshOutputEq() }, label = { Text("Same as Bluetooth") })
+                listOf(EqPreset.BASS, EqPreset.LOUDNESS, EqPreset.ARABIC, EqPreset.VOCAL, EqPreset.HIPHOP, EqPreset.FLAT).forEach { p ->
+                    FilterChip(selected = carEq == p.name, onClick = { app.prefs.setCarEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
+                }
+            }
+
+            val wiredEq by app.prefs.wiredEq.collectAsState()
+            Text("Wired / USB-C headphones preset", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = wiredEq.isBlank(), onClick = { app.prefs.setWiredEq(""); app.refreshOutputEq() }, label = { Text("Off") })
+                listOf(EqPreset.BASS, EqPreset.VOCAL, EqPreset.ARABIC, EqPreset.TREBLE, EqPreset.LOUDNESS, EqPreset.FLAT).forEach { p ->
+                    FilterChip(selected = wiredEq == p.name, onClick = { app.prefs.setWiredEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
                 }
             }
 
@@ -487,6 +511,26 @@ fun SettingsScreen(app: AsMusicApp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Wi-Fi only", "Wait for Wi-Fi to download", Modifier.weight(1f))
                 Switch(checked = wifiOnly, onCheckedChange = { app.prefs.setWifiOnly(it) })
+            }
+            run {
+                val autoKeep by app.prefs.autoKeep.collectAsState()
+                val keepPlays by app.prefs.autoKeepPlays.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingText(
+                        "Keep what I keep playing",
+                        "A song you stream online $keepPlays times in a month is downloaded by itself, so it plays offline",
+                        Modifier.weight(1f)
+                    )
+                    Switch(checked = autoKeep, onCheckedChange = { app.prefs.setAutoKeep(it) })
+                }
+                if (autoKeep) Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(2, 3, 5).forEach { n ->
+                        FilterChip(selected = keepPlays == n, onClick = { app.prefs.setAutoKeepPlays(n) }, label = { Text("After $n plays") })
+                    }
+                }
             }
             run {
                 val skipExisting by app.prefs.skipExisting.collectAsState()
