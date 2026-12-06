@@ -79,6 +79,11 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
     pendingShare?.let { sh ->
         SharedLinkDialog(app, sh) { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = null }
     }
+    // a Spotify link (or a song list) shared to Tarab from another app
+    val sharedImport by com.ahmedsoliman.asmusic.core.SpotifyImport.pendingText.collectAsState()
+    sharedImport?.let { t ->
+        ImportListDialog(app, initialText = t) { com.ahmedsoliman.asmusic.core.SpotifyImport.pendingText.value = null }
+    }
     val update by com.ahmedsoliman.asmusic.core.Updater.available.collectAsState()
     val updateDismissed by com.ahmedsoliman.asmusic.core.Updater.dismissed.collectAsState()
     update?.let { u ->
