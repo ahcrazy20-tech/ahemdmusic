@@ -4,10 +4,10 @@ Read this first. It replaces re-reading the codebase. Open a file only when you
 are about to change it. Keep this map current when you add/rename a file.
 
 ## Repo at a glance
-- `main` = old iOS app (`TrollMusicApp/`, Swift) + `backend-registry.json`. No Android code on main.
-- Android app lives under `android/` on stacked `claude/project-thread-*` branches.
-  Each PR is based on the previous one. Start from the newest claude/ branch:
-  `git for-each-ref --sort=-committerdate refs/remotes/origin/claude`.
+- `main` = everything: the Android app under `android/` (all PRs up to #24 merged
+  on 2026-12-06) plus the old iOS app (`TrollMusicApp/`, Swift) + `backend-registry.json`.
+- Start new work from `main` on a `claude/` branch and open the PR against `main`
+  (no more stacking). A push to `main` or `claude/**` builds and releases.
 - `backend-registry.json` (root, read from **main** by the app): mirror lists +
   `extractServers`. Editing it on main changes servers without a new APK.
 - `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI.
@@ -15,7 +15,7 @@ are about to change it. Keep this map current when you add/rename a file.
 - Root `*.md` files (UPGRADES, PACK_*, SETUP_ONCE...) are old iOS notes.
 
 ## Build / release (important)
-- `.github/workflows/android.yml`: on push to `claude/**` touching `android/**`
+- `.github/workflows/android.yml`: on push to `main` or `claude/**` touching `android/**`
   (or the workflow file): unit tests → `assembleRelease` → uploads APK +
   `update.json` to GitHub release **tarab-latest**. versionCode = 100 + run number.
 - **Every such push is a release**: the app self-updates from tarab-latest (`core/Updater.kt`).
