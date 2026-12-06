@@ -115,6 +115,13 @@ class MainActivity : ComponentActivity() {
 
     /** tarab:// links (from a QR code or a chat) open the shared playlist / party / request. */
     private fun handleShareLink(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) {
+            // Share → Tarab from Spotify (or a list of songs from any app) opens the importer
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                com.ahmedsoliman.asmusic.core.SpotifyImport.pendingText.value = it
+            }
+            return
+        }
         val data = intent?.dataString ?: return
         if (!data.startsWith("tarab://")) return
         com.ahmedsoliman.asmusic.core.ShareLinks.decode(data)?.let { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = it }

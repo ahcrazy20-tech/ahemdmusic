@@ -126,4 +126,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // Android's own org.json is a stub in local unit tests (SpotifyParse uses it)
+    testImplementation("org.json:json:20240303")
 }

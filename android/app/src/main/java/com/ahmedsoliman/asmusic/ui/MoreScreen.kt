@@ -55,7 +55,7 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         MoreRow(AsIcons.Mic, "Voice assistant", "Say it in Arabic or English") { sheet = "voice" }
         MoreRow(AsIcons.Search, "Identify a song", "Hold the phone near any music") { sheet = "identify" }
         MoreRow(AsIcons.Car, "Car mode", "Big buttons, trip by time or distance") { sheet = "car" }
-        MoreRow(AsIcons.Download, "Import a playlist", "From a Spotify link or a list of names") { sheet = "import" }
+        MoreRow(AsIcons.Download, "Import a playlist", "Spotify link or data file, or a list of names") { sheet = "import" }
         MoreRow(AsIcons.Sparkles, "Your taste", "Top artists, when and what you play") { sheet = "taste" }
         MoreRow(AsIcons.Chart, "Wrapped", "Your listening year") { sheet = "wrapped" }
         Group("App")

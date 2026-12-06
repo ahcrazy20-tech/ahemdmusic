@@ -61,6 +61,12 @@
                 <action android:name="android.intent.action.SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Share → Tarab: a Spotify playlist / album / song link, or a list of songs -->
+            <intent-filter android:label="Import to Tarab">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- tarab:// links: shared playlists, party queues, song requests -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

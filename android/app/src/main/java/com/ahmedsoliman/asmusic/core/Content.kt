@@ -154,13 +154,4 @@ object Content {
         .map { it.trim().replace(Regex("^[\\d]+[.)\\-\\s]+"), "").replace(Regex("^[•*\\-–]\\s*"), "").trim() }
         .filter { it.length >= 3 }.distinct().take(120)
 
-    /** Titles from a public Spotify playlist link (the web player's embed page). Null if it can't be read. */
-    fun spotifyLines(url: String): List<String>? {
-        val id = Regex("playlist/([A-Za-z0-9]+)").find(url)?.groupValues?.get(1) ?: return null
-        val html = Net.getString("https://open.spotify.com/embed/playlist/$id", 15000) ?: return null
-        val pairs = Regex("\"title\":\"([^\"]{1,120})\",\"subtitle\":\"([^\"]{0,120})\"").findAll(html)
-            .map { "${it.groupValues[2]} - ${it.groupValues[1]}".replace("\\u0026", "&").replace("\\\"", "\"") }
-            .distinct().toList()
-        return pairs.ifEmpty { null }
-    }
 }

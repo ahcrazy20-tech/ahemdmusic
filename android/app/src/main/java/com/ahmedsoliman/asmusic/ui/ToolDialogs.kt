@@ -27,67 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
-import com.ahmedsoliman.asmusic.core.Content
 import com.ahmedsoliman.asmusic.core.CrashLog
 import com.ahmedsoliman.asmusic.core.Dedupe
 import com.ahmedsoliman.asmusic.core.LibraryHealth
 import com.ahmedsoliman.asmusic.core.PlayHistory
-import com.ahmedsoliman.asmusic.core.SearchEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-
-/** Bring a playlist over: a public Spotify link, or text lines ("Artist - Title") from any app. */
-@Composable
-fun ImportListDialog(app: AsMusicApp, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("") }
-    FullSheet("Import a playlist", onClose) {
-        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "Paste a public Spotify playlist link, or the song names one per line (copy them from Anghami, YouTube Music or a spreadsheet). " +
-                    "Tarab finds each song, skips what you already have, and downloads the rest.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            OutlinedTextField(
-                value = text, onValueChange = { text = it },
-                label = { Text("Link or song list") }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp)
-            )
-            Button(enabled = !busy && text.isNotBlank(), onClick = {
-                busy = true; note = "Reading the list…"
-                scope.launch {
-                    val msg = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val t = text.trim()
-                            val lines = if (t.contains("spotify.com") && t.contains("playlist"))
-                                Content.spotifyLines(t) ?: return@runCatching "Couldn't read that Spotify link (it must be public). Paste the song names instead."
-                            else Content.linesFrom(t)
-                            if (lines.isEmpty()) return@runCatching "No songs found in that text."
-                            val pool = Executors.newFixedThreadPool(3)
-                            val found = try {
-                                pool.invokeAll(lines.map { line -> Callable { SearchEngine.search(line, budgetSec = 8).firstOrNull { it.durationSec == 0 || it.durationSec in 60..720 } } })
-                                    .mapNotNull { runCatching { it.get() }.getOrNull() }
-                            } finally { pool.shutdown() }
-                            val (added, skipped) = app.downloads.enqueueAll(found)
-                            "${lines.size} songs read · ${found.size} found · $added queued · $skipped already yours · ${lines.size - found.size} not found"
-                        }.getOrElse { "Something went wrong: ${it.message}" }
-                    }
-                    note = msg; busy = false
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Find and download") }
-            if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.primary)
-            Text(
-                "Limits: Spotify, Anghami and YouTube Music don't offer an export to apps, so private playlists can't be read, and matches are by name (the best result is picked).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
 
 /** Scan for songs that can't play and for extra copies, then repair in one tap. */
 @Composable
