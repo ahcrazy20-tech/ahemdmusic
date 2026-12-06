@@ -261,6 +261,11 @@ class AsMusicApp : Application() {
             }
         }
         runCatching { com.ahmedsoliman.asmusic.core.Backup.autoBackup(this, library, prefs, ai) }
+        runCatching {
+            // copies only songs downloaded since the last run, on its own thread
+            if (System.currentTimeMillis() - com.ahmedsoliman.asmusic.core.SongBackup.lastRun(this) > 3600_000L)
+                com.ahmedsoliman.asmusic.core.SongBackup.backupAsync(this, library, prefs, ai, onlyIfAuto = true)
+        }
         runCatching { android.os.Handler(mainLooper).post { downloads.resumeFailed() } }
         runCatching { com.ahmedsoliman.asmusic.core.Updater.checkIfDue(this) }
         runCatching { com.ahmedsoliman.asmusic.core.Sync.syncIfDue(this, library) }

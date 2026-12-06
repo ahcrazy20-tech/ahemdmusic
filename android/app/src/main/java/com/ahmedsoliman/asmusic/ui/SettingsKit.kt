@@ -160,7 +160,7 @@ fun SettingsHome(songCount: Int, aiLabel: String, themeLabel: String, onOpen: (S
         ),
         "Music" to listOf(
             NavItem("downloads", "Downloads & artists", "Quality, speed, followed artists", AsIcons.Download, Color(0xFF42A5F5)),
-            NavItem("library", "Library & backup", "Clean up, duplicates, Google Drive", AsIcons.Cloud, Color(0xFFFFA726)),
+            NavItem("library", "Library & backup", "Songs backup, clean up, duplicates, Drive", AsIcons.Cloud, Color(0xFFFFA726)),
             NavItem("stats", "Listening stats", "", AsIcons.Chart, Color(0xFF66BB6A))
         ),
         "Smart" to listOf(
@@ -211,7 +211,7 @@ private val settingsIndex = listOf(
     "Animated background" to "look", "Dark, light, AMOLED" to "look",
     "Wi-Fi only downloads" to "downloads", "Night downloads" to "downloads", "Battery saver" to "downloads",
     "Download quality" to "downloads", "Skip songs I already have" to "downloads", "Followed artists" to "downloads",
-    "Backup and restore" to "library", "Daily auto-backup folder" to "library", "Verify song info" to "library",
+    "Backup and restore" to "library", "Back up downloaded songs" to "library", "Restore songs after reinstall" to "library", "Daily auto-backup folder" to "library", "Verify song info" to "library",
     "Fix artist names" to "library", "Last.fm, Discogs, TheAudioDB keys" to "library", "Duplicates" to "library",
     "Tarab Sync" to "library", "Gemini / AI keys" to "ai", "AI model and provider" to "ai",
     "Car mode and Bluetooth" to "car", "Android Auto" to "car", "Listening stats" to "stats",

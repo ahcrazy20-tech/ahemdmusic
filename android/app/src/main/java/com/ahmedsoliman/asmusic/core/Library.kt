@@ -43,6 +43,9 @@ class Library(private val ctx: Context) {
         private val AUDIO = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "webm", "mp4", "mpga")
 
         /** Port of `MusicManager.stableID(for:)`. */
+        fun isAudio(fileName: String): Boolean =
+            fileName.substringAfterLast('.', "").lowercase() in AUDIO
+
         fun stableId(fileName: String): String =
             UUID.nameUUIDFromBytes(fileName.toByteArray()).toString()
     }

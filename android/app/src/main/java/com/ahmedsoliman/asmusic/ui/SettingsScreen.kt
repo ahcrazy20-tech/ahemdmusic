@@ -114,6 +114,30 @@ fun SettingsScreen(app: AsMusicApp) {
             }
         }
     }
+    val songBackup by com.ahmedsoliman.asmusic.core.SongBackup.state.collectAsState()
+    var songFolder by remember { mutableStateOf(com.ahmedsoliman.asmusic.core.SongBackup.folderLabel(ctx)) }
+    var songAuto by remember { mutableStateOf(com.ahmedsoliman.asmusic.core.SongBackup.auto(ctx)) }
+    val songFolderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            com.ahmedsoliman.asmusic.core.SongBackup.setFolder(ctx, uri)
+            songFolder = com.ahmedsoliman.asmusic.core.SongBackup.folderLabel(ctx)
+            com.ahmedsoliman.asmusic.core.SongBackup.backupAsync(ctx, app.library, app.prefs, app.ai)
+        }
+    }
+    val songRestorePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            com.ahmedsoliman.asmusic.core.SongBackup.restoreAsync(ctx, uri, app.library, app.prefs) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    app.player.applyAudioSettings()
+                    songFolder = com.ahmedsoliman.asmusic.core.SongBackup.folderLabel(ctx)
+                }
+            }
+        }
+    }
     var keyStatus by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
@@ -591,7 +615,43 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         if (page == "library") {
-        SectionHeader("Backup & restore")
+        SectionHeader("Songs backup")
+        Text(
+            "Downloaded songs live inside Tarab's own storage, so uninstalling the app or clearing its data deletes them. " +
+                "Copy them to a folder on the phone or SD card (for example Music/Tarab backup) and they survive; restore them from there after reinstalling.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+        MenuRowPadded(
+            if (songFolder == null) "Choose a folder and back up songs" else "Songs folder: $songFolder (change)"
+        ) { songFolderPicker.launch(null) }
+        if (songFolder != null) {
+            MenuRowPadded(if (songBackup.running) "Backing up…" else "Back up songs now") {
+                com.ahmedsoliman.asmusic.core.SongBackup.backupAsync(ctx, app.library, app.prefs, app.ai)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp)) {
+                SettingText("Back up new songs automatically", "New downloads are copied when you open Tarab", Modifier.weight(1f))
+                Switch(checked = songAuto, onCheckedChange = {
+                    songAuto = it; com.ahmedsoliman.asmusic.core.SongBackup.setAuto(ctx, it)
+                })
+            }
+        }
+        MenuRowPadded("Restore songs from a backup folder") { songRestorePicker.launch(null) }
+        if (songBackup.running && songBackup.total > 0) {
+            LinearProgressIndicator(
+                progress = { songBackup.done.toFloat() / songBackup.total },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+        }
+        if (songBackup.message.isNotBlank()) Text(
+            songBackup.message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        SectionHeader("Playlists & settings backup")
         MenuRowPadded("Back up to Google Drive") {
             runCatching { com.ahmedsoliman.asmusic.core.Backup.shareToDrive(ctx, app.library, app.prefs, app.ai) }
                 .onFailure { backupNote = "Could not create the backup" }
