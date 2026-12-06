@@ -14,6 +14,17 @@ object Net {
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/122.0.0.0 Mobile Safari/537.36"
 
+    /**
+     * Some stream hosts refuse requests without their own site as Referer (a cnv.cx
+     * tunnel answers 403). Shared by the player and the cast server's proxy.
+     */
+    fun streamReferer(host: String): String? = when {
+        host.contains("yt-dl.click") || host.contains("cnv.cx") -> "https://mp3youtube.cc/"
+        host.contains("cnvmp3") -> "https://cnvmp3.com/"
+        host.contains("sndcdn") || host.contains("soundcloud") -> "https://soundcloud.com/"
+        else -> null
+    }
+
     fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null): String? {
         var c: HttpURLConnection? = null
         return try {

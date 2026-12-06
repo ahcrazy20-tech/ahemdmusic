@@ -107,6 +107,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** While casting, the phone's volume keys turn the TV / speaker up and down. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val link = (application as AsMusicApp).player.cast
+            if (link != null && link.stepVolume(keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)) return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleVoiceIntent(intent, application as AsMusicApp)

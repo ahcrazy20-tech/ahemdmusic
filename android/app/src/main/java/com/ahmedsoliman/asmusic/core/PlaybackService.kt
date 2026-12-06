@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
+import kotlinx.coroutines.launch
 
 /**
  * Background playback, lock-screen / Now Bar controls **and Android Auto**.
@@ -56,40 +57,58 @@ class PlaybackService : MediaLibraryService() {
          * car hid Next — which is exactly what the screenshot showed. This wrapper
          * always advertises next/previous and routes them to the real queue logic.
          */
-        val carPlayer = object : androidx.media3.common.ForwardingPlayer(app.player.player) {
-            override fun getAvailableCommands(): androidx.media3.common.Player.Commands =
-                super.getAvailableCommands().buildUpon()
-                    .add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT)
-                    .add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
-                    .add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .add(androidx.media3.common.Player.COMMAND_SET_SHUFFLE_MODE)
-                    .add(androidx.media3.common.Player.COMMAND_SET_REPEAT_MODE)
-                    .build()
-
-            override fun isCommandAvailable(command: Int): Boolean = when (command) {
-                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT,
-                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS,
-                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-                androidx.media3.common.Player.COMMAND_SET_SHUFFLE_MODE,
-                androidx.media3.common.Player.COMMAND_SET_REPEAT_MODE -> true
-                else -> super.isCommandAvailable(command)
-            }
-
-            override fun hasNextMediaItem(): Boolean = true
-            override fun hasPreviousMediaItem(): Boolean = true
-            override fun seekToNext() = app.player.next()
-            override fun seekToNextMediaItem() = app.player.next()
-            override fun seekToPrevious() = app.player.previous()
-            override fun seekToPreviousMediaItem() = app.player.previous()
-        }
-
+        val carPlayer = wrap(app.player.player)
         session = MediaLibrarySession.Builder(this, carPlayer, LibraryCallback())
             .setSessionActivity(openApp)
             .setCustomLayout(customLayout())
             .build()
+
+        // Casting: the notification, lock screen, Bluetooth and volume follow the TV.
+        kotlinx.coroutines.CoroutineScope(
+            castJob + kotlinx.coroutines.Dispatchers.Main + CrashLog.handler("cast session")
+        ).also { sc ->
+            app.player.cast?.let { link ->
+                sc.launch {
+                    link.sessionPlayer.collect { cp ->
+                        runCatching { session?.player = wrap(cp ?: app.player.player) }
+                            .onFailure { CrashLog.note("cast: session swap failed ${it.message}") }
+                    }
+                }
+            }
+        }
     }
+
+    private val castJob = kotlinx.coroutines.SupervisorJob()
+
+    private fun wrap(target: androidx.media3.common.Player) = object : androidx.media3.common.ForwardingPlayer(target) {
+        override fun getAvailableCommands(): androidx.media3.common.Player.Commands =
+            super.getAvailableCommands().buildUpon()
+                .add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT)
+                .add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .add(androidx.media3.common.Player.COMMAND_SET_SHUFFLE_MODE)
+                .add(androidx.media3.common.Player.COMMAND_SET_REPEAT_MODE)
+                .build()
+
+        override fun isCommandAvailable(command: Int): Boolean = when (command) {
+            androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT,
+            androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS,
+            androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            androidx.media3.common.Player.COMMAND_SET_SHUFFLE_MODE,
+            androidx.media3.common.Player.COMMAND_SET_REPEAT_MODE -> true
+            else -> super.isCommandAvailable(command)
+        }
+
+        override fun hasNextMediaItem(): Boolean = true
+        override fun hasPreviousMediaItem(): Boolean = true
+        override fun seekToNext() = app.player.next()
+        override fun seekToNextMediaItem() = app.player.next()
+        override fun seekToPrevious() = app.player.previous()
+        override fun seekToPreviousMediaItem() = app.player.previous()
+    }
+
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
@@ -105,6 +124,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        castJob.cancel()
         CrashLog.note("playback service destroyed")
         session?.run { release() }
         session = null

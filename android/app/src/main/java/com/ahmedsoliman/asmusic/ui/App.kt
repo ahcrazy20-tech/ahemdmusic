@@ -523,12 +523,13 @@ private fun MiniPlayer(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
+                    val castOn = app.player.cast?.status?.collectAsState()?.value
                     Text(
-                        song.artist,
+                        if (castOn != null && !castOn.connecting) "${song.artist} · on ${castOn.device}" else song.artist,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (castOn != null) accent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (onSave != null) IconButton(onClick = onSave) {
