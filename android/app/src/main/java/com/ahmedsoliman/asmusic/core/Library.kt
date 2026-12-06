@@ -209,6 +209,7 @@ class Library(private val ctx: Context) {
         val s = _favorites.value.toMutableSet()
         if (!s.add(song.id)) s.remove(song.id)
         _favorites.value = s
+        TasteStore.invalidate()
         saveMeta()
     }
 

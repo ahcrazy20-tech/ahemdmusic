@@ -104,6 +104,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
     val wideArtists by ArtistDiscovery.list.collectAsState()
     var forgotten by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>>(emptyList()) }
     var unplayed by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>>(emptyList()) }
+    var rightNow by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>>(emptyList()) }
     LaunchedEffect(songs.size) {
         delay(800)
         val shelves = withContext(Dispatchers.Default) {
@@ -112,6 +113,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         }
         forgotten = shelves.first
         unplayed = shelves.second
+        rightNow = withContext(Dispatchers.Default) { runCatching { ForYou.rightNow(app.library) }.getOrDefault(emptyList()) }
     }
     // Seeing the feed clears its "new" marks (and the notification count).
     LaunchedEffect(rawReleases.count { it.fresh }) {
@@ -290,6 +292,10 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         }
 
         ArtistSuggestionsRow(app) { note = it }
+        if (rightNow.isNotEmpty()) SongShelf(
+            app, "Right now · " + com.ahmedsoliman.asmusic.core.TasteModel.PART_NAMES[com.ahmedsoliman.asmusic.core.TasteStore.partNow()].replaceFirstChar { it.uppercase() },
+            "What you finish and replay at this time of day", rightNow
+        )
         if (forgotten.isNotEmpty()) SongShelf(app, "Forgotten favourites", "Songs you loved and haven't played in a month", forgotten)
 
         val f = feed
