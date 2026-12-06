@@ -19,6 +19,8 @@ import java.util.Locale
 object CrashLog {
 
     private const val MAX_CHARS = 24_000
+    /** The file may grow to this before it is cut back to [MAX_CHARS]. */
+    private const val TRIM_AT_BYTES = 64_000L
 
     /** Run (best effort) just before the process dies from a crash. */
     @Volatile var onCrash: (() -> Unit)? = null
@@ -52,6 +54,73 @@ object CrashLog {
         header = "Tarab $version · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · " +
             "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
         note("app started · $version")
+        appCtx = ctx.applicationContext
+        io.execute { runCatching { recordExitReasons(ctx.applicationContext) } }
+    }
+
+    private var appCtx: Context? = null
+
+    /**
+     * The uncaught-exception handler can't see everything: a freeze (ANR), a native
+     * crash, Samsung/Xiaomi battery savers and low-memory kills end the process with no
+     * Java exception at all. Android 11+ keeps a record of why each run ended; every new
+     * one is copied into the log on the next start (once, tracked in exit_seen.txt).
+     */
+    private fun recordExitReasons(ctx: Context) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
+        val seenFile = File(ctx.filesDir, "exit_seen.txt")
+        val seen = runCatching { seenFile.readText().trim().toLong() }.getOrDefault(0L)
+        val exits = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)
+            .filter { it.timestamp > seen }
+            .sortedBy { it.timestamp }
+        if (exits.isEmpty()) return
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        for (e in exits) {
+            val label = ReportText.exitReasonLabel(e.reason)
+            val mem = if (e.pss > 0) " · ${e.pss / 1024} MB in use" else ""
+            val line = StringBuilder("exit: $label at ${fmt.format(Date(e.timestamp))}$mem")
+            e.description?.takeIf { it.isNotBlank() }?.let { line.append(" · ").append(it.take(160)) }
+            // a freeze comes with the main thread's stack: the line that hung
+            if (e.reason == android.app.ApplicationExitInfo.REASON_ANR) runCatching {
+                e.traceInputStream?.bufferedReader()?.use { r ->
+                    val main = r.lineSequence().dropWhile { !it.startsWith("\"main\"") }.take(14).toList()
+                    if (main.isNotEmpty()) line.append("\n   ").append(main.joinToString("\n   "))
+                }
+            }
+            if (ReportText.exitIsProblem(e.reason)) append(line.toString())
+        }
+        seenFile.writeText(exits.last().timestamp.toString())
+    }
+
+    /** Phone settings that decide whether Tarab gets killed in the background. */
+    private fun health(): String = buildString {
+        val ctx = appCtx ?: return@buildString
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        runCatching { append("Battery optimisation: ").append(if (pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true) "off (Unrestricted) ✓" else "ON — may stop music/downloads").append('\n') }
+        runCatching { if (pm?.isPowerSaveMode == true) append("Battery saver: ON\n") }
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            runCatching { if (am?.isBackgroundRestricted == true) append("Background: RESTRICTED by the user\n") }
+            runCatching {
+                val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager
+                val b = usm?.appStandbyBucket ?: 0
+                val name = when {
+                    b <= 10 -> "active"; b <= 20 -> "working set"; b <= 30 -> "frequent"; b <= 40 -> "rare"; else -> "restricted"
+                }
+                append("Standby bucket: $name ($b)\n")
+            }
+        }
+        runCatching {
+            val mi = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+            append("RAM free: ${mi.availMem / 1_048_576} MB of ${mi.totalMem / 1_048_576} MB${if (mi.lowMemory) " (LOW)" else ""}\n")
+        }
+        runCatching { append("Storage free: ${ctx.filesDir.usableSpace / 1_048_576} MB\n") }
+        runCatching {
+            val log = read()
+            val t = ReportText.tally(log)
+            append("In this log: ${t.crashes} crashes · ${t.freezes} freezes · ${t.kills} system kills · ${t.caught} caught errors\n")
+        }
     }
 
     /** The crash from the previous run that has not been shown yet, or null. */
@@ -60,12 +129,16 @@ object CrashLog {
 
     fun dismissPending() { runCatching { if (::pending.isInitialized) pending.delete() } }
 
-    /** Everything a developer needs in one text: build, phone, the last crash, the log. */
-    fun report(): String = buildString {
+    /**
+     * Everything a developer needs in one text: build, phone, background settings, the
+     * last crash, the log. Stream links, keys and e-mails are blanked out first.
+     */
+    fun report(): String = ReportText.redact(buildString {
         append("Tarab crash report\n").append(header).append("\n\n")
+        health().takeIf { it.isNotBlank() }?.let { append("PHONE\n").append(it).append('\n') }
         pendingCrash()?.let { append("LAST CRASH\n").append(it).append("\n\n") }
         append("LOG\n").append(read())
-    }
+    })
 
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "log-io").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
@@ -77,11 +150,16 @@ object CrashLog {
         io.execute { runCatching { append("· $line") } }
     }
 
+    /**
+     * Adds one entry at the end of the file. It used to read and rewrite the whole
+     * 24 KB file for every line (dozens of times a minute while streaming); now it
+     * appends, and only cuts the file back once it passes [TRIM_AT_BYTES].
+     */
+    @Synchronized
     private fun append(body: String) {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        val existing = if (file.exists()) file.readText() else ""
-        val merged = (existing + "[$stamp] $body\n").takeLast(MAX_CHARS)
-        file.writeText(merged)
+        file.appendText("[$stamp] $body\n")
+        if (file.length() > TRIM_AT_BYTES) file.writeText(ReportText.trimTail(file.readText(), MAX_CHARS))
     }
 
     /**
@@ -101,7 +179,14 @@ object CrashLog {
     fun setForeground(visible: Boolean) {
         foreground = visible
         if (visible) synchronized(fgLock) { fgLock.notifyAll() }
+        runCatching { onForegroundChanged?.invoke() }
     }
+
+    /** True while any Tarab screen is visible. */
+    val isForeground: Boolean get() = foreground
+
+    /** Lets the player speed its progress ticker up the moment a screen appears. */
+    @Volatile var onForegroundChanged: (() -> Unit)? = null
 
     fun startWatchdog() {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -144,12 +229,26 @@ object CrashLog {
         }
 
     fun read(): String =
-        if (::file.isInitialized && file.exists()) file.readText().trim() else "No log yet."
+        if (::file.isInitialized && file.exists()) ReportText.trimTail(file.readText(), MAX_CHARS).trim() else "No log yet."
 
     fun hasCrash(): Boolean = read().contains("CRASH on thread")
 
     fun clear() = runCatching { if (::file.isInitialized) file.writeText(""); dismissPending() }
 
-    /** Shares [report] through any app (WhatsApp, Gmail, …); returns false if none. */
-    fun share(ctx: Context): Boolean = ShareKit.shareText(ctx, report(), "Share crash report").isSuccess
+    /**
+     * Shares [report] through any app (WhatsApp, Gmail, Drive…) as a .txt file, so a
+     * long log is never cut off by a chat app; plain text if the file can't be made.
+     * Returns false if no app can receive it.
+     */
+    fun share(ctx: Context): Boolean {
+        val text = report()
+        val asFile = runCatching {
+            val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date())
+            val f = File(ShareKit.shareDir(ctx), "tarab-report-$stamp.txt")
+            ShareKit.shareDir(ctx).listFiles { x -> x.name.startsWith("tarab-report-") }?.forEach { it.delete() }
+            f.writeText(text)
+            ShareKit.shareFile(ctx, f, "text/plain", "Tarab crash report", "Share crash report").getOrThrow()
+        }
+        return asFile.isSuccess || ShareKit.shareText(ctx, text, "Share crash report").isSuccess
+    }
 }

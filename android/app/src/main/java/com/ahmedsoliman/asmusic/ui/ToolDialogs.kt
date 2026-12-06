@@ -165,10 +165,15 @@ fun TasteDialog(app: AsMusicApp, onClose: () -> Unit) {
 @Composable
 fun AppHealthDialog(onClose: () -> Unit) {
     var log by remember { mutableStateOf(CrashLog.read()) }
-    val crashes = Regex("CRASH on thread").findAll(log).count()
+    val t = com.ahmedsoliman.asmusic.core.ReportText.tally(log)
     FullSheet("App health", onClose) {
         Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$crashes crashes recorded on this phone. This log never leaves the device.", fontWeight = FontWeight.SemiBold)
+            Text("${t.crashes} crashes · ${t.freezes} freezes · ${t.kills} times stopped by the phone", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Kept on this phone only. \"Share report\" sends a .txt file to whoever you pick; stream links and keys are blanked out." +
+                    if (t.kills > 0) "\nStopped by the phone? Settings → Keep running in the background → Unrestricted." else "",
+                style = MaterialTheme.typography.bodySmall
+            )
             val hctx = androidx.compose.ui.platform.LocalContext.current
             val hclip = androidx.compose.ui.platform.LocalClipboardManager.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
