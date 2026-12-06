@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.ahmedsoliman.asmusic.ui
 
@@ -38,8 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,6 +118,11 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
     var showLyrics by remember { mutableStateOf(false) }
     var showKaraoke by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
+    var pickPlaylist by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    if (showMore) PlayerMoreSheet(app, s, streaming, onDismiss = { showMore = false }, onPlaylist = { showMore = false; pickPlaylist = true }, onClosePlayer = onClose)
+    if (pickPlaylist) PlaylistPickerSheet(app, s) { pickPlaylist = false }
     if (showKaraoke) KaraokeDialog(app) { showKaraoke = false }
     if (showEdit) AudioEditDialog(app, s) { showEdit = false }
 
@@ -166,12 +169,18 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 var favTick by remember { mutableStateOf(0) }
                 val favScale by animateFloatAsState(if (favTick % 2 == 1) 1.35f else 1f, spring(Spring.DampingRatioHighBouncy), label = "fav",
                     finishedListener = { if (favTick % 2 == 1) favTick++ })
-                IconButton(enabled = !streaming, onClick = { app.library.toggleFavorite(s); favTick++ }) {
+                IconButton(enabled = !streaming, onClick = {
+                    app.library.toggleFavorite(s); favTick++
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                }) {
                     Icon(
                         AsIcons.Heart, "Favourite",
                         tint = if (fav) accent else Color.White.copy(alpha = 0.7f),
                         modifier = Modifier.size(26.dp).graphicsLayer { scaleX = favScale; scaleY = favScale }
                     )
+                }
+                IconButton(onClick = { showMore = true }) {
+                    Icon(AsIcons.More, "More", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(24.dp))
                 }
             }
 
@@ -202,6 +211,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                                                     abs(dy) > abs(dx) && dy > 220f -> onClose()
                                                     abs(dx) > 160f -> {
                                                         val dir = if (dx < 0) -1f else 1f
+                                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                                         dragX.animateTo(dir * 1400f, tween(220))
                                                         // RTL-neutral: swipe left = next, right = previous
                                                         if (dir < 0) app.player.next() else app.player.previous()
@@ -234,15 +244,24 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
 
             // ---- title
             Spacer(Modifier.height(14.dp))
-            Text(
-                s.title,
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
-                textAlign = TextAlign.Center
-            )
+            AnimatedContent(
+                targetState = s.title,
+                transitionSpec = {
+                    (fadeIn(tween(320)) + androidx.compose.animation.slideInVertically(tween(320)) { it / 2 }) togetherWith
+                        (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { -it / 2 })
+                },
+                label = "title"
+            ) { title ->
+                Text(
+                    title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(),
+                    textAlign = TextAlign.Center
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 VerifiedMark(s.id, Modifier.size(18.dp))
                 Text(
@@ -264,16 +283,16 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             var dragging by remember { mutableStateOf(false) }
             var dragValue by remember { mutableStateOf(0f) }
             val total = if (duration > 0) duration.toFloat() else 1f
-            Slider(
-                value = if (dragging) dragValue else position.toFloat().coerceIn(0f, total),
-                onValueChange = { dragging = true; dragValue = it },
-                onValueChangeFinished = { app.player.seekTo(dragValue.toLong()); dragging = false },
-                valueRange = 0f..total,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = accent,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.18f)
-                )
+            SeekBar(
+                progress = if (dragging) dragValue / total else (position.toFloat() / total).coerceIn(0f, 1f),
+                accent = accent,
+                accent2 = accent2,
+                onDrag = { f -> dragging = true; dragValue = f * total },
+                onDone = { f ->
+                    app.player.seekTo((f * total).toLong()); dragging = false
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                },
+                modifier = Modifier.padding(top = 4.dp)
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatTime(if (dragging) dragValue.toLong() else position), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
@@ -486,5 +505,144 @@ fun LyricsEditDialog(song: Song, onClose: () -> Unit, onChanged: () -> Unit) {
                 androidx.compose.material3.TextButton(onClick = onClose) { Text("Cancel") }
             }
         }
+    )
+}
+
+/**
+ * Seek bar drawn by hand: a slim track that thickens and grows a glowing thumb
+ * while you drag it. Tap anywhere to jump there. Follows right-to-left layouts.
+ */
+@Composable
+private fun SeekBar(
+    progress: Float,
+    accent: Color,
+    accent2: Color,
+    onDrag: (Float) -> Unit,
+    onDone: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val drag by androidx.compose.runtime.rememberUpdatedState(onDrag)
+    val done by androidx.compose.runtime.rememberUpdatedState(onDone)
+    var active by remember { mutableStateOf(false) }
+    var local by remember { mutableStateOf(0f) }
+    val grow by animateFloatAsState(if (active) 1f else 0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "seek")
+    fun frac(x: Float, w: Int): Float {
+        val f = (x / w.coerceAtLeast(1)).coerceIn(0f, 1f)
+        return if (rtl) 1f - f else f
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .pointerInput(rtl) {
+                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    onDragStart = { o -> active = true; local = frac(o.x, size.width); drag(local) },
+                    onDragEnd = { done(local); active = false },
+                    onDragCancel = { active = false }
+                ) { ch, _ -> ch.consume(); local = frac(ch.position.x, size.width); drag(local) }
+            }
+            .pointerInput(rtl) {
+                androidx.compose.foundation.gestures.detectTapGestures { o -> done(frac(o.x, size.width)) }
+            }
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val p = progress.coerceIn(0f, 1f)
+            val h = (4.dp.toPx() + 6.dp.toPx() * grow)
+            val cy = size.height / 2
+            val r = androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2)
+            drawRoundRect(
+                Color.White.copy(alpha = 0.18f),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, cy - h / 2),
+                size = androidx.compose.ui.geometry.Size(size.width, h), cornerRadius = r
+            )
+            val fill = size.width * p
+            val x0 = if (rtl) size.width - fill else 0f
+            if (fill > 0f) drawRoundRect(
+                Brush.horizontalGradient(if (rtl) listOf(accent, accent2) else listOf(accent2, accent), startX = x0, endX = x0 + fill),
+                topLeft = androidx.compose.ui.geometry.Offset(x0, cy - h / 2),
+                size = androidx.compose.ui.geometry.Size(fill.coerceAtLeast(h), h), cornerRadius = r
+            )
+            val tx = if (rtl) size.width - fill else fill
+            val tr = 6.dp.toPx() + 3.dp.toPx() * grow
+            drawCircle(
+                Brush.radialGradient(listOf(accent.copy(alpha = 0.55f * grow), Color.Transparent), center = androidx.compose.ui.geometry.Offset(tx, cy), radius = tr * 2.6f),
+                radius = tr * 2.6f, center = androidx.compose.ui.geometry.Offset(tx, cy)
+            )
+            drawCircle(Color.White, radius = tr, center = androidx.compose.ui.geometry.Offset(tx, cy))
+        }
+    }
+}
+
+/** The player's "more" sheet: love, playlists, radio, artist, sleep timer. */
+@Composable
+private fun PlayerMoreSheet(
+    app: AsMusicApp,
+    s: Song,
+    streaming: Boolean,
+    onDismiss: () -> Unit,
+    onPlaylist: () -> Unit,
+    onClosePlayer: () -> Unit
+) {
+    val favs by app.library.favorites.collectAsState()
+    val sleepLeft by app.player.sleepLeft.collectAsState()
+    val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var sleepOpen by remember { mutableStateOf(false) }
+    TarabSheet(onDismiss) {
+        SheetSongHeader(s, if (streaming) "${s.artist}  ·  Streaming" else s.artist)
+        SheetQuickRow {
+            if (!streaming) {
+                val fav = s.id in favs
+                SheetTile(AsIcons.Heart, if (fav) "Loved" else "Love", on = fav) { app.library.toggleFavorite(s) }
+                SheetTile(AsIcons.PlaylistAdd, "Playlist") { onPlaylist() }
+            } else {
+                SheetTile(AsIcons.Download, "Save") {
+                    if (app.player.saveCurrentStream(app.downloads)) {
+                        android.widget.Toast.makeText(ctx, "Saving to your library", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    onDismiss()
+                }
+            }
+            SheetTile(AsIcons.Radio, "Radio") {
+                onDismiss()
+                startRadio(app, scope, "${s.artist} ${s.title}") { note ->
+                    android.widget.Toast.makeText(ctx, note, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        if (!s.artist.startsWith("Unknown")) SheetItem(AsIcons.Person, "Go to artist", s.artist) {
+            ArtistPageStore.open.value = s.artist; onDismiss(); onClosePlayer()
+        }
+        SheetItem(
+            AsIcons.History, "Sleep timer",
+            when {
+                sleepLeft <= 0 -> "Off"
+                sleepLeft == 1 -> "On, about a minute left"
+                else -> "On, $sleepLeft min left"
+            }
+        ) { sleepOpen = !sleepOpen }
+        androidx.compose.animation.AnimatedVisibility(sleepOpen) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(start = 58.dp, end = 8.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(15, 30, 45, 60).forEach { m ->
+                    SleepChip("$m min") { app.player.startSleepTimer(m); onDismiss() }
+                }
+                SleepChip("End of song") { app.player.sleepAtEndOfTrack(); onDismiss() }
+                if (sleepLeft > 0) SleepChip("Turn off", MaterialTheme.colorScheme.error) { app.player.cancelSleepTimer(); onDismiss() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleepChip(label: String, color: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) {
+    Text(
+        label, color = color, style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f))
+            .bounceClick(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
     )
 }

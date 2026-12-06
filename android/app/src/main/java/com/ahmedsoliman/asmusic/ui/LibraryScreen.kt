@@ -586,37 +586,30 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     ringtoneFor?.let { RingtoneDialog(it) { ringtoneFor = null } }
 
     menuFor?.let { song ->
-        AlertDialog(
-            onDismissRequest = { menuFor = null },
-            title = { Text(song.title, maxLines = 2) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MenuRow("Play next") {
-                        app.player.playNext(song); menuFor = null
-                    }
-                    MenuRow("Add to end of queue") {
-                        app.player.addToQueue(song); menuFor = null
-                    }
-                    MenuRow("Play similar songs (online radio)") {
-                        menuFor = null
-                        startRadio(app, scope, "${song.artist} ${song.title}") { smartNote = it }
-                    }
-                    MenuRow("Go to artist · ${song.artist.take(28)}") {
-                        pickedArtist = artistOf(song); pickedGenre = null; pickedAlbum = null; view = 0; menuFor = null
-                    }
-                    MenuRow(if (favorites.contains(song.id)) "Remove from favourites" else "Add to favourites") {
-                        app.library.toggleFavorite(song); menuFor = null
-                    }
-                    MenuRow("Add to playlist…") { addingTo = song; menuFor = null }
-                    MenuRow("Edit info & cover") { renaming = song; menuFor = null }
-                    MenuRow("Make ringtone") { ringtoneFor = song; menuFor = null }
-                    MenuRow("Delete (moves to Recently Deleted)") {
-                        app.library.deleteSong(song); menuFor = null
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } }
-        )
+        val fav = favorites.contains(song.id)
+        val close = { menuFor = null }
+        TarabSheet(onDismiss = close) {
+            SheetSongHeader(song, listOfNotNull(song.artist, song.genre?.takeIf { it.isNotBlank() }).joinToString("  ·  "))
+            SheetQuickRow {
+                SheetTile(AsIcons.PlayNext, "Play next") { app.player.playNext(song); close() }
+                SheetTile(AsIcons.PlaylistAdd, "Queue") { app.player.addToQueue(song); close() }
+                SheetTile(AsIcons.Heart, if (fav) "Loved" else "Love", on = fav) { app.library.toggleFavorite(song) }
+                SheetTile(AsIcons.Playlist, "Playlist") { addingTo = song; close() }
+            }
+            SheetItem(AsIcons.Radio, "Play similar songs", "Online radio that keeps going") {
+                close()
+                startRadio(app, scope, "${song.artist} ${song.title}") { smartNote = it }
+            }
+            SheetItem(AsIcons.Person, "Go to artist", song.artist) {
+                pickedArtist = artistOf(song); pickedGenre = null; pickedAlbum = null; view = 0; close()
+            }
+            SheetDivider()
+            SheetItem(AsIcons.Edit, "Edit info & cover") { renaming = song; close() }
+            SheetItem(AsIcons.Bell, "Make ringtone") { ringtoneFor = song; close() }
+            SheetItem(AsIcons.Delete, "Delete", "Moves to Recently Deleted", danger = true) {
+                app.library.deleteSong(song); close()
+            }
+        }
     }
 
     renaming?.let { song ->
@@ -671,37 +664,36 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
     }
 
     addingTo?.let { song ->
-        AlertDialog(
-            onDismissRequest = { addingTo = null },
-            title = { Text("Add to playlist") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (playlists.isEmpty()) {
-                        Text("No playlists yet. Create one in Lists.")
-                    }
-                    playlists.forEach { p ->
-                        MenuRow("${p.name}  ·  ${p.songIds.size}") {
-                            app.library.addToPlaylist(song, p)
-                            addingTo = null
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { addingTo = null }) { Text("Close") } }
-        )
+        PlaylistPickerSheet(app, song) { addingTo = null }
     }
 }
 
+/** A menu choice inside dialogs: full-width rounded tap area, optional icon badge. */
 @Composable
-fun MenuRow(label: String, onClick: () -> Unit) {
-    Text(
-        label,
+fun MenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        style = MaterialTheme.typography.bodyLarge
-    )
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(30.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(
+            AsIcons.Chevron, null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
 }
 
 /** Artist used for grouping: trimmed, and the placeholder artist shown as Unknown. */

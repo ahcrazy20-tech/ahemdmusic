@@ -1,5 +1,6 @@
 package com.ahmedsoliman.asmusic.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
@@ -282,7 +283,17 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                 }
             }
             Box(modifier = Modifier.fillMaxSize()) {
-            androidx.compose.animation.Crossfade(targetState = tab, animationSpec = androidx.compose.animation.core.tween(220), label = "tab") { shown ->
+            // Tabs settle in: a quick fade with a slight lift and zoom, like a page landing.
+            androidx.compose.animation.AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 40)) +
+                        androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(300), initialScale = 0.97f) +
+                        androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { it / 40 }) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))
+                },
+                label = "tab"
+            ) { shown ->
             when (shown) {
                 0 -> LibraryScreen(app) { showPlayer = true }
                 1 -> DiscoverScreen(app)
@@ -515,21 +526,34 @@ private fun MiniPlayer(
                         contentAlignment = Alignment.Center
                     ) { MiniBars(Modifier.size(18.dp)) }
                 }
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(
-                        song.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        song.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // Title and artist slide up when the song changes.
+                androidx.compose.animation.AnimatedContent(
+                    targetState = song.title to song.artist,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280)) +
+                            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(280)) { it / 2 }) togetherWith
+                            (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                                androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(160)) { -it / 2 })
+                    },
+                    label = "miniTitle"
+                ) { (title, artist) ->
+                    Column {
+                        Text(
+                            title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (onSave != null) IconButton(onClick = onSave) {
                     Icon(AsIcons.Download, contentDescription = "Save to library", tint = accent)

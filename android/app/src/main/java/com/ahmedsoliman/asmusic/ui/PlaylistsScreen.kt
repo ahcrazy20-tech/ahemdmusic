@@ -380,7 +380,7 @@ fun PlaylistsScreen(app: AsMusicApp) {
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ArtTile(seed = p.name, size = 50)
+                        PlaylistCover(app, p, size = 50)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -431,6 +431,8 @@ fun PlaylistsScreen(app: AsMusicApp) {
                 if (sharing) ShareListDialog(opened.name, com.ahmedsoliman.asmusic.core.ShareLinks.fromSongs(list)) { sharing = false }
             }
 
+            var songMenu by remember(opened.id) { mutableStateOf<com.ahmedsoliman.asmusic.core.Song?>(null) }
+            var pickFor by remember(opened.id) { mutableStateOf<com.ahmedsoliman.asmusic.core.Song?>(null) }
             if (list.isEmpty()) {
                 EmptyState("Empty playlist", "Add songs from Library ⋮.")
             } else {
@@ -441,12 +443,30 @@ fun PlaylistsScreen(app: AsMusicApp) {
                             playing = current?.id == song.id,
                             favorite = favorites.contains(song.id),
                             onClick = { app.player.playSong(song, list) },
-                            onMenu = { app.library.removeFromPlaylist(song.id, opened) }
+                            onMenu = { songMenu = song }
                         )
                     }
                     item { Column(Modifier.height(24.dp)) {} }
                 }
             }
+            // The ⋮ used to remove the song at once; now it opens the song menu.
+            songMenu?.let { song ->
+                val close = { songMenu = null }
+                val fav = favorites.contains(song.id)
+                TarabSheet(onDismiss = close) {
+                    SheetSongHeader(song, "${song.artist}  ·  ${opened.name}")
+                    SheetQuickRow {
+                        SheetTile(AsIcons.PlayNext, "Play next") { app.player.playNext(song); close() }
+                        SheetTile(AsIcons.PlaylistAdd, "Queue") { app.player.addToQueue(song); close() }
+                        SheetTile(AsIcons.Heart, if (fav) "Loved" else "Love", on = fav) { app.library.toggleFavorite(song) }
+                        SheetTile(AsIcons.Playlist, "Other list") { pickFor = song; close() }
+                    }
+                    SheetItem(AsIcons.Delete, "Remove from this playlist", opened.name, danger = true) {
+                        app.library.removeFromPlaylist(song.id, opened); close()
+                    }
+                }
+            }
+            pickFor?.let { song -> PlaylistPickerSheet(app, song) { pickFor = null } }
         }
     }
 

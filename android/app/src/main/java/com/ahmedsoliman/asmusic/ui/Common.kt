@@ -147,19 +147,39 @@ fun SongRow(
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    // Fades in and out instead of snapping when the playing song or selection changes.
+    val rowBg by androidx.compose.animation.animateColorAsState(
+        when {
+            selected -> primary.copy(alpha = 0.30f)
+            playing -> primary.copy(alpha = 0.13f)
+            else -> primary.copy(alpha = 0f)
+        },
+        androidx.compose.animation.core.tween(320), label = "row"
+    )
+    val brand = LocalBrand.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 0.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                else if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent
-            )
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(rowBg)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Brand bar on the left edge of the playing row.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = playing || selected,
+            enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.fadeOut()
+        ) {
+            Box(
+                Modifier.padding(end = 6.dp).size(width = 3.dp, height = 30.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.verticalGradient(brand))
+            )
+        }
         Box(contentAlignment = Alignment.Center) {
             SongArt(song = song, size = 42, rounded = 10)
             if (playing) Box(
@@ -203,13 +223,22 @@ fun EmptyState(title: String, subtitle: String) = FancyEmpty(AsIcons.LibraryMusi
 
 @Composable
 fun SectionHeader(text: String) {
-    Text(
-        text,
+    Row(
         modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold
-    )
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(width = 4.dp, height = 14.dp).clip(RoundedCornerShape(50))
+                .background(Brush.verticalGradient(LocalBrand.current))
+        )
+        Text(
+            text,
+            modifier = Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 }
 
 
