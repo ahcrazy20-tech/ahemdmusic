@@ -165,8 +165,20 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 IconButton(onClick = onClose) { Icon(AsIcons.Down, "Close", tint = Color.White, modifier = Modifier.size(30.dp)) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("NOW PLAYING", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
-                    Text(if (streaming) "Streaming" else "From your library", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    val castStatus = app.player.cast?.status?.collectAsState()?.value
+                    Text(
+                        when {
+                            castStatus != null && !castStatus.connecting -> "Playing on ${castStatus.device}"
+                            castStatus != null -> "Connecting to ${castStatus.device}…"
+                            streaming -> "Streaming"
+                            else -> "From your library"
+                        },
+                        color = if (castStatus != null) accent else Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
                 }
+                CastButton(app, tint = Color.White.copy(alpha = 0.7f), activeTint = accent)
                 var favTick by remember { mutableStateOf(0) }
                 // streamed songs can be hearted too: the like teaches recommendations
                 val fav = remember(s.id, streaming, favTick) {

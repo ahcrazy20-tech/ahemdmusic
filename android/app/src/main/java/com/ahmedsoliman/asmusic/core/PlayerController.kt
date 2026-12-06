@@ -47,13 +47,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             .setReadTimeoutMs(30000)
         val base = androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)
         androidx.media3.datasource.ResolvingDataSource.Factory(base) { spec ->
-            val host = spec.uri.host ?: ""
-            val referer = when {
-                host.contains("yt-dl.click") || host.contains("cnv.cx") -> "https://mp3youtube.cc/"
-                host.contains("cnvmp3") -> "https://cnvmp3.com/"
-                host.contains("sndcdn") || host.contains("soundcloud") -> "https://soundcloud.com/"
-                else -> null
-            }
+            val referer = Net.streamReferer(spec.uri.host ?: "")
             if (referer == null) spec
             else spec.withRequestHeaders(mapOf("Referer" to referer))
         }
@@ -168,7 +162,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Sleep timer with a 20-second fade-out so it never cuts a song dead. */
     fun startSleepTimer(minutes: Int) {
         sleepJob?.cancel()
-        if (minutes <= 0) { _sleepLeft.value = 0; player.volume = 1f; return }
+        if (minutes <= 0) { _sleepLeft.value = 0; if (!casting) player.volume = 1f; return }
         _sleepLeft.value = minutes
         sleepJob = timerScope.launch {
             var left = minutes * 60
@@ -179,10 +173,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 kotlinx.coroutines.delay(chunk * 1000L)
                 left -= chunk
                 _sleepLeft.value = PlaybackRules.sleepMinutesShown(left)
-                if (left in 1 until PlaybackRules.SLEEP_FADE_S) player.volume = PlaybackRules.sleepVolume(left)
+                if (left in 1 until PlaybackRules.SLEEP_FADE_S && !casting) player.volume = PlaybackRules.sleepVolume(left)
             }
-            player.pause()
-            player.volume = 1f
+            pauseOutput()
+            if (!casting) player.volume = 1f
             _sleepLeft.value = 0
         }
     }
@@ -202,6 +196,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     init {
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Casting: the TV plays, the phone only keeps its place. Anything that
+                // tries to start the phone's player (a widget, an old code path) is held.
+                if (playWhenReady && casting) { player.playWhenReady = false; return }
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
                     noteInterruption()
                 } else if (playWhenReady) {
@@ -210,6 +207,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
+                if (casting) return          // the TV's state is mirrored by CastLink
                 if (playing) pokeTicker()
                 com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
                 runCatching {
@@ -509,7 +507,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (!prefs.releaseSessionWhenIdle.value) return
         idleJob = scope.launch {
             delay(3 * 60 * 1000)
-            if (player.isPlaying || pausedByInterruption) return@launch
+            if (player.isPlaying || pausedByInterruption || casting) return@launch
             runCatching {
                 sessionController?.release()
                 sessionController = null
@@ -528,6 +526,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
      * Returns true when everything was shut down.
      */
     fun onAppSwipedAway(): Boolean {
+        if (casting) return false            // the TV still pulls the music from this phone
         val keepPlaying = player.playWhenReady && player.mediaItemCount > 0 && !prefs.stopOnSwipe.value
         if (keepPlaying) return false
         runCatching { saveSession() }
@@ -626,6 +625,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         reseed = null
         _streamQueue.value = results
         streamIndex = index.coerceIn(0, results.lastIndex)
+        if (casting) {
+            _streaming.value = true
+            listenToken++
+            currentStreamResult = results[streamIndex]
+            applyRepeatToPlayer()
+            cast?.reload(0L, true)
+            return
+        }
         startStream(results[streamIndex])
     }
 
@@ -718,8 +725,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }.onFailure { CrashLog.note("auto-keep failed: ${it.message}") }
     }
 
-    private fun startStream(result: SearchResult, attempt: Int = 0) {
+    private fun startStream(result: SearchResult, attempt: Int = 0, startAtMs: Long = 0L, autoPlay: Boolean = true) {
         _streaming.value = true
+        if (casting) { currentStreamResult = result; cast?.reload(0L, true); return }
         if (attempt == 0) listenToken++
         streamAttempt = attempt
         val gen = ++streamGen
@@ -746,7 +754,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 if (gen == streamGen) _buffering.value = null
                 return@launch
             }
-            val id = "stream:" + result.vid.ifBlank { result.title.hashCode().toString() }
+            val id = streamIdOf(result)
             val song = Song(
                 id = id,
                 title = resolved.title ?: result.title,
@@ -769,10 +777,11 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 )
                 .build()
             applyRepeatToPlayer()            // force REPEAT_OFF so the station can advance
-            player.setMediaItem(item)
+            player.setMediaItem(item, startAtMs.coerceAtLeast(0L))
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = autoPlay
             _current.value = song
+            if (!autoPlay) _position.value = startAtMs
             _buffering.value = null
             startPlaybackService()
 
@@ -793,6 +802,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     /** The AI picks what fits your taste; plain search is the safety net. */
     var aiForRadio: AiCore? = null
+
+    internal fun extendRadioForCast() = extendRadio()
 
     private fun extendRadio() {
         if (extending || !_radioMode.value) return
@@ -875,12 +886,17 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val q = _streamQueue.value
         if (index !in q.indices) return
         streamIndex = index
+        if (casting) {
+            if (cast?.jumpTo(streamIdOf(q[index])) != true) cast?.reload(0L, true)
+            return
+        }
         startStream(q[index])
     }
 
     fun removeFromStreamQueue(index: Int) {
         val q = _streamQueue.value.toMutableList()
         if (index !in q.indices || index == streamIndex) return
+        if (casting) cast?.remove(streamIdOf(q[index]))
         q.removeAt(index)
         if (index < streamIndex) streamIndex--
         _streamQueue.value = q
@@ -990,6 +1006,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         q.add(at.coerceAtMost(q.size), song)
         _queue.value = q
         player.addMediaItem(at, itemFor(song))
+        if (casting) cast?.insertNext(song)
     }
 
     fun play(songs: List<Song>, startIndex: Int) {
@@ -1007,6 +1024,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         player.playWhenReady = true
         _current.value = songs[startIndex.coerceIn(0, songs.lastIndex)]
         library.notePlayed(songs[startIndex.coerceIn(0, songs.lastIndex)])
+        if (casting) { player.playWhenReady = false; cast?.reload(0L, true); return }
         startPlaybackService()
     }
 
@@ -1032,6 +1050,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun toggle() {
         pausedByInterruption = false
+        if (casting) { cast?.toggle(); return }
         if (player.isPlaying) player.pause() else {
             // after the idle release nothing is bound: without this the song played with
             // no notification and Android killed it a minute later
@@ -1046,11 +1065,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     }
 
     fun next() {
+        if (casting) { cast?.next(); return }
         if (_streaming.value && streamNext(1)) return
         player.seekToNextMediaItem()
     }
 
     fun previous() {
+        if (casting) { cast?.previous(); return }
         if (_streaming.value) {
             if (PlaybackRules.previousGoesBack(player.currentPosition) && streamNext(-1)) return
             player.seekTo(0)                 // first track (or mid-song): restart it
@@ -1060,6 +1081,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     }
 
     fun seekTo(ms: Long) {
+        if (casting) { cast?.seekTo(ms); _position.value = ms; return }
         player.seekTo(ms)
         _position.value = ms
     }
@@ -1079,6 +1101,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 streamIndex = 0
             }
         }
+        if (casting) cast?.reload(_position.value, _isPlaying.value)
     }
 
     fun cycleRepeat() {
@@ -1088,6 +1111,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             RepeatMode.ONE -> RepeatMode.OFF
         }
         applyRepeatToPlayer()
+        cast?.takeIf { casting }?.setRepeat(_repeat.value)
         com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
     }
 
@@ -1117,11 +1141,19 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }
         _speed.value = next
         player.setPlaybackSpeed(next)
+        if (casting) cast?.setSpeed(next)
     }
 
     /** Jump straight to a position in the current (local) queue. */
     fun jumpTo(index: Int) {
         if (index !in _queue.value.indices) return
+        if (casting) {
+            if (cast?.jumpTo(_queue.value[index].id) != true) {
+                runCatching { player.seekTo(index, 0L) }
+                cast?.reload(0L, true)
+            }
+            return
+        }
         runCatching {
             player.seekTo(index, 0L)
             player.playWhenReady = true
@@ -1132,6 +1164,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val q = _queue.value.toMutableList()
         if (index !in q.indices) return
         if (index == player.currentMediaItemIndex) return   // never yank the playing track
+        if (casting) cast?.remove(q[index].id)
         q.removeAt(index)
         runCatching { player.removeMediaItem(index) }
         _queue.value = q
@@ -1140,6 +1173,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun moveInQueue(from: Int, to: Int) {
         val q = _queue.value.toMutableList()
         if (from !in q.indices || to !in q.indices) return
+        if (casting && from != to) cast?.move(q[from].id, q[to].id)
         q.add(to, q.removeAt(from))
         runCatching { player.moveMediaItem(from, to) }
         _queue.value = q
@@ -1153,13 +1187,16 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         _sleepLeft.value = 1
         sleepJob = timerScope.launch {
             // one wake just before the end instead of every 500 ms for the whole song
-            while (player.isPlaying) {
-                val wait = PlaybackRules.endOfTrackWaitMs(player.currentPosition, player.duration)
+            // (while casting, the TV's position is mirrored, so check at least every 2 s)
+            while (if (casting) _isPlaying.value else player.isPlaying) {
+                val pos = if (casting) _position.value else player.currentPosition
+                val dur = if (casting) _duration.value else player.duration
+                val wait = PlaybackRules.endOfTrackWaitMs(pos, dur)
                 if (wait == 0L) break
-                kotlinx.coroutines.delay(wait)
+                kotlinx.coroutines.delay(if (casting) wait.coerceAtMost(2000L) else wait)
             }
-            player.pause()
-            player.volume = 1f
+            pauseOutput()
+            if (!casting) player.volume = 1f
             _sleepLeft.value = 0
         }
     }
@@ -1167,13 +1204,127 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun addToQueue(song: Song) {
         _queue.value = _queue.value + song
         player.addMediaItem(itemFor(song))
+        if (casting) cast?.append(song)
     }
 
     fun stopAndClear() {
+        if (casting) cast?.stopPlayback()
         player.stop()
         player.clearMediaItems()
         _current.value = null
         _queue.value = emptyList()
+    }
+
+    // -------------------------------------------------------------- casting
+    //
+    // CastLink (Chromecast / Cast speakers) takes over the output; the queue stays here.
+
+    /** Set once the Cast SDK is up; null on phones without Google Play services. */
+    var cast: CastLink? = null
+
+    private val casting: Boolean get() = cast?.active == true
+
+    private fun pauseOutput() {
+        if (casting) cast?.pause() else player.pause()
+    }
+
+    /** What is queued on the phone right now, for handing to the TV. */
+    data class CastSnapshot(
+        val streaming: Boolean,
+        val songs: List<Song>,
+        val results: List<SearchResult>,
+        val index: Int,
+        val positionMs: Long,
+        val playing: Boolean,
+        val repeat: RepeatMode,
+        val shuffle: Boolean
+    ) {
+        val hasSomething: Boolean get() = if (streaming) results.isNotEmpty() else songs.isNotEmpty()
+    }
+
+    fun castSnapshot(): CastSnapshot {
+        val streaming = _streaming.value
+        val pos: Long
+        val playing: Boolean
+        if (casting) {
+            pos = _position.value
+            playing = _isPlaying.value
+        } else if (streaming) {
+            val cur = _streamQueue.value.getOrNull(streamIndex)
+            pos = if (cur != null && player.currentMediaItem?.mediaId == streamIdOf(cur)) player.currentPosition else 0L
+            playing = player.playWhenReady || streamJob?.isActive == true
+        } else {
+            pos = player.currentPosition
+            playing = player.isPlaying
+        }
+        return CastSnapshot(
+            streaming = streaming,
+            songs = if (streaming) emptyList() else _queue.value,
+            results = if (streaming) _streamQueue.value else emptyList(),
+            index = if (streaming) streamIndex else runCatching { player.currentMediaItemIndex }.getOrDefault(0),
+            positionMs = pos.coerceAtLeast(0L),
+            playing = playing,
+            repeat = _repeat.value,
+            shuffle = _shuffle.value
+        )
+    }
+
+    /** The TV took over: silence the phone and drop any half-finished stream resolve. */
+    internal fun enterCast() {
+        ++streamGen
+        streamJob?.cancel()
+        _buffering.value = null
+        idleJob?.cancel()
+        runCatching {
+            player.playWhenReady = false
+            player.volume = 0f
+        }
+    }
+
+    /** Follows the TV: what plays, where, and the phone's own place in the queue. */
+    internal fun mirrorFromCast(id: String, result: SearchResult?, playing: Boolean, pos: Long, dur: Long) {
+        _isPlaying.value = playing
+        _position.value = pos
+        if (dur > 0) _duration.value = dur
+        if (id == _current.value?.id) return
+        if (result != null) {
+            val song = streamSongs[id] ?: Song(id = id, title = result.title, artist = result.artist, path = "", artworkUrl = result.thumbnail)
+                .also { streamSongs[id] = it }
+            currentStreamResult = result
+            val i = _streamQueue.value.indexOfFirst { streamIdOf(it) == id }
+            if (i >= 0) streamIndex = i
+            _current.value = song
+            Artwork.ensure(song)
+        } else {
+            val song = library.song(id) ?: return
+            val i = _queue.value.indexOfFirst { it.id == id }
+            if (i >= 0 && i < player.mediaItemCount && i != player.currentMediaItemIndex) {
+                runCatching { player.seekTo(i, 0L) }      // also counts the play, like local playback
+            }
+            _current.value = song
+        }
+    }
+
+    /** The TV let go: carry on from the same song and second on the phone, paused. */
+    internal fun leaveCast(id: String?, pos: Long) {
+        _isPlaying.value = false
+        runCatching { player.volume = 1f }
+        if (_streaming.value) {
+            val q = _streamQueue.value
+            val i = q.indexOfFirst { streamIdOf(it) == id }.takeIf { it >= 0 } ?: streamIndex
+            val r = q.getOrNull(i) ?: return
+            streamIndex = i
+            startStream(r, startAtMs = pos, autoPlay = false)
+        } else {
+            val i = _queue.value.indexOfFirst { it.id == id }
+            runCatching {
+                if (i >= 0 && i < player.mediaItemCount) player.seekTo(i, pos)
+                if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+            }
+            _position.value = pos
+            saveSession()
+        }
+        scheduleIdleRelease()
     }
 
     // -------------------------------------------------------------- effects

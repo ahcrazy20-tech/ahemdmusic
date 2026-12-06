@@ -133,6 +133,11 @@ class AsMusicApp : Application() {
                 .associate { com.ahmedsoliman.asmusic.core.TasteModel.songKey(it.title, it.artist) to it.artist }
         }
         player = PlayerController(this, library, prefs)
+        // Chromecast / Cast speakers. The SDK starts a moment after launch so it never
+        // slows down the first screen; phones without Play services just skip it.
+        player.cast = com.ahmedsoliman.asmusic.core.CastLink(this, player).also { link ->
+            if (!safeMode) android.os.Handler(mainLooper).postDelayed({ link.init() }, 2500)
+        }
         mark("player")
         downloads = DownloadCenter(this, library, prefs)
         follow = com.ahmedsoliman.asmusic.core.Follow(this)

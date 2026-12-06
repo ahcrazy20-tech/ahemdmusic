@@ -543,6 +543,7 @@ private fun MiniPlayer(
                     },
                     label = "miniTitle"
                 ) { (title, artist) ->
+                    val castOn = app.player.cast?.status?.collectAsState()?.value
                     Column {
                         Text(
                             title,
@@ -552,11 +553,11 @@ private fun MiniPlayer(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            artist,
+                            if (castOn != null && !castOn.connecting) "$artist · on ${castOn.device}" else artist,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (castOn != null) accent else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
