@@ -1,0 +1,137 @@
+# Tarab (AS Music) – project map
+
+Read this first. It replaces re-reading the codebase. Open a file only when you
+are about to change it. Keep this map current when you add/rename a file.
+
+## Repo at a glance
+- `main` = everything: the Android app under `android/` (all PRs up to #24 merged
+  on 2026-12-06) plus the old iOS app (`TrollMusicApp/`, Swift) + `backend-registry.json`.
+- Start new work from `main` on a `claude/` branch and open the PR against `main`
+  (no more stacking). A push to `main` or `claude/**` builds and releases.
+- `backend-registry.json` (root, read from **main** by the app): mirror lists +
+  `extractServers`. Editing it on main changes servers without a new APK.
+- `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI.
+- `.github/workflows/build.yml` = iOS IPA (main/arena only). Ignore for Android.
+- Root `*.md` files (UPGRADES, PACK_*, SETUP_ONCE...) are old iOS notes.
+
+## Build / release (important)
+- `.github/workflows/android.yml`: on push to `main` or `claude/**` touching `android/**`
+  (or the workflow file): unit tests → `assembleRelease` → uploads APK +
+  `update.json` to GitHub release **tarab-latest**. versionCode = 100 + run number.
+- **Every such push is a release**: the app self-updates from tarab-latest (`core/Updater.kt`).
+  A failing test or compile publishes nothing. Docs outside `android/` (like this
+  file) do not trigger a build.
+- Cloud container has **no Android SDK** (dl.google.com blocked): compile errors
+  only show in CI. Maven Central works, so pure-Kotlin files can be tested locally
+  with a tiny `kotlin("jvm") 2.0.20` gradle project that symlinks them
+  (pluginManagement: mavenCentral first; the plugin portal returns 429).
+- Signing: repo secrets if set, else committed `android/app/ci-signing.keystore`.
+- Stack: Kotlin 2.0.21, Compose BOM 2024.09, media3 1.4.1 (ExoPlayer + session),
+  WorkManager, zxing (QR). compileSdk/targetSdk 36, minSdk 24, Java 17.
+  `applicationId com.ahmedsoliman.asmusic4`, code namespace `com.ahmedsoliman.asmusic`.
+  No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
+
+## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
+Pure-Kotlin logic only: ArtistRanker, AutoKeep, DownloadPolicy, DupMatch, FreshPick,
+OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
+object (no Android types) and test it here.
+
+## Architecture in one paragraph
+`AsMusicApp` (Application) owns singletons: `library: Library`, `prefs: Prefs`,
+`player: PlayerController`, `downloads: DownloadCenter`, `follow: Follow`, `ai: AiCore`.
+UI gets `app: AsMusicApp` and collects their `StateFlow`s. Most features are Kotlin
+`object`s in `core/` taking `Context`/`app`. Data is JSON files in `filesDir`
+(written with `AtomicFile`) + SharedPreferences. Songs are files in
+`getExternalFilesDir(MUSIC)` (deleted on uninstall; see SongBackup).
+`AsMusicApp` also: crash handler + **safe mode** (2 crashes in 10 min → skip
+optional startup work until "Exit safe mode"), startup timing log, per-output EQ
+switching, network watcher, release worker scheduling.
+
+## Main flows
+- **Download**: UI → `DownloadCenter.enqueue(SearchResult)` (core/Downloads.kt) →
+  `DownloadPolicy.decide` + `DupMatch` (already owned/queued?) → `Resolver.resolve(vid)`
+  (converter ladder, servers from `Servers.ranked`) → `ChunkedDownloader` →
+  `Library` import → `AutoTag` / `Artwork`. `DownloadService` = foreground service.
+- **Stream**: `PlayerController.playOnline(results, i)` → `Resolver.resolveForStream`
+  → `Race` (every server lane at once, first wins; losers closed via `Net.open` token).
+  Log lines "stream: X won in Nms". `AutoKeep` may download after N real listens.
+- **Search**: `SearchEngine.search/searchProgressive/rank` (+ `Sources`, `Catalog`).
+- **Playback**: `PlayerController` (ExoPlayer, queue, shuffle/repeat, crossfade,
+  ReplayGain, sleep timer, EQ/loudness/spatial, radio mode, session restore in
+  prefs `asmusic_session`) ↔ `PlaybackService` (MediaLibraryService: notification,
+  lock screen, **Android Auto** browse tree, Bluetooth/car).
+- **Widgets** refresh from PlayerController flows (`combine` of current/isPlaying/
+  shuffle/repeat/streaming) via `AsWidget.refreshAsync` + `RefreshGate`.
+
+## Files: `android/app/src/main/java/com/ahmedsoliman/asmusic/`
+Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: shares,
+`tarab://` links, voice MEDIA_PLAY_FROM_SEARCH, first-frame timing).
+
+### core/ – playback, library, network
+- `PlayerController.kt` (1.1k lines) playback brain, see above. Many UIs depend on it.
+- (PR #20 branch `y3a3ke`, parallel to #18) `PlaybackRules.kt` pure player decisions (crossfade, sleep timer, queue/repeat/radio, ticker) and `ReportText.kt` crash-report redaction, both tested.
+- `PlaybackService.kt` media session + Android Auto tree. `CarTiles` (folder art), `AutoCheck` (why app hidden in car), `CarBluetooth` (autoplay on car BT).
+- `Library.kt` songs/playlists/favourites/play counts/trash; files `library.json`, `playlists.json`, `Trash/`.
+- `Models.kt` `Song`, `Playlist`, `SearchResult` (ids derived from file name).
+- `Prefs.kt` main settings (prefs `asmusic`), each a StateFlow + setter.
+- `Downloads.kt` `DownloadCenter` + `DownloadTask` queue; `DownloadPolicy` (pure verdicts/retry); `DupMatch` (the only "do I have it?" matcher, pure); `FreshPick` (next N not owned); `DownloadService`; `ChunkedDownloader` (multi-connection).
+- `Resolver.kt` vid → audio URL (download ladder + `streamLanes`); `Race.kt` lane runner; `BackendHealth` learned server order; `Servers.kt` single editable server list (prefs `asmusic_servers`, test/remove/add); `Registry.kt` remote `backend-registry.json` overlay (≤1/24h); `Sources.kt` non-YouTube sources.
+- `SearchEngine.kt` search + suggestions; `Net.kt` HTTP helper (UA, cancel tokens).
+- `Catalog.kt` Deezer/iTunes keyless catalogue (tags, top songs, releases).
+- `TitleCleaner` (pure, YouTube title → title/artist), `TitleDoctor` (junk + artist spelling unify), `TitleParse` (feat./& split), `TagFixer` ("Fix all tags", undo `tag_undo.json`), `AutoTag` (post-download iTunes tags), `Intel` (multi-source artist identity, `intel_artists.json`), `Verify` (verified badge), `Albums` (tag-read albums, `albums.json`).
+- `Artwork.kt` covers (disk+memory cache; `onLoaded` redraws widget).
+- `Lyrics.kt` LRCLIB + `.lrc` sidecar; `Karaoke.kt` vocal remover.
+- `ReplayGain`, `OutputEq` (pure; car>BT>wired>speaker preset), `AudioEdit` (non-destructive trim/volume, prefs `asmusic_edits`), `Ringtone`, `Preview` (25 s preview player).
+- `Dedupe`, `LibraryHealth`, `AudioFingerprint` (`fingerprints.json`) – duplicates/broken files.
+- `Backup.kt` metadata/settings JSON via file picker; `SongBackup.kt` copies audio + `tarab-library.json` to a user folder, restore after reinstall (prefs `asmusic_song_backup`); `Sync.kt` playlists/favs via one cloud file `tarab-sync.json`; `M3u.kt` import/export; `Bulk.kt` paste link → queue all.
+- `CrashLog.kt` `files/crash.log`, `last_crash.txt`, `CrashLog.note()` = app log, watchdog, `handler(where)` for coroutines.
+- `Updater.kt` reads tarab-latest `update.json` (prefs `asmusic_update`). `AppIcons` launcher aliases.
+- `ShareKit` share sheet; `ShareLinks` `tarab://list?...` playlist/party links + QR.
+- `Content.kt` radio, Quran, podcasts. `Recognizer.kt` + `NotificationAccess` "what song is this" (AudD token pref).
+### core/ – discovery & smart
+- `Follow.kt` followed artists, new releases (prefs `asmusic_follow`); `ReleaseWorker` WorkManager 2×/day.
+- `ForYou.kt` taste model + suggestions (`foryou.json`); `WeeklyPicks` (`weekly.json`); `PlayHistory` (`history.json`); `LiveStats`; `Wrapped`.
+- `ArtistDiscovery` (Deezer/Last.fm/map/AI, `artist_graph.json` 7 days, `discover_artists.json`); `ArtistRanker` (pure); `ArabArtists` (built-in EN/AR names + region/style: **extend here to add singers**); `ArtistPlaylists` (one synced playlist per singer).
+- `Dismissed.kt` deleted/"not interested" songs and artists, never suggested again.
+- `AiCore.kt` LLM provider/model failover (Gemini etc., prefs `asmusic_ai`); `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN commands).
+- `AutoKeep` (pure rule) + `AutoKeepStore` (prefs `asmusic_autokeep`).
+
+### ui/ – Compose screens
+- `App.kt` `AppRoot`: tabs 0 Library, 1 Discover, 2 Lists, 3 Downloads, 4 Browser, 5 Settings, 6 More (4/5 reached from More); mini player, glass nav bar, crash prompt, safe-mode banner.
+- `LibraryScreen` (Songs/Artists/Genres/Albums views, song menu `MenuRow`), `DiscoverScreen` (+ `ForYouPanel`, state in `DiscoverStore`), `PlaylistsScreen` (+ AI DJ card), `DownloadsScreen`, `BrowserScreen` (in-app web audio grabber), `MoreScreen`.
+- `PlayerScreen.kt` `NowPlaying` full player, lyrics editor, cover accent.
+- `SettingsScreen.kt` (1.3k lines) one composable, sections by `page ==` "sound", "look", "downloads", "library", "servers", "advanced", "stats", "car", "ai", "about". `SettingsKit.kt` = row widgets + settings **search index** (map of label → page; add new settings there too). `ServersPage`, `SizeSettings`, `ThemePresets`, `AccuracyKeys` sub-sections.
+- Dialogs: `AlbumsDialog`, `ArtistPage` / `ArtistExplorer` (open via `ArtistPageStore.open` / `ArtistExplorerStore.open` flows), `AudioEditDialog`, `CarModeDialog`, `ContentDialogs` (`FullSheet`, radio, Quran), `DismissedDialog`, `IdentifyDialog`, `KaraokeDialog`, `LiveStatsDialog`, `RingtoneDialog`, `ShareDialogs` (share/party/QR), `SmartDialogs` (voice, weekly picks, now radio), `SyncDialog`, `TagFixerDialog`, `ToolDialogs` (import Spotify/text list, health, taste), `UpdateDialog`, `VerifyDialog`, `WrappedDialog`.
+- Look: `Theme.kt` (`AsTheme` palettes), `Design.kt` (`Tk` tokens, `glass()`), `Icons.kt` (`AsIcons`, hand-rolled, no icons-extended), `Common.kt` (`SongArt` etc.), `Aurora.kt`, `Splash.kt`.
+- Long jobs keep state in `*Store` objects so closing a dialog doesn't stop them.
+
+### widget/
+`AsWidget` (+`AsWidgetCompact`) player + download line; `LyricsWidget`; `QuickWidgets` (Favorites/Stats/Playlists); `PlayTile` Quick Settings tile; `RefreshGate` (pure, tested). Layouts/infos in `res/layout`, `res/xml/widget_*_info.xml`.
+
+## Prefs keys (SharedPreferences `asmusic`, in `Prefs.kt`)
+Look: `accent`, `theme_mode` (DARK…), `dynamic_color`, `cover_colors`, `ui_scale` (0.85), `text_scale` (0.92), `night_only`, `saver`, `anim_bg`, `sort`.
+Sound: `eq`, `bt_eq`, `car_eq`, `wired_eq`, `eq_before`, `loudness` (0–10 dB), `spatial`, `crossfade` (s), `gapless` (on), `replay_gain` (on), `resume_after_call` (on).
+Downloads: `quality` (4; 0 = best), `chunks` (0 = auto), `wifi_only`, `auto_tag` (on), `skip_existing` (on; off switch for dup guard), `auto_keep` (OFF; user wants stream/download separate), `auto_keep_plays` (3).
+Service: `release_idle` (on), `stop_on_swipe` (off). Servers: `custom_server`, `cobalt_url`, `cobalt_key`. Other: `audd_token`, `search_history`.
+Other pref files: `asmusic_boot` (crash_times/safe mode), `asmusic_session`, `asmusic_servers`, `asmusic_follow`, `asmusic_ai`, `asmusic_discover`, `asmusic_intel`, `asmusic_dismissed`, `asmusic_edits`, `asmusic_dj`, `asmusic_car`, `asmusic_sync`, `asmusic_backup`, `asmusic_song_backup`, `asmusic_verify`, `asmusic_update`, `asmusic_icon`, `asmusic_artist_pl`, `asmusic_autokeep`, `asmusic_durs`.
+
+## Where to change common things
+| Want to… | Edit |
+|---|---|
+| Add a setting | `Prefs.kt` (flow+setter) → section in `SettingsScreen.kt` → label in `SettingsKit.kt` search map |
+| Add/fix a stream or download server | `Servers.kt` defaults, `Resolver.streamLanes`, or `extractServers` in root `backend-registry.json` on main |
+| Duplicate/"already have it" rules | `DupMatch.kt` / `DownloadPolicy.kt` + their tests |
+| Title/artist cleanup | `TitleCleaner` (tested), `TitleDoctor`, `TitleParse` |
+| Add Arab singers to discovery | `ArabArtists.kt` |
+| Recommendations | `ForYou.kt`, `ArtistDiscovery.kt`, `ArtistRanker.kt`, `Smart.kt` |
+| Player behaviour | `PlayerController.kt`; car/lock screen/Auto: `PlaybackService.kt` |
+| New tab/screen | `ui/App.kt` `when (shown)`; extra tools go in `MoreScreen.kt` |
+| Widget look/refresh | `widget/*`, `res/layout`, `res/xml/widget_*` |
+| Permissions/components | `android/app/src/main/AndroidManifest.xml` |
+| Crash/debug info | ask user for Settings → Diagnostics (crash.log, app log with "startup N ms", "stream: X won") |
+
+## Conventions
+- Comments explain *why* in plain words; keep that style.
+- Long work off the main thread (`Dispatchers.IO`), guarded with `CrashLog.handler(...)`.
+- Write JSON with `AtomicFile`. Never block startup: optional work goes in `startExtras` (skipped in safe mode).
+- Commit messages are user-facing release notes (shown in the in-app update prompt): write them as a short sentence a listener understands.
