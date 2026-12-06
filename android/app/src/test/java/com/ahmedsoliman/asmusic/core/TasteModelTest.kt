@@ -22,7 +22,8 @@ class TasteModelTest {
         assertEquals(Outcome.COMPLETE, TasteModel.outcome(230_000, 240_000, false))   // left in the outro
         assertEquals(Outcome.COMPLETE, TasteModel.outcome(5_000, 240_000, true))
         assertNull(TasteModel.outcome(500, 240_000, false))                            // never started
-        assertEquals(Outcome.PARTIAL, TasteModel.outcome(20_000, 30_000, false))       // most of a short clip
+        assertEquals(Outcome.SKIP, TasteModel.outcome(20_000, 60_000, false))
+        assertEquals(Outcome.PARTIAL, TasteModel.outcome(35_000, 90_000, false))          // past the skip window
     }
 
     @Test fun streamAndDownloadShareAKey() {
