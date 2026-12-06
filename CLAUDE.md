@@ -69,6 +69,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 
 ### core/ – playback, library, network
 - `PlayerController.kt` (1.1k lines) playback brain, see above. Many UIs depend on it.
+- (PR #20 branch `y3a3ke`, parallel to #18) `PlaybackRules.kt` pure player decisions (crossfade, sleep timer, queue/repeat/radio, ticker) and `ReportText.kt` crash-report redaction, both tested.
 - `PlaybackService.kt` media session + Android Auto tree. `CarTiles` (folder art), `AutoCheck` (why app hidden in car), `CarBluetooth` (autoplay on car BT).
 - `Library.kt` songs/playlists/favourites/play counts/trash; files `library.json`, `playlists.json`, `Trash/`.
 - `Models.kt` `Song`, `Playlist`, `SearchResult` (ids derived from file name).
