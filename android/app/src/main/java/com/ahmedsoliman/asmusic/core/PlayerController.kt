@@ -153,15 +153,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             if (_sleepLeft.value == 0) player.volume = base
             return
         }
-        val pos = player.currentPosition
-        val dur = player.duration
-        val fadeMs = fade * 1000L
-        val factor = when {
-            dur <= 0 -> 1f
-            pos < fadeMs -> (pos.toFloat() / fadeMs).coerceIn(0f, 1f)          // fade in
-            dur - pos < fadeMs -> ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f) // fade out
-            else -> 1f
-        }
+        val factor = PlaybackRules.fadeFactor(player.currentPosition, player.duration, fade * 1000L)
         if (_sleepLeft.value == 0) player.volume = base * factor
     }
 
@@ -180,11 +172,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         _sleepLeft.value = minutes
         sleepJob = timerScope.launch {
             var left = minutes * 60
+            // Sleeps a minute at a time (it used to wake the CPU every second for the
+            // whole timer) and only goes second by second for the 20 s fade-out.
             while (left > 0) {
-                kotlinx.coroutines.delay(1000)
-                left--
-                _sleepLeft.value = (left + 59) / 60
-                if (left in 1..20) player.volume = left / 20f
+                val chunk = PlaybackRules.sleepChunkS(left)
+                kotlinx.coroutines.delay(chunk * 1000L)
+                left -= chunk
+                _sleepLeft.value = PlaybackRules.sleepMinutesShown(left)
+                if (left in 1 until PlaybackRules.SLEEP_FADE_S) player.volume = PlaybackRules.sleepVolume(left)
             }
             player.pause()
             player.volume = 1f
@@ -198,6 +193,12 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     private var loudness: LoudnessEnhancer? = null
     private var virtualizer: Virtualizer? = null
 
+    /** Wakes the progress ticker early (play, app shown, screen on). */
+    private val tickerPoke = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private fun pokeTicker() { tickerPoke.trySend(Unit) }
+    private val power by lazy { ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }
+    private fun screenOn(): Boolean = power?.isInteractive ?: true
+
     init {
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -209,6 +210,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
+                if (playing) pokeTicker()
                 com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
                 runCatching {
                     com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, player.currentPosition, player.duration.coerceAtLeast(0L), playing)
@@ -219,6 +221,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                pokeTicker()                    // a new song may start with a fade-in
                 val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
                 _current.value = song
                 // Only after the new song is set: this used to run first, so the widget's
@@ -247,7 +250,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 if (!_streaming.value) {
                     // a broken or deleted file used to stop the whole queue; skip it instead
                     // (bounded, so a folder of bad files can't loop forever)
-                    if (++localErrors <= 5 && player.hasNextMediaItem()) {
+                    if (PlaybackRules.skipBrokenLocal(++localErrors, player.hasNextMediaItem())) {
                         player.seekToNextMediaItem()
                         player.prepare()
                         player.playWhenReady = true
@@ -280,23 +283,47 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
         }
 
+        // Progress ticker. Its pace comes from PlaybackRules.tickDelayMs: parked while
+        // paused, fast only while something on screen (or a fade) needs it, and up to
+        // 5 s apart with the screen off. It used to run every 250 ms forever.
         scope.launch {
-            var ticks = 0
+            var lastSaved = System.currentTimeMillis()
             while (true) {
-                if (player.isPlaying) {
+                val playing = player.isPlaying
+                if (playing) {
                     _position.value = player.currentPosition.coerceAtLeast(0L)
                     val d = player.duration
                     if (d > 0) _duration.value = d
                     applyVolumeCurve()
                     resyncCurrent()
-                    if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
+                    val now = System.currentTimeMillis()
+                    if (PlaybackRules.shouldSaveSession(now, lastSaved)) { lastSaved = now; saveSession() }
                     if (_streaming.value && keepCountedToken != listenToken && _position.value >= AutoKeep.MIN_LISTEN_MS) countListen()
-                    runCatching {
+                    // widgets can't be seen with the screen off: don't redraw them
+                    if (screenOn()) runCatching {
                         com.ahmedsoliman.asmusic.widget.LyricsWidget.tick(ctx, _current.value, _position.value, _duration.value, true)
                     }
                 }
-                delay(250)
+                val wait = PlaybackRules.tickDelayMs(
+                    playing = playing,
+                    appVisible = CrashLog.isForeground,
+                    screenOn = screenOn(),
+                    posMs = _position.value,
+                    durMs = _duration.value,
+                    fadeMs = prefs.crossfade.value * 1000L
+                )
+                // Parked (paused) or sleeping: a play, a visible screen or the screen
+                // turning on wakes it at once through tickerPoke.
+                kotlinx.coroutines.withTimeoutOrNull(wait ?: Long.MAX_VALUE) { tickerPoke.receive() }
+                delay(PlaybackRules.FAST_TICK_MS / 5)            // never a tight loop
             }
+        }
+        CrashLog.onForegroundChanged = { pokeTicker() }
+        runCatching {
+            val f = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON)
+            androidx.core.content.ContextCompat.registerReceiver(ctx.applicationContext, object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context?, i: android.content.Intent?) { pokeTicker() }
+            }, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }
     }
 
@@ -733,31 +760,25 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val q = _streamQueue.value
         if (!_streaming.value || q.isEmpty()) return false
 
-        // repeat, implemented here because the player only holds one streamed item
-        if (step > 0 && _repeat.value == RepeatMode.ONE) {
-            q.getOrNull(streamIndex)?.let { startStream(it); return true }
-        }
-        if (step > 0 && _repeat.value == RepeatMode.ALL && streamIndex + 1 >= q.size) {
-            streamIndex = 0
-            startStream(q[0])
-            return true
-        }
-
+        // repeat lives in streamStep, because the player only holds one streamed item
         val next = streamIndex + step
+        val d = PlaybackRules.streamStep(streamIndex, step, q.size, _repeat.value, _radioMode.value)
+        val movesOn = d !is PlaybackRules.Step.Play || d.index == next      // not a repeat
         // Near the end of the queue? Fetch more so the music never stops.
-        if (step > 0 && next >= q.size - 2) extendRadio()
-        if (next !in q.indices) {
-            if (!_radioMode.value) return false
-            // the extension is still loading — wait briefly, then try once more
-            scope.launch {
-                delay(2500)
-                val q2 = _streamQueue.value
-                if (next in q2.indices) { streamIndex = next; startStream(q2[next]) }
+        if (movesOn && PlaybackRules.shouldExtendRadio(next, step, q.size)) extendRadio()
+        when (d) {
+            PlaybackRules.Step.Stop -> return false
+            is PlaybackRules.Step.WaitForRadio -> {
+                // the extension is still loading — wait briefly, then try once more
+                scope.launch {
+                    delay(2500)
+                    val q2 = _streamQueue.value
+                    if (d.index in q2.indices) { streamIndex = d.index; startStream(q2[d.index]) }
+                }
+                return true
             }
-            return true
+            is PlaybackRules.Step.Play -> { streamIndex = d.index; startStream(q[d.index]) }
         }
-        streamIndex = next
-        startStream(q[next])
         return true
     }
 
@@ -943,7 +964,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun previous() {
         if (_streaming.value) {
-            if (player.currentPosition < 4000 && streamNext(-1)) return
+            if (PlaybackRules.previousGoesBack(player.currentPosition) && streamNext(-1)) return
             player.seekTo(0)                 // first track (or mid-song): restart it
             return
         }
@@ -1043,10 +1064,11 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         sleepJob?.cancel()
         _sleepLeft.value = 1
         sleepJob = timerScope.launch {
+            // one wake just before the end instead of every 500 ms for the whole song
             while (player.isPlaying) {
-                val left = player.duration - player.currentPosition
-                if (player.duration > 0 && left in 1..1200) break
-                kotlinx.coroutines.delay(500)
+                val wait = PlaybackRules.endOfTrackWaitMs(player.currentPosition, player.duration)
+                if (wait == 0L) break
+                kotlinx.coroutines.delay(wait)
             }
             player.pause()
             player.volume = 1f

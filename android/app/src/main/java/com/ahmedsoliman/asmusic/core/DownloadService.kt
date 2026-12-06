@@ -43,6 +43,7 @@ class DownloadService : Service() {
         val app = application as AsMusicApp
         ticker = scope.launch {
             var idleSince = 0L
+            var lastShown = ""
             while (true) {
                 val tasks = app.downloads.tasks.value
                 val active = tasks.filter {
@@ -75,9 +76,16 @@ class DownloadService : Service() {
                     active.size > 1 -> "${active.size}"
                     else -> "↓"
                 }
-                notify(buildNotification(text, pct, active.size, totalBytes <= 0, chip))
-                com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(this@DownloadService)
-                delay(1000)
+                // Redraw only when something visible changed: an unchanged notification
+                // and widget (cover art included) used to be re-sent every second.
+                val shown = "$text|$pct|$chip|${active.size}"
+                if (shown != lastShown) {
+                    lastShown = shown
+                    notify(buildNotification(text, pct, active.size, totalBytes <= 0, chip))
+                    com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(this@DownloadService)
+                }
+                // waiting tasks (Wi-Fi only, night window, retry countdown) move slowly
+                delay(PlaybackRules.downloadTickMs(working))
             }
         }
     }
