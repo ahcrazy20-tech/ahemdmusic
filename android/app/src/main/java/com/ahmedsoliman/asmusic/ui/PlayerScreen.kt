@@ -162,11 +162,18 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                     Text("NOW PLAYING", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
                     Text(if (streaming) "Streaming" else "From your library", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 }
-                val fav = !streaming && app.library.isFavorite(s)
                 var favTick by remember { mutableStateOf(0) }
+                // streamed songs can be hearted too: the like teaches recommendations
+                val fav = remember(s.id, streaming, favTick) {
+                    if (streaming) com.ahmedsoliman.asmusic.core.TasteStore.isLiked(s.title, s.artist) else app.library.isFavorite(s)
+                }
                 val favScale by animateFloatAsState(if (favTick % 2 == 1) 1.35f else 1f, spring(Spring.DampingRatioHighBouncy), label = "fav",
                     finishedListener = { if (favTick % 2 == 1) favTick++ })
-                IconButton(enabled = !streaming, onClick = { app.library.toggleFavorite(s); favTick++ }) {
+                IconButton(onClick = {
+                    if (streaming) com.ahmedsoliman.asmusic.core.TasteStore.toggleLike(s.title, s.artist)
+                    else app.library.toggleFavorite(s)
+                    favTick++
+                }) {
                     Icon(
                         AsIcons.Heart, "Favourite",
                         tint = if (fav) accent else Color.White.copy(alpha = 0.7f),

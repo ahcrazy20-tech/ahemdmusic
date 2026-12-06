@@ -109,6 +109,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.Lyrics.init(this)
         mark("prefs")
         com.ahmedsoliman.asmusic.core.PlayHistory.init(this)
+        com.ahmedsoliman.asmusic.core.TasteStore.init(this)
         mark("history")
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
         com.ahmedsoliman.asmusic.core.Albums.init(this)
@@ -125,6 +126,12 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.Dismissed.init(this)
         library = Library(this)
         mark("library(${library.songs.value.size})")
+        // library hearts are likes for the taste model too
+        com.ahmedsoliman.asmusic.core.TasteStore.favorites = {
+            val byId = library.songs.value.associateBy { it.id }
+            library.favorites.value.mapNotNull { id -> byId[id] }
+                .associate { com.ahmedsoliman.asmusic.core.TasteModel.songKey(it.title, it.artist) to it.artist }
+        }
         player = PlayerController(this, library, prefs)
         mark("player")
         downloads = DownloadCenter(this, library, prefs)

@@ -219,7 +219,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // how the previous song ended (finished, partly heard or skipped) feeds the taste model
+                closeListen(
+                    endedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                )
                 val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
+                openListen(song)
                 _current.value = song
                 // Only after the new song is set: this used to run first, so the widget's
                 // worker could read the previous song and nothing redrew it until the next
@@ -264,6 +270,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) closeListen(endedNaturally = true)
                 if (state == Player.STATE_ENDED && _streaming.value) streamNext(1)
                 if (state == Player.STATE_READY) {
                     localErrors = 0
@@ -287,6 +294,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     _position.value = player.currentPosition.coerceAtLeast(0L)
                     val d = player.duration
                     if (d > 0) _duration.value = d
+                    if (listenSong != null && listenSong?.id == _current.value?.id) {
+                        listenMs += 250
+                        if (d > 0) listenDur = d
+                    }
                     applyVolumeCurve()
                     resyncCurrent()
                     if (++ticks % 40 == 0) saveSession()      // every ~10 s while playing
@@ -575,6 +586,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun playOnline(results: List<SearchResult>, index: Int) {
         if (results.isEmpty()) return
         ensureMediaSession()
+        // a new station: what was skipped in the last one no longer steers this one
+        radioSession.clear()
+        sessionMuted.clear()
+        reseed = null
         _streamQueue.value = results
         streamIndex = index.coerceIn(0, results.lastIndex)
         startStream(results[streamIndex])
@@ -591,6 +606,62 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     private var streamJob: kotlinx.coroutines.Job? = null
 
     // ------------------------------------------------------- auto-keep
+
+    // ------------------------------------------------------- taste signals
+
+    /** The song being listened to, and how long it has really played (pauses excluded). */
+    private var listenSong: Song? = null
+    private var listenMs = 0L
+    private var listenDur = 0L
+    /** This radio session's listens, for [TasteModel.steer]. */
+    private val radioSession = ArrayList<TasteModel.Listen>()
+    /** Artists skipped twice in this radio session: kept out of it until it ends. */
+    private val sessionMuted = HashSet<String>()
+    /** Set after three skips in a row: the next radio top-up starts from this song. */
+    private var reseed: SearchResult? = null
+
+    private fun openListen(song: Song?) {
+        listenSong = song
+        listenMs = 0L
+        listenDur = 0L
+    }
+
+    private fun closeListen(endedNaturally: Boolean) {
+        val s = listenSong ?: return
+        listenSong = null
+        val l = runCatching { TasteStore.record(s.title, s.artist, listenMs, listenDur, endedNaturally) }.getOrNull() ?: return
+        if (l.outcome == TasteModel.Outcome.SKIP) CrashLog.note("taste: skipped \"${s.title}\" after ${listenMs / 1000}s")
+        if (!_streaming.value || !_radioMode.value) return
+        radioSession.add(l)
+        if (radioSession.size > 60) radioSession.removeAt(0)
+        steerRadio()
+    }
+
+    /** Learns inside the session: mutes an artist after two skips, re-seeds after three in a row. */
+    private fun steerRadio() {
+        val st = TasteModel.steer(radioSession)
+        val newlyMuted = st.mutedArtists - sessionMuted
+        sessionMuted.addAll(st.mutedArtists)
+        val q = _streamQueue.value
+        if (q.isEmpty()) return
+        val keep = q.filterIndexed { i, r ->
+            i <= streamIndex || TasteModel.artistKey(r.artist) !in sessionMuted
+        }
+        st.reseedFrom?.let { from ->
+            CrashLog.note("taste: 3 skips in a row — radio re-seeds from \"${from.title}\"")
+            reseed = SearchResult(vid = "", title = from.title, artist = from.artist)
+            // the songs queued after the current one came from the stale seed
+            _streamQueue.value = keep.take(streamIndex + 1)
+            radioSession.clear()
+            extendRadio()
+            return
+        }
+        if (newlyMuted.isNotEmpty() && keep.size != q.size) {
+            CrashLog.note("taste: muted ${newlyMuted.joinToString()} for this radio session")
+            _streamQueue.value = keep
+            if (keep.size - streamIndex <= 2) extendRadio()
+        }
+    }
 
     /** Called on the main thread when a streamed song earned its download (see [AutoKeep]). */
     var onAutoKeep: ((SearchResult) -> Unit)? = null
@@ -692,7 +763,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     private fun extendRadio() {
         if (extending || !_radioMode.value) return
         extending = true
-        val seed = currentStreamResult
+        val seed = reseed ?: currentStreamResult
+        reseed = null
+        val muted = sessionMuted.toSet()
         scope.launch {
             val more = withContext(Dispatchers.IO) {
                 val owned = runCatching { ForYou.Owned(library) }.getOrNull()
@@ -713,6 +786,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                         .take(10)
                 }.getOrDefault(emptyList())
                     .filter { owned == null || !owned.has(it) }      // never suggest songs you already have
+                    .filter { TasteModel.artistKey(it.artist) !in muted }
+                    .let { found ->
+                        // learned taste: drop what you keep skipping, favour what you finish and replay
+                        runCatching {
+                            TasteModel.rerank(found, TasteStore.profile(), TasteStore.partNow(), java.util.Random(),
+                                jitter = 1.5, title = { it.title }, artist = { it.artist })
+                        }.getOrDefault(found)
+                    }
             }
             if (more.isNotEmpty()) {
                 // endless radio must not grow the queue (and memory) without bound

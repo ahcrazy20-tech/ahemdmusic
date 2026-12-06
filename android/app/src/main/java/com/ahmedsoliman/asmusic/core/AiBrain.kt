@@ -85,11 +85,13 @@ object AiBrain {
         val reply = ai.chat(
             system = "You are a radio DJ. Given a seed track and the listener's habits, name " +
                 "10 real, released songs that should play next — similar mood, era and language, " +
-                "mixing familiar and new. Reply as JSON array only: " +
+                "mixing familiar and new. Skip artists the listener keeps skipping and lean on what " +
+                "they finish, replay and like at this time of day. Reply as JSON array only: " +
                 "[{\"title\":\"…\",\"artist\":\"…\"}]. No commentary.",
             user = buildString {
                 append("Seed: ${seed?.artist ?: "?"} - ${seed?.title ?: "?"}\n")
                 append("Listening habits: ${PlayHistory.digest()}\n")
+                TasteStore.digest().takeIf { it.isNotBlank() }?.let { append("Reactions (skips, replays, likes, time of day): $it\n") }
                 append("Library artists: ")
                 append(library.songs.value.map { it.artist }.distinct().take(20).joinToString(", "))
             },

@@ -69,7 +69,12 @@ object ForYou {
         library.playCounts.value.forEach { (id, n) -> add(byId[id]?.artist, n * 0.3) }
         library.favorites.value.forEach { id -> add(byId[id]?.artist, 3.0) }
         library.songs.value.forEach { add(it.artist, 0.15) }
-        return score.entries.sortedByDescending { it.value }.take(limit).mapNotNull { e -> display[e.key]?.let { it to e.value } }
+        // how you react, not just what played: finishes, replays and hearts raise an
+        // artist, skips lower them (streams count here too, unlike the play log)
+        val taste = runCatching { TasteStore.profile() }.getOrNull()
+        taste?.artists?.forEach { (k, v) -> add(taste.artistNames[k], v * 0.8) }
+        taste?.let { t -> display.forEach { (k, name) -> if (t.avoided(TasteModel.artistKey(name))) score.remove(k) } }
+        return score.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(limit).mapNotNull { e -> display[e.key]?.let { it to e.value } }
     }
 
     /** Songs you loved (favourite or played 3+ times) but haven't played for over a month. */
@@ -85,6 +90,20 @@ object ForYou {
             loved && now - (last[s.id] ?: 0L) > 30L * 86_400_000L
         }.sortedByDescending { (counts[it.id] ?: 0) + if (it.id in favs) 5 else 0 }
             .take(limit * 2).shuffled(java.util.Random(day)).take(limit)
+    }
+
+    /**
+     * Your songs for this time of day: artists you play more at this hour, songs you
+     * finish, replay and like; songs you keep skipping are left out. Empty until the
+     * taste model has heard enough (about 20 listens).
+     */
+    fun rightNow(library: Library, limit: Int = 24): List<Song> {
+        if (TasteStore.count() < 20) return emptyList()
+        val p = TasteStore.profile()
+        val part = TasteStore.partNow()
+        val rnd = java.util.Random(System.currentTimeMillis() / 3_600_000L)   // same within the hour
+        return TasteModel.rerank(library.songs.value, p, part, rnd, jitter = 0.8, title = { it.title }, artist = { it.artist })
+            .take(limit)
     }
 
     /** Downloaded at least three days ago and never played once. */
@@ -182,6 +201,11 @@ object ForYou {
                 return
             }
             val owned = Owned(library)
+            val taste = runCatching { TasteStore.profile() }.getOrDefault(TasteModel.EMPTY)
+            val part = TasteStore.partNow()
+            fun learned(items: List<SearchResult>) = items.filterNot {
+                taste.burned(TasteModel.songKey(it.title, it.artist)) || taste.avoided(TasteModel.artistKey(it.artist))
+            }
             val followed = follow?.artists().orEmpty()
             val pool = Executors.newFixedThreadPool(4)
             try {
@@ -189,7 +213,7 @@ object ForYou {
                 _busy.value = "Finding songs from ${top.take(3).joinToString(", ")}…"
                 val catalogArtists = top.take(3).map { name -> name to Catalog.findArtist(name) }
                 val because = pool.invokeAll(catalogArtists.map { (name, a) ->
-                    Callable { Section("artist:$name", "Because you play $name", "", songsOf(name, a, owned, 6)) }
+                    Callable { Section("artist:$name", "Because you play $name", "", learned(songsOf(name, a, owned, 6))) }
                 }).mapNotNull { runCatching { it.get() }.getOrNull() }.filter { it.items.isNotEmpty() }
 
                 // 2. Artists you might like
@@ -201,7 +225,7 @@ object ForYou {
                     if (a == null) return@forEach
                     Catalog.related(a, 8).forEach { r ->
                         val k = Dedupe.normalize(r.name).replace(" ", "")
-                        if (k !in known && k !in cards) cards[k] = ArtistCard(r.name, r.picture, name)
+                        if (k !in known && k !in cards && !taste.avoided(TasteModel.artistKey(r.name))) cards[k] = ArtistCard(r.name, r.picture, name)
                     }
                 }
                 if (cards.size < 4 && ai != null && ai.isConfigured()) {
@@ -222,7 +246,7 @@ object ForYou {
                 val tryNames = if (wide.size >= 4) wide else artistCards.take(6).map { it.name }
                 val discover = pool.invokeAll(tryNames.map { n ->
                     Callable { songsOf(n, Catalog.findArtist(ArtistDiscovery.lookupName(n)), owned, 2) }
-                }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }
+                }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }.let { learned(it) }
 
                 // 3b. Hidden gems: songs of your artists past their top hits
                 _busy.value = "Digging for hidden gems…"
@@ -234,14 +258,19 @@ object ForYou {
                             .take(3)
                             .mapNotNull { t -> Catalog.toPlayable(t)?.takeIf { !owned.has(it) } }
                     }
-                }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }
+                }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }.let { learned(it) }
 
                 // 4. Daily mix: AI picks first (if any), then a day-seeded blend of the rest
                 _busy.value = "Mixing today's playlist…"
                 val aiPicks = if (ai != null && ai.isConfigured()) aiMix(ai, library, owned, pool) else emptyList()
                 val day = System.currentTimeMillis() / 86_400_000L
-                val blend = (because.flatMap { it.items.take(4) } + discover).shuffled(java.util.Random(day))
-                val mix = (aiPicks + blend).distinctBy { it.vid.ifBlank { it.title } }.take(25)
+                // ranked by what you finish, replay and like at this time of day; the day seed
+                // keeps it varied but stable until tomorrow
+                val blend = TasteModel.rerank(
+                    (because.flatMap { it.items.take(4) } + discover).shuffled(java.util.Random(day)),
+                    taste, part, java.util.Random(day), jitter = 1.2, title = { it.title }, artist = { it.artist }
+                )
+                val mix = (learned(aiPicks) + blend).distinctBy { it.vid.ifBlank { it.title } }.take(25)
 
                 val sections = buildList {
                     if (mix.isNotEmpty()) add(Section("mix", "Your daily mix", "", mix))
@@ -300,8 +329,10 @@ object ForYou {
         val reply = ai.chat(
             system = "You are a personal DJ. From the listener's habits, pick 10 real released songs they " +
                 "probably don't know yet but will love: same languages and moods, mostly by artists they " +
-                "play plus a few similar ones. Reply ONLY as JSON: [{\"title\":\"…\",\"artist\":\"…\"}]",
-            user = "Habits: ${PlayHistory.digest()}\nTop artists: ${tasteArtists(library, 8).joinToString(", ")}",
+                "play plus a few similar ones. Never pick artists they keep skipping; favour what they " +
+                "finish, replay and like. Reply ONLY as JSON: [{\"title\":\"…\",\"artist\":\"…\"}]",
+            user = "Habits: ${PlayHistory.digest()}\nTop artists: ${tasteArtists(library, 8).joinToString(", ")}" +
+                TasteStore.digest().takeIf { it.isNotBlank() }?.let { "\nReactions: $it" }.orEmpty(),
             temperature = 0.9,
             maxTokens = 600
         ) ?: return emptyList()

@@ -113,7 +113,9 @@ object Smart {
                 system = "You are a music DJ. From the numbered library you are given, choose 15-25 tracks " +
                     "that fit the user's mood and order them into a set with a good flow. " +
                     "Reply with ONLY the numbers, comma separated. No text.",
-                user = "Mood: $mood\n\nLibrary:\n$catalog",
+                user = "Mood: $mood\n" +
+                    TasteStore.digest().takeIf { it.isNotBlank() }?.let { "Listener reactions (skips, replays, likes, time of day): $it\n" }.orEmpty() +
+                    "\nLibrary:\n$catalog",
                 temperature = 0.8,
                 maxTokens = 300
             )
@@ -130,7 +132,9 @@ object Smart {
 
         // Heuristic fallback — still better than a plain shuffle.
         val m = mood.lowercase()
-        val scored = songs.map { s ->
+        val taste = runCatching { TasteStore.profile() }.getOrDefault(TasteModel.EMPTY)
+        val part = TasteStore.partNow()
+        val scored = songs.filterNot { taste.burned(TasteModel.songKey(it.title, it.artist)) }.map { s ->
             var score = (counts[s.id] ?: 0) * 1.5
             if (library.favorites.value.contains(s.id)) score += 4
             val hay = "${s.title} ${s.artist} ${s.genre ?: ""}".lowercase()
@@ -138,6 +142,8 @@ object Smart {
                 .forEach { k -> if (m.contains(k) && hay.contains(k)) score += 6 }
             if (m.split(" ").any { it.length > 3 && hay.contains(it) }) score += 5
             score += Math.random() * 3
+            // what you finish and replay, and what you usually play at this hour
+            score += 3 * TasteModel.score(taste, TasteModel.songKey(s.title, s.artist), TasteModel.artistKey(s.artist), part)
             s to score
         }
         return scored.sortedByDescending { it.second }.take(20).map { it.first }
