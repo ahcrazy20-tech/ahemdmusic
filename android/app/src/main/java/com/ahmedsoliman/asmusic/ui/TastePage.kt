@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
  * correct it. Built only from the history on this phone.
  */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun TasteDialog(app: AsMusicApp, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val entries = remember { PlayHistory.all() }
