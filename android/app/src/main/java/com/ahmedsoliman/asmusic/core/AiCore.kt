@@ -34,8 +34,8 @@ data class AiModel(val id: String, val label: String, val price: String) {
  *
  * One request walks: chosen model → the provider's other models (free first on
  * APInex, [AiModels.order] on Gemini) → the other provider if it has a key → on-device.
- * A retired model, a 429, a 5xx or an empty reply costs one silent retry and rests that
- * model for a while; a rejected key (401/403) skips the rest of that provider.
+ * A model that stays silent is overtaken by the next one ([Race.stagger]). A retired model,
+ * a 429, a 5xx or an empty reply moves on at once and rests that model for a while; a rejected key (401/403) skips the rest of that provider.
  */
 class AiCore(ctx: Context) {
 
@@ -44,10 +44,10 @@ class AiCore(ctx: Context) {
     private val _provider = MutableStateFlow(AiProvider.from(p.getString("provider", null)))
     val provider: StateFlow<AiProvider> = _provider
 
-    private val _apinexKey = MutableStateFlow(p.getString("apinex_key", "") ?: "")
+    private val _apinexKey = MutableStateFlow(AiModels.cleanKey(p.getString("apinex_key", "") ?: ""))
     val apinexKey: StateFlow<String> = _apinexKey
 
-    private val _geminiKey = MutableStateFlow(p.getString("gemini_key", "") ?: "")
+    private val _geminiKey = MutableStateFlow(AiModels.cleanKey(p.getString("gemini_key", "") ?: ""))
     val geminiKey: StateFlow<String> = _geminiKey
 
     private val _apinexModel = MutableStateFlow(p.getString("apinex_model", "free/glm-5.3-flash")!!)
@@ -76,16 +76,18 @@ class AiCore(ctx: Context) {
 
     fun setProvider(v: AiProvider) { _provider.value = v; p.edit().putString("provider", v.id).apply() }
     fun setApinexKey(v: String) {
-        _apinexKey.value = v.trim()
-        p.edit().putString("apinex_key", v.trim()).apply()
+        val key = AiModels.cleanKey(v)
+        _apinexKey.value = key
+        p.edit().putString("apinex_key", key).apply()
         // Pasting a key while on "on-device" switches the provider, like iOS.
-        if (v.isNotBlank() && _provider.value == AiProvider.ON_DEVICE) setProvider(AiProvider.APINEX)
+        if (key.isNotBlank() && _provider.value == AiProvider.ON_DEVICE) setProvider(AiProvider.APINEX)
     }
     fun setGeminiKey(v: String) {
-        if (v.trim() != _geminiKey.value) { _geminiModels.value = emptyList(); resting.clear() }   // another key, other models
-        _geminiKey.value = v.trim()
-        p.edit().putString("gemini_key", v.trim()).apply()
-        if (v.isNotBlank() && _provider.value == AiProvider.ON_DEVICE) setProvider(AiProvider.GEMINI)
+        val key = AiModels.cleanKey(v)
+        if (key != _geminiKey.value) { _geminiModels.value = emptyList(); resting.clear() }   // another key, other models
+        _geminiKey.value = key
+        p.edit().putString("gemini_key", key).apply()
+        if (key.isNotBlank() && _provider.value == AiProvider.ON_DEVICE) setProvider(AiProvider.GEMINI)
     }
     fun setApinexModel(v: String) { _apinexModel.value = v; p.edit().putString("apinex_model", v).apply() }
     fun setGeminiModel(v: String) { _geminiModel.value = v; p.edit().putString("gemini_pick", v).apply() }
@@ -138,46 +140,76 @@ class AiCore(ctx: Context) {
     }
 
     /** Returns the model reply, or null when everything failed (caller falls back on-device). */
-    fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700): String? {
-        val chain = if (_autoFailover.value) buildChain() else buildChain().take(1)
-        return ask(chain, system, user, temperature, maxTokens, 45_000).text
-    }
+    fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700): String? =
+        ask(chosen(buildChain()), system, user, temperature, maxTokens, gapMs = 12_000, budgetMs = 65_000).text
+
+    private fun chosen(chain: List<Attempt>) = if (_autoFailover.value) chain else chain.take(1)
 
     /**
-     * Walks [chain] until a model answers. Bounded as a whole: eight models that each hang
-     * for a minute used to keep the screen on "Testing…" for eight minutes.
+     * Asks the models of [chain] in turn. Google's free models often hang for a minute or
+     * more instead of failing, so after [gapMs] of silence the next one is asked as well and
+     * the first answer wins. Waiting for each in turn used to spend all the time on two.
      */
-    private fun ask(chain: List<Attempt>, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
-        val skipProvider = HashSet<AiProvider>()
+    private fun ask(chain: List<Attempt>, system: String, user: String, temp: Double, maxTokens: Int, gapMs: Long, budgetMs: Long): Outcome {
         val began = System.currentTimeMillis()
         var last = Outcome(null, 0)
-        for (a in chain) {
-            if (a.provider in skipProvider) continue
-            if (System.currentTimeMillis() - began > timeoutMs * 3L / 2) break
-            val r = when (a.provider) {
-                AiProvider.APINEX -> callApinex(a, system, user, temp, maxTokens, timeoutMs)
-                AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, timeoutMs)
-                AiProvider.ON_DEVICE -> Outcome(null, 0)
+        var todo = chain
+        for (round in 1..2) {
+            val left = budgetMs - (System.currentTimeMillis() - began)
+            if (todo.isEmpty() || left < 3_000) break
+            val now = todo
+            val refused = java.util.concurrent.ConcurrentHashMap.newKeySet<AiProvider>()
+            val r = Race.stagger(now.size, gapMs, left, good = { o: Outcome -> !o.text.isNullOrBlank() }) { i ->
+                val a = now[i]
+                val o = when {
+                    a.provider in refused -> Outcome(null, 401, keyRejected = true)   // rotating models can't fix a bad key
+                    a.provider == AiProvider.APINEX -> callApinex(a, system, user, temp, maxTokens, left.toInt())
+                    a.provider == AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, left.toInt())
+                    else -> Outcome(null, 0)
+                }
+                if (o.keyRejected) refused.add(a.provider)
+                o
             }
-            if (!r.text.isNullOrBlank()) {
+            val win = r.got.lastOrNull()?.takeIf { !it.second.text.isNullOrBlank() }
+            for ((i, o) in r.got) {
+                if (i == win?.first) continue
+                CrashLog.note("ai: ${now[i].model} gave no answer (${o.status}${if (o.keyRejected) ", key refused" else ""}${o.why?.let { ", $it" } ?: ""})")
+                // no connection at all says nothing about the model
+                if (!o.keyRejected && (o.status != 0 || o.slow)) resting[now[i].model] = System.currentTimeMillis() + AiModels.restMs(o.status)
+            }
+            // Asked and still silent. One that only just started before the winner had no fair chance.
+            val answered = r.got.map { it.first }.toSet()
+            val silent = (0 until r.started).filter { it !in answered }
+            for (i in silent) if (win == null || i < win.first) {
+                CrashLog.note("ai: ${now[i].model} too slow")
+                resting[now[i].model] = System.currentTimeMillis() + AiModels.restMs(0)
+            }
+            if (win != null) {
+                val a = now[win.first]
                 resting.remove(a.model)
                 // The model that answered becomes the stored model (self-healing). Gemini's
                 // order takes care of itself, so there the choice stays the person's.
                 if (a.provider == AiProvider.APINEX && a.model != _apinexModel.value) setApinexModel(a.model)
                 _lastStatus.value = "${a.provider.displayName} · ${AiModels.label(a.model)}"
-                return r
+                return win.second
             }
-            last = r
-            CrashLog.note("ai: ${a.model} gave no answer (${r.status}${if (r.keyRejected) ", key refused" else ""})")
-            if (r.keyRejected) skipProvider.add(a.provider)       // rotating models can't fix a bad key
-            else if (r.status != 0) resting[a.model] = System.currentTimeMillis() + AiModels.restMs(r.status)
+            last = r.got.firstOrNull { it.second.keyRejected }?.second
+                ?: if (silent.isNotEmpty()) Outcome(null, 0, slow = true) else r.got.lastOrNull()?.second ?: last
+            // "overloaded" usually passes in a moment: Google's own advice is to ask again
+            todo = r.got.filter { it.second.status in 500..599 }.map { now[it.first] }
+            if (round == 1 && todo.isNotEmpty()) Thread.sleep(2_000)
         }
         _lastStatus.value = "On-device fallback"
         return last
     }
 
-    /** [status]: the HTTP code, 0 = no connection or no answer in time. */
-    private data class Outcome(val text: String?, val status: Int, val keyRejected: Boolean = false)
+    /**
+     * [status]: the HTTP code, 0 = nothing came back; then [slow] = connected but silent,
+     * and [why] is the error's name. For other codes [why] is what the service said.
+     */
+    private data class Outcome(
+        val text: String?, val status: Int, val keyRejected: Boolean = false, val why: String? = null, val slow: Boolean = false
+    )
 
     private fun callApinex(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
         val body = JSONObject()
@@ -233,14 +265,18 @@ class AiCore(ctx: Context) {
                 .toString()
         }
         // the key goes in a header, never in the address, so it can't end up in a log
+        var error: Throwable? = null
         fun send(plain: Boolean) = Net.postFull(
-            "$GEMINI/models/${a.model}:generateContent", body(plain), timeoutMs, headers = mapOf("x-goog-api-key" to a.key)
+            "$GEMINI/models/${a.model}:generateContent", body(plain), timeoutMs, headers = mapOf("x-goog-api-key" to a.key),
+            onFail = { error = it }
         )
         var (status, raw) = send(plain = false)
         val badKey = { raw.orEmpty().contains("API_KEY_INVALID") || status == 401 }
         // a future model may refuse one of these options: ask once more without them
         if (status == 400 && !badKey()) send(plain = true).let { status = it.first; raw = it.second }
-        if (badKey() || status == 403) return Outcome(null, status, keyRejected = true)
+        val why = error?.javaClass?.simpleName
+            ?: raw?.let { Net.parseObj(it) }?.optJSONObject("error")?.optString("message")?.take(120)?.ifBlank { null }
+        if (badKey() || status == 403) return Outcome(null, status, keyRejected = true, why = why)
 
         val parts = raw?.let { Net.parseObj(it) }?.optJSONArray("candidates")?.optJSONObject(0)
             ?.optJSONObject("content")?.optJSONArray("parts")
@@ -248,7 +284,7 @@ class AiCore(ctx: Context) {
             .mapNotNull { parts?.optJSONObject(it) }
             .filter { !it.optBoolean("thought") }
             .joinToString("") { it.optString("text", "") }
-        return Outcome(text.ifBlank { null }, status)
+        return Outcome(text.ifBlank { null }, status, why = why, slow = error is java.net.SocketTimeoutException)
     }
 
     // ------------------------------------------------------- key / catalog
@@ -259,31 +295,39 @@ class AiCore(ctx: Context) {
         when (pr) {
             AiProvider.ON_DEVICE -> return "On-device engine: no key needed."
             AiProvider.APINEX -> { if (_apinexKey.value.isBlank()) return "Paste a key first"; refreshApinexCatalog() }
-            AiProvider.GEMINI -> { if (_geminiKey.value.isBlank()) return "Paste a key first"; resting.clear(); refreshGeminiModels() }
+            AiProvider.GEMINI -> { if (_geminiKey.value.isBlank()) return "Paste a key first"; resting.clear() }
         }
-        val r = ask(buildChain().filter { it.provider == pr }.take(4), "You are a test.", "Reply with the single word OK.", 0.0, 20, 20_000)
+        // Google lists its models only for a good key, so this tells "bad key" from "busy model"
+        val keyIsGood = pr == AiProvider.GEMINI && refreshGeminiModels()
+        val chain = chosen(buildChain().filter { it.provider == pr })
+        val r = ask(chain, "You are a test.", "Reply with the single word OK.", 0.0, 20, gapMs = 5_000, budgetMs = 45_000)
         return when {
             r.text != null -> "✓ Working · ${_lastStatus.value}"
             r.keyRejected -> "✗ The key was refused. Copy it again, or make a new one."
             r.status == 429 -> "✗ The key is right, but its free allowance is used up for now. Try later."
-            r.status == 0 -> "✗ No answer. Check the internet and try again."
-            else -> "✗ The service didn't answer properly (${r.status}). Try later."
+            keyIsGood && (r.slow || r.status in 500..599) ->
+                "✗ The key is right, but Google's free models are too busy right now. Try again in a few minutes."
+            r.status == 0 -> "✗ No answer (${r.why ?: "timeout"}). Check the internet and try again."
+            else -> "✗ The service didn't answer properly (${listOfNotNull(r.status, r.why).joinToString(" · ")}). Try later."
         }
     }
 
-    /** Asks Google which models this key can use, so new ones show up by themselves. */
-    fun refreshGeminiModels() {
+    /** Asks Google which models this key can use, so new ones show up by themselves. True = it answered with a list. */
+    fun refreshGeminiModels(): Boolean {
         val key = _geminiKey.value
-        if (key.isBlank()) return
-        val raw = Net.getString("$GEMINI/models?pageSize=1000", 15_000, headers = mapOf("x-goog-api-key" to key)) ?: return
-        val arr = Net.parseObj(raw)?.optJSONArray("models") ?: return
+        if (key.isBlank()) return false
+        val raw = Net.getString("$GEMINI/models?pageSize=1000", 15_000, headers = mapOf("x-goog-api-key" to key)) ?: return false
+        val arr = Net.parseObj(raw)?.optJSONArray("models") ?: return false
         val ids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
             .filter { it.optJSONArray("supportedGenerationMethods")?.toString()?.contains("generateContent") != false }
             .map { it.optString("name") }
         val found = AiModels.chatModels(ids, Registry.geminiModels() ?: AiModels.GEMINI_FREE)
-        if (found.isEmpty() || key != _geminiKey.value) return
-        _geminiModels.value = found
-        p.edit().putString("gemini_models", found.joinToString("\n")).apply()
+        if (key != _geminiKey.value) return false
+        if (found.isNotEmpty()) {
+            _geminiModels.value = found
+            p.edit().putString("gemini_models", found.joinToString("\n")).apply()
+        }
+        return true
     }
 
     /** GET /v1/models: live model list with FREE badges. */

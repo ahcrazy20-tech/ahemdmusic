@@ -116,4 +116,56 @@ object Race {
         }
         return win
     }
+
+    /**
+     * One at a time, but without waiting for a slow one: try number i+1 starts when try i
+     * failed, or after [gapMs] without an answer while try i keeps running. Returns what came
+     * back as (index, answer), the last one being the winner when it is [good].
+     */
+    fun <T> stagger(
+        count: Int,
+        gapMs: Long,
+        budgetMs: Long,
+        good: (T) -> Boolean,
+        run: (Int) -> T
+    ): Staggered<T> {
+        val start = System.nanoTime()
+        fun elapsed() = (System.nanoTime() - start) / 1_000_000
+        val results = LinkedBlockingQueue<Done<T>>()
+        val tokens = ArrayList<Token>()
+        val got = ArrayList<Pair<Int, T>>()
+        var running = 0
+        var nextAt = 0L
+        try {
+            while (elapsed() < budgetMs) {
+                if (tokens.size < count && (running == 0 || elapsed() >= nextAt)) {
+                    val i = tokens.size
+                    val tok = Token().also { tokens.add(it) }
+                    pool.execute {
+                        current.set(tok)
+                        val v = try { run(i) } catch (_: Throwable) { null } finally { current.set(null) }
+                        results.add(Done(i, v))
+                    }
+                    running++
+                    nextAt = elapsed() + gapMs
+                }
+                if (running == 0) break
+                val until = if (tokens.size < count) minOf(nextAt, budgetMs) else budgetMs
+                val d = results.poll((until - elapsed()).coerceAtLeast(1), TimeUnit.MILLISECONDS) ?: continue
+                running--
+                nextAt = elapsed()          // it failed, so the next one need not wait
+                val v = d.value ?: continue
+                got.add(d.idx to v)
+                if (good(v)) break
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } finally {
+            tokens.forEach { it.cancel() }
+        }
+        return Staggered(got, tokens.size)
+    }
+
+    /** [started] tries were made, [got] is what answered, in order of arrival. */
+    class Staggered<T>(val got: List<Pair<Int, T>>, val started: Int)
 }

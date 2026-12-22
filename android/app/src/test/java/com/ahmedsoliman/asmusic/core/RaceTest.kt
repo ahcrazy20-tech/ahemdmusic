@@ -82,4 +82,26 @@ class RaceTest {
         assertEquals("winner", win?.lane)
         assertTrue("loser's connection was not closed", closed.await(2, TimeUnit.SECONDS))
     }
+
+    @Test fun `stagger overtakes a silent try`() {
+        val began = System.currentTimeMillis()
+        val r = Race.stagger(3, 100, 5_000, good = { s: String -> s == "ok" }) { i -> if (i == 0) { Thread.sleep(3_000); "ok" } else "ok" }
+        assertEquals(listOf(1 to "ok"), r.got)
+        assertEquals(2, r.started)
+        assertTrue(System.currentTimeMillis() - began < 1_500)
+    }
+
+    @Test fun `stagger moves on at once after a failure and keeps every answer`() {
+        val began = System.currentTimeMillis()
+        val r = Race.stagger(3, 5_000, 20_000, good = { s: String -> s == "ok" }) { i -> if (i == 2) "ok" else "busy" }
+        assertEquals(listOf(0 to "busy", 1 to "busy", 2 to "ok"), r.got)
+        assertTrue(System.currentTimeMillis() - began < 2_000)
+    }
+
+    @Test fun `stagger lets a slow first try still win and respects the budget`() {
+        val slow = Race.stagger(2, 100, 5_000, good = { s: String -> s == "ok" }) { i -> Thread.sleep(if (i == 0) 400 else 3_000); "ok" }
+        assertEquals(listOf(0 to "ok"), slow.got)
+        val none = Race.stagger(2, 50, 300, good = { s: String -> s == "ok" }) { Thread.sleep(3_000); "ok" }
+        assertTrue(none.got.isEmpty() && none.started == 2)
+    }
 }

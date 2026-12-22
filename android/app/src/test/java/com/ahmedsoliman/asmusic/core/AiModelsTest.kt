@@ -31,4 +31,8 @@ class AiModelsTest {
         assertTrue(AiModels.restMs(404) > AiModels.restMs(429) && AiModels.restMs(429) > AiModels.restMs(500))
         assertEquals("Gemini 4 Hydrogen", AiModels.label("gemini-4-hydrogen"))
     }
+
+    @Test fun `a pasted key loses everything that is not part of it`() {
+        assertEquals("AQ.Ab8_x-Y", AiModels.cleanKey("\u200F AQ.Ab8_\nx-Y\u202C "))
+    }
 }
