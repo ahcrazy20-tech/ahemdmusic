@@ -24,12 +24,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -272,7 +270,7 @@ private fun ArtistRow(
         ArtistAvatar(c, 46)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                RawText(
                     c.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f, fill = false)
@@ -366,7 +364,7 @@ fun ArtistSuggestionsRow(app: AsMusicApp, onNote: (String) -> Unit) {
                         }
                     }
                 }
-                Text(
+                RawText(
                     c.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 4.dp)

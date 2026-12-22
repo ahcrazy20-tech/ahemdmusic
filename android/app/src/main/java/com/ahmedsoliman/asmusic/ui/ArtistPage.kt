@@ -20,11 +20,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -122,7 +120,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                                 if (pic != null) ResultArt(SearchResult(vid = "artist-$name", title = name, artist = name, thumbnail = pic), size = 180)
                                 else ArtTile(seed = name, size = 180)
                             }
-                            Text(name, style = MaterialTheme.typography.headlineMedium, color = Color.White, modifier = Modifier.padding(top = 14.dp, start = 20.dp, end = 20.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            RawText(name, style = MaterialTheme.typography.headlineMedium, color = Color.White, modifier = Modifier.padding(top = 14.dp, start = 20.dp, end = 20.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
                                 buildString {
                                     artist?.fans?.takeIf { it > 0 }?.let { append("%,d fans".format(it)) }
@@ -168,8 +166,8 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                         ) {
                             Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(28.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(tr.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                (tr.album?.takeIf { Dedupe.normalize(it) != Dedupe.normalize(tr.title) } ?: name).let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                RawText(tr.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                (tr.album?.takeIf { Dedupe.normalize(it) != Dedupe.normalize(tr.title) } ?: name).let { RawText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (have) Icon(AsIcons.Check, "In your library", tint = MaterialTheme.colorScheme.primary)
                             else IconButton(onClick = { resolve(tr) { r -> app.downloads.enqueue(r); note = "Downloading ${tr.title}" } }) {
@@ -191,7 +189,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                             items(a, key = { it.id }) { rel ->
                                 Column(Modifier.width(140.dp).bounceClick { showAlbums = true }) {
                                     SongArt(Song(id = "album:${rel.id}", title = rel.title, artist = name, path = "", artworkUrl = rel.cover), size = 140, rounded = 20)
-                                    Text(rel.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+                                    RawText(rel.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                                     Text("${rel.type.replaceFirstChar { it.uppercase() }} · ${rel.date.take(4)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

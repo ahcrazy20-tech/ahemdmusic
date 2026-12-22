@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -134,12 +132,12 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
                 }
                 current?.let { SongArt(song = it, size = 220, rounded = 28) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        current?.title ?: "Nothing playing",
+                    RawText(
+                        current?.title ?: com.ahmedsoliman.asmusic.core.tr("Nothing playing"),
                         fontSize = 30.sp, fontWeight = FontWeight.Black, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                     )
-                    Text(current?.artist.orEmpty(), fontSize = 20.sp, maxLines = 1, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f))
+                    RawText(current?.artist.orEmpty(), fontSize = 20.sp, maxLines = 1, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

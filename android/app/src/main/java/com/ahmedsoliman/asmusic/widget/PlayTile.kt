@@ -42,7 +42,7 @@ class PlayTile : TileService() {
         tile.icon = Icon.createWithResource(this, if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
         if (Build.VERSION.SDK_INT >= 29) {
             tile.label = song?.title ?: getString(R.string.app_name)
-            tile.subtitle = song?.artist ?: "Tap to shuffle"
+            tile.subtitle = song?.artist ?: com.ahmedsoliman.asmusic.core.tr("Tap to shuffle")
         } else {
             tile.label = song?.title ?: getString(R.string.app_name)
         }

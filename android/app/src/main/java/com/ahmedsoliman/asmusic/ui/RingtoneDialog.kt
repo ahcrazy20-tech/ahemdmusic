@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,7 +67,7 @@ fun RingtoneDialog(song: Song, onClose: () -> Unit) {
         title = { Text("Make a ringtone") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                RawText(song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 if (total > 0) {
                     RangeSlider(
                         value = range,

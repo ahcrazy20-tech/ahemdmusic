@@ -1,0 +1,1206 @@
+Extra sources (optional, free keys)|مصادر إضافية (اختياري، مفاتيح مجانية)
+Works without them (MusicBrainz, Wikidata, Deezer, iTunes). Each key you add is one more vote for who really sings a song.|شغال من غيرهم. كل مفتاح بتضيفه بيزود التأكد من اسم المطرب الحقيقي.
+Get a free key|هات مفتاح مجاني
+Testing…|بيختبر…
+Test|اختبار
+Gemini (the AI judge, used only when sources disagree)|Gemini (بيحكم لما المصادر تختلف)
+Paste it in Settings → AI → Google Gemini|حطه في الإعدادات ← الذكاء الاصطناعي ← Google Gemini
+Top songs|أشهر الأغاني
+Finding top songs you don't have yet…|بدور على أشهر الأغاني اللي مش عندك…
+Finding {} new songs online…|بدور على {} أغنية جديدة…
+Finding new songs… {}/{}|بدور على أغاني جديدة… {}/{}
+You have all of {}'s top songs (checked {})|عندك كل أغاني {} المشهورة (اتراجع {})
+Couldn't get the top songs right now. Try again in a minute.|مش عارف أجيب أشهر الأغاني دلوقتي. جرب بعد دقيقة.
+{} new top songs downloading|{} أغنية جديدة بتتحمل
+skipped {} you already have|عدّيت {} عندك بالفعل
+{} not found online|{} مش لاقيها أونلاين
+that's all of {}'s top songs|دي كل أغاني {} المشهورة
+Still preparing the last one, wait a moment… ({})|لسه بجهز اللي قبلها، ثانية واحدة… ({})
+Something went wrong with "{}". Try again.|حصلت مشكلة في "{}". جرب تاني.
+All {} songs of "{}" are already in your library|كل الـ {} أغنية بتوع "{}" في مكتبتك بالفعل
+Finding {}…|بدور على {}…
+{} downloading|{} بتتحمل
+{} already in your library or downloads|{} عندك أو بتتحمل بالفعل
+nothing new to download|مفيش جديد يتحمل
+Albums|ألبومات
+Couldn't find {} in the music catalogue.|مش لاقي {} في الكتالوج.
+Download all top songs|حمّل كل الأغاني المشهورة
+No albums listed.|مفيش ألبومات.
+You have the whole album|الألبوم كله عندك
+Download album ({} songs)|حمّل الألبوم ({} أغنية)
+Back|رجوع
+Close|قفل
+Tarab closed unexpectedly|طرب قفل فجأة
+A crash report was saved on this phone. Sharing it is the fastest way to get the cause fixed. Nothing is sent unless you share it.|اتحفظ تقرير بالمشكلة على الموبايل. لو شاركته هتتصلح أسرع. مفيش حاجة بتتبعت غير لما تشاركها.
+Safe mode is on for now, so the app opens with extras switched off.|الوضع الآمن شغال دلوقتي، فالإضافات مقفولة.
+Share report|شارك التقرير
+Report|تقرير
+Copy|نسخ
+Not now|مش دلوقتي
+Home|الرئيسية
+Library|مكتبتي
+Discover|اكتشف
+Lists|القوايم
+Downloads|التحميلات
+More|المزيد
+Safe mode: Tarab crashed twice, so extras are off (auto-checks, resume, animations).|الوضع الآمن: طرب قفل مرتين، فالإضافات اتقفلت مؤقتاً.
+Exit safe mode|اخرج من الوضع الآمن
+Sleep timer on|مؤقت النوم شغال
+music stops in {} min|المزيكا هتقف بعد {} دقيقة
+TAP TO CANCEL|دوس للإلغاء
+Up next|اللي جاي
+online|أونلاين
+{} in queue|{} في الدور
+Endless radio|راديو مستمر
+Keep playing similar songs|يكمل بأغاني شبهها
+Move up|ارفعها
+Move down|نزّلها
+Remove|شيل
+Queued|في الدور
+Download|حمّل
+{} · on {}|{} · على {}
+Save to library|احفظ في مكتبتي
+Play/Pause|تشغيل / إيقاف
+Next|اللي بعدها
+Queue|الدور
+Building a mix from {} new artists…|بعمل ميكس من {} مطرب جديد…
+Finding songs… {}/{}|بدور على أغاني… {}/{}
+Couldn't reach the music sources right now|مش قادر أوصل لمصادر الأغاني دلوقتي
+Playing {} songs from new artists|شغال {} أغنية لمطربين جداد
+Picking songs from {} artists…|بختار أغاني من {} مطرب…
+Picking songs… {}/{}|بختار أغاني… {}/{}
+the starter pack|باقة البداية
+Artists you might like|مطربين ممكن يعجبوك
+{} artists from your taste|{} مطرب على ذوقك
+Refresh|تحديث
+Discovery mix|ميكس اكتشافات
+Starter pack|باقة البداية
+No suggestions yet|لسه مفيش اقتراحات
+Nothing in this filter|مفيش حاجة في الفلتر ده
+Play or download a few songs, then tap refresh.|شغّل أو حمّل كام أغنية وبعدين دوس تحديث.
+Try another filter or Find more.|جرب فلتر تاني أو دوّر على المزيد.
+Won't suggest {} again|مش هقترح {} تاني
+Searching…|بدوّر…
+Find more artists|مطربين أكتر
+That's everyone for now. More come as your taste grows.|دول كلهم دلوقتي. كل ما تسمع أكتر هيزيدوا.
+{} sources agree|{} مصادر متفقة
+Following|متابَع
+Follow|متابعة
+Radio|راديو
+Not interested|مش مهتم
+{} found|لقيت {}
+Egyptian, Gulf, Levantine and more|مصري وخليجي وشامي وأكتر
+See all|شوف الكل
+like {}|شبه {}
+Couldn't find {}|مش لاقي {}
+{} fans|{} معجب
+{} in your library|{} في مكتبتك
+In your library|في مكتبتك
+Play|تشغيل
+No catalogue info|مفيش معلومات في الكتالوج
+Couldn't find {} online.|مش لاقي {} أونلاين.
+Downloading {}|بحمّل {}
+Edit audio|تعديل الصوت
+Plays {} – {} of {}|بتشتغل من {} لـ {} من {}
+Finding silence…|بدوّر على السكوت…
+Couldn't read this file|مش عارف أقرا الملف ده
+Silence removed|السكوت اتشال
+No silence to remove|مفيش سكوت يتشال
+Cut silence|شيل السكوت
+Measuring…|بقيس…
+Volume levelled|الصوت اتظبط
+Level volume|ظبّط مستوى الصوت
+Levelled (measured {} dB)|اتظبط (القياس {} ديسيبل)
+Your file isn't changed. Reset brings the original back.|الملف نفسه مابيتغيرش. "رجّع الأصل" بيرجعه زي ما كان.
+Save|حفظ
+Reset|رجّع الأصل
+Everything is already levelled|كله متظبط بالفعل
+Levelled {} songs|اتظبط صوت {} أغنية
+Measures every song so quiet and loud tracks play at the same level. Files aren't changed.|بيقيس كل الأغاني عشان الواطي والعالي يطلعوا بنفس المستوى. الملفات مابتتغيرش.
+{} of {} songs levelled|{} من {} أغنية اتظبطت
+Also cut silence at the start and end|شيل كمان السكوت من الأول والآخر
+keeps going if you close this|هيكمل حتى لو قفلت الصفحة
+Start|ابدأ
+Stop|وقّف
+Web track|مقطع من النت
+Address or search|عنوان أو بحث
+Go|روح
+Grab audio|هات الصوت
+Save this audio?|أحفظ الصوت ده؟
+Save as|احفظ باسم
+Cancel|إلغاء
+How long is the drive?|المشوار قد إيه؟
+Tarab fills the trip with your road songs so the music ends when you arrive.|طرب بيملا المشوار بأغاني الطريق بتاعتك، وتخلص لما توصل.
+or distance in km|أو المسافة بالكيلو
+Add some songs to your library first|ضيف أغاني لمكتبتك الأول
+{} km ≈ {} min|{} كم ≈ {} دقيقة
+ends around {}|تخلص حوالي {}
+{} min|{} دقيقة
+Car mode|وضع العربية
+Exit|خروج
+Nothing playing|مفيش حاجة شغالة
+Previous|اللي قبلها
+Voice search|بحث بالصوت
+Song or artist|أغنية أو مطرب
+Shuffle all|عشوائي للكل
+Trip timer|مؤقت المشوار
+Auto-play when {} connects|يشتغل لوحده لما {} تتوصل
+change|غيّر
+Auto-play when the car's Bluetooth connects|يشتغل لوحده لما بلوتوث العربية يتوصل
+set up|ظبّطه
+Your car's Bluetooth|بلوتوث عربيتك
+No paired devices. Pair the car in Android settings first.|مفيش أجهزة متوصلة. وصّل العربية من إعدادات الموبايل الأول.
+Turn off|اقفله
+Cast to TV or speaker|شغّل على تلفزيون أو سماعة
+Connecting to {}…|بتصل بـ {}…
+Playing on {}|شغال على {}
+Play on a TV or speaker|شغّل على تلفزيون أو سماعة
+Volume on {}|صوت {}
+Volume keys (inside Tarab), the notification and the lock screen control it now. Keep Tarab on this Wi-Fi: the music comes from this phone.|زراير الصوت والإشعار وشاشة القفل بيتحكموا فيه دلوقتي. خليك على نفس الواي فاي، المزيكا طالعة من الموبايل ده.
+Looking for Chromecast, Google TV and Cast speakers on your Wi-Fi…|بدوّر على Chromecast وGoogle TV وسماعات Cast على الواي فاي…
+The phone and the TV or speaker must be on the same Wi-Fi network.|لازم الموبايل والتلفزيون أو السماعة على نفس الواي فاي.
+Stop casting|وقّف العرض
+Quran|القرآن
+Arabic|عربي
+Egypt|مصر
+Saudi|السعودية
+News|أخبار
+Pop|بوب
+Classical|كلاسيك
+Search stations|دوّر على محطة
+No stations found (or no connection).|مفيش محطات (أو مفيش نت).
+Quran recitations|تلاوات القرآن
+Search a reciter|دوّر على قارئ
+Couldn't load the reciters (no connection?).|مش عارف أجيب القراء (النت شغال؟).
+{} surahs|{} سورة
+Podcasts|بودكاست
+Search podcasts (Arabic or English)|دوّر على بودكاست (عربي أو إنجليزي)
+Type a show name.|اكتب اسم البرنامج.
+Nothing found.|مفيش نتايج.
+No episodes could be read from this feed.|مش عارف أقرا حلقات البرنامج ده.
+All|الكل
+Songs|أغاني
+Long mixes|ميكسات طويلة
+Direct download|تحميل مباشر
+No results. Try again in a moment.|مفيش نتايج. جرب تاني بعد شوية.
+Nothing in your library matches that.|مفيش حاجة في مكتبتك كده.
+Playing {} songs from your library|شغال {} أغنية من مكتبتك
+Found nothing for "{}"|مش لاقي حاجة لـ "{}"
+Radio started — it will keep going|الراديو اشتغل وهيكمل لوحده
+Streaming "{}"|شغال أونلاين "{}"
+Found nothing to download.|مش لاقي حاجة تتحمل.
+Queued "{}"|"{}" في دور التحميل
+The assistant had nothing to add.|المساعد معندوش اقتراح.
+searching {} picks…|بدوّر على {} اختيار…
+Found nothing for those picks.|مش لاقي الاختيارات دي.
+{} tracks ready|{} أغنية جاهزة
+Clear|امسح
+Search|بحث
+Ask AI|اسأل الذكاء
+Clear the box|امسح الكلام
+Speak|اتكلم
+Searching YouTube, SoundCloud, Archive and mirrors…|بدوّر في YouTube وSoundCloud وArchive…
+Nothing came back|مفيش نتايج
+Play all|شغّل الكل
+these results|النتايج دي
+Top 10|أول 10
+Tap to listen|دوس عشان تسمع
+↓ to download|↓ للتحميل
+Recent searches|آخر عمليات بحث
+Clear all|امسح الكل
+Find any song|دوّر على أي أغنية
+Searches YouTube, SoundCloud and more at once. Arabic spellings match.|بيدوّر في YouTube وSoundCloud وغيرهم مرة واحدة، وبيفهم اختلاف الكتابة بالعربي.
+Hidden from suggestions ({})|مخفي من الاقتراحات ({})
+Nothing here. Songs you delete, or long-press in Discover, are listed here and never suggested again.|مفيش حاجة هنا. الأغاني اللي بتمسحها أو تدوس عليها مطوّل في اكتشف بتظهر هنا ومش هتتقترح تاني.
+Artists|مطربين
+Show again|اظهرها تاني
+Show all again|اظهر الكل تاني
+{} active|{} شغالة
+{} saved|{} اتحفظت
+Clear finished|امسح اللي خلص
+No downloads yet|لسه مفيش تحميلات
+Search in Discover and tap ↓.|دوّر في اكتشف ودوس ↓.
+Import a whole playlist|هات قايمة كاملة
+YouTube playlist, SoundCloud set or archive.org link.|لينك قايمة YouTube أو SoundCloud أو archive.org.
+Reading…|بقرا…
+Nothing found in that link|مفيش حاجة في اللينك ده
+Queued {} tracks from "{}"|{} أغنية من "{}" في دور التحميل
+Import|استيراد
+Following: {}|بتتابع: {}
+Checking followed artists…|بشوف جديد مطربينك…
+Nothing new from your artists|مفيش جديد من مطربينك
+the new songs from your artists|جديد مطربينك
+You already have everything new from your artists|كل جديد مطربينك عندك بالفعل
+Queued {} new songs|{} أغنية جديدة في دور التحميل
+Check followed artists|شوف جديد مطربيني
+Pause all ({})|وقّف الكل ({})
+Resume / retry ({})|كمّل / جرب تاني ({})
+Clear finished ({})|امسح اللي خلص ({})
+{} MB|{} ميجا
+{} MB/s|{} ميجا/ث
+{} streams|{} مسارات
+{}s left|فاضل {} ث
+Retry|جرب تاني
+Pause|وقّف
+Resume|كمّل
+Won't suggest "{}" again (Settings > Library to undo)|مش هقترح "{}" تاني (التراجع من الإعدادات > المكتبة)
+For you|ليك
+Refresh suggestions|جدد الاقتراحات
+Identify|اعرف الأغنية
+Live stats|إحصائيات
+Wrapped|حصاد السنة
+Party|حفلة
+Sync|مزامنة
+Voice|صوت
+Weekly picks|اختيارات الأسبوع
+New releases|إصدارات جديدة
+Nothing new right now|مفيش جديد دلوقتي
+{} new songs|{} أغنية جديدة
+Check|شوف
+the new releases|الإصدارات الجديدة
+Download all|حمّل الكل
+NEW|جديد
+Artist radio|راديو المطرب
+Right now|دلوقتي
+What you finish and replay at this time of day|اللي بتكمله وتعيده في الوقت ده
+Forgotten favourites|مفضلات نسيتها
+Songs you loved and haven't played in a month|أغاني بتحبها وماسمعتهاش من شهر
+Your mix starts here|الميكس بتاعك يبدأ هنا
+Suggestions|اقتراحات
+Play a few songs and Tarab learns your taste.|شغّل كام أغنية وطرب هيفهم ذوقك.
+Tap refresh to build them.|دوس تحديث عشان أجهزها.
+Downloaded, never played|حمّلتها وماسمعتهاش
+Give these a first listen|اديها أول فرصة
+just now|دلوقتي
+{} min ago|من {} دقيقة
+{} h ago|من {} ساعة
+{} days ago|من {} يوم
+What song is this?|الأغنية دي إيه؟
+Songs playing on this phone are found instantly. Songs around you are heard through the mic (a free AudD token makes it reliable).|الأغاني اللي شغالة على الموبايل بتتعرف فوراً. اللي حواليك بسمعها بالمايك (مفتاح AudD المجاني بيخليها أدق).
+Allow reading what other apps play|اسمح بقراية اللي شغال في التطبيقات التانية
+Checking this phone…|بشوف الموبايل…
+Listening…|بسمع…
+Grant the microphone, then tap again.|اسمح بالمايك وبعدين دوس تاني.
+Couldn't identify it. A free AudD token makes the mic far more reliable.|ماعرفتهاش. مفتاح AudD المجاني هيفرق كتير.
+Couldn't identify that. Hold the phone closer and try again.|ماعرفتهاش. قرّب الموبايل وجرب تاني.
+Working…|شغال…
+Identify now|اعرفها دلوقتي
+found via {}|عن طريق {}
+Play it|شغّلها
+AudD token (free at audd.io)|مفتاح AudD (مجاني من audd.io)
+Karaoke|كاريوكي
+No vocals|من غير صوت المطرب
+No synced lyrics for this song.\nYou can still sing along without the voice.|مفيش كلمات متزامنة للأغنية دي.\nتقدر تغني برضه من غير صوت المطرب.
+Works best on studio recordings where the singer is in the centre.|أحسن نتيجة مع تسجيلات الاستوديو.
+Importing…|بستورد…
+Importing… {} copied|بستورد… {} اتنسخت
+Imported {} songs|اتضاف {} أغنية
+{} already here|{} موجودة بالفعل
+Search your library|دوّر في مكتبتك
+Thinking…|بفكر…
+Nothing matched that description|مفيش حاجة بالوصف ده
+{} matches|{} نتيجة
+tap ✕ to clear|دوس ✕ للمسح
+Ask in your own words|اسأل بكلامك
+Sort and filter|ترتيب وفلترة
+Import from phone|هات من الموبايل
+Genres|أنواع
+Reading album tags…|بقرا بيانات الألبومات…
+Only the first time.|أول مرة بس.
+{} songs have no real artist|{} أغنية من غير اسم مطرب حقيقي
+Artist names look good|أسامي المطربين تمام
+Find the real singer for every song, then make a playlist per artist.|اعرف المطرب الحقيقي لكل أغنية، وبعدين اعمل قايمة لكل مطرب.
+Fix names|صلّح الأسامي
+Artist playlists: {} new, {} updated|قوايم المطربين: {} جديدة، {} اتحدثت
+Playlist per artist|قايمة لكل مطرب
+{} songs|{} أغنية
+{} song|{} أغنية
+1 song|أغنية واحدة
+Show all|اظهر الكل
+Stopped following {}|بطلت تتابع {}
+Following {}|بتتابع {}
+new songs show up in Discover|الجديد هيظهر في اكتشف
+No songs to add|مفيش أغاني تتضاف
+Playlist "{}"|قايمة "{}"
+Make playlist|اعمل قايمة
+Finding more by {}…|بدوّر على أغاني تانية لـ {}…
+Nothing new found online|مفيش جديد أونلاين
+Playing {} new songs by {}|شغال {} أغنية جديدة لـ {}
+Songs I don't have|أغاني مش عندي
+Artist page|صفحة المطرب
+♥ Favourites|♥ المفضلة
+Highlights|مختارات
+Shuffle|عشوائي
+{} selected|{} متحددة
+Playlist|قايمة
+Tag|بيانات
+Delete|امسح
+Add {} songs to…|ضيف {} أغنية لـ…
+No playlists yet. Create one in Lists.|لسه مفيش قوايم. اعمل واحدة من القوايم.
+Set for {} songs|طبّق على {} أغنية
+New {}|{} جديد
+Apply|طبّق
+Delete {} songs?|أمسح {} أغنية؟
+They go to Recently Deleted, where you can restore them.|هتروح للمحذوف مؤخراً وتقدر ترجعها.
+English|إنجليزي
+✓ Verified|✓ موثّقة
+Search lyrics|دوّر في الكلمات
+Your library is empty|مكتبتك فاضية
+Nothing matches that search|مفيش حاجة بالبحث ده
+Find songs in Discover and tap ↓.|دوّر على أغاني في اكتشف ودوس ↓.
+Try a different word.|جرب كلمة تانية.
+Jump back in|ارجع لها
+On repeat|على طول شغالة
+Just added|لسه مضافة
+All songs|كل الأغاني
+Play next|شغّلها بعد دي
+Loved|في المفضلة
+Love|ضيف للمفضلة
+Play similar songs|شغّل أغاني شبهها
+Online radio that keeps going|راديو أونلاين مستمر
+Go to artist|روح للمطرب
+Edit info & cover|عدّل البيانات والغلاف
+Make ringtone|اعملها رنة
+Moves to Recently Deleted|بتروح للمحذوف مؤخراً
+Cover updated|الغلاف اتغير
+Could not read that image|مش عارف أقرا الصورة دي
+Edit info & artwork|عدّل البيانات والغلاف
+Pick image|اختار صورة
+Looking up cover art…|بدوّر على غلاف…
+Find cover online|هات غلاف من النت
+Title|الاسم
+Artist|المطرب
+Genre|النوع
+Unknown artist|مطرب غير معروف
+No genre|من غير نوع
+Finding songs like "{}"…|بدوّر على أغاني شبه "{}"…
+Nothing found online right now|مش لاقي حاجة أونلاين دلوقتي
+Radio started from "{}" — it keeps going|الراديو بدأ من "{}" وهيكمل لوحده
+Today|النهارده
+{} plays|{} مرة تشغيل
+This week|الأسبوع ده
+last 7 days|آخر 7 أيام
++{} vs last week|+{} عن الأسبوع اللي فات
+−{} vs last week|−{} عن الأسبوع اللي فات
+Last 7 days|آخر 7 أيام
+Top moods this week|مزاجك الأسبوع ده
+Most played artists this week|أكتر مطربين سمعتهم الأسبوع ده
+You listen most around {}.|بتسمع أكتر حوالي {}.
+You listen most around {}:00|بتسمع أكتر حوالي {}:00
+Play some songs and this fills up live.|شغّل كام أغنية وهيتملي لوحده.
+Listen|اسمع
+Live stations: Quran, news, Arabic, pop|محطات مباشرة: قرآن، أخبار، عربي، بوب
+Recitations by reciter and surah|تلاوات بالقارئ والسورة
+Search any show, play or download episodes|دوّر على أي برنامج واسمع أو حمّل الحلقات
+Tools|أدوات
+Voice assistant|المساعد الصوتي
+Say it in Arabic or English|قولها بالعربي أو الإنجليزي
+Identify a song|اعرف أغنية
+Hold the phone near any music|قرّب الموبايل من أي مزيكا
+Big buttons, trip by time or distance|زراير كبيرة، ومشوار بالوقت أو المسافة
+Import a playlist|استورد قايمة
+Spotify link or data file, or a list of names|لينك أو ملف Spotify، أو قايمة أسامي
+Your taste|ذوقك
+Top artists, when and what you play|أكتر مطربين، وبتسمع إيه وإمتى
+Your listening year|سنتك مع المزيكا
+App|التطبيق
+Browser|المتصفح
+Download from any web page|حمّل من أي صفحة
+Settings|الإعدادات
+Sound, appearance, size, backup, accounts|الصوت والشكل والحجم والنسخ الاحتياطي
+Library health|صحة المكتبة
+Find broken files and extra copies|دوّر على ملفات بايظة ونسخ زيادة
+App health|صحة التطبيق
+Crash log, kept on this phone|سجل المشاكل، على الموبايل ده بس
+NOW PLAYING|شغال دلوقتي
+Streaming|أونلاين
+From your library|من مكتبتك
+Favourite|مفضلة
+Repeat|تكرار
+Lyrics|الكلمات
+Edit|تعديل
+Speed|السرعة
+No lyrics for this song|مفيش كلمات للأغنية دي
+Sync −|توقيت −
+Sync +|توقيت +
+Translating…|بترجم…
+Hide translation|اخفي الترجمة
+Translate|ترجم
+Edit lyrics|عدّل الكلمات
+Plain text, or lines like [01:23.40] words to keep them in time.|كلام عادي، أو سطور زي [01:23.40] عشان تمشي مع الأغنية.
+Fetch again|هاتها تاني
+Saving to your library|بحفظها في مكتبتك
+Sleep timer|مؤقت النوم
+Off|مقفول
+On, about a minute left|شغال، فاضل حوالي دقيقة
+On, {} min left|شغال، فاضل {} دقيقة
+End of song|آخر الأغنية
+Exported "{}"|اتصدّرت "{}"
+Could not write that file|مش عارف أكتب الملف
+Playlists|القوايم
+New playlist|قايمة جديدة
+New|جديد
+AI DJ|دي جي ذكي
+Type a mood. The DJ builds a set from your songs.|اكتب مزاجك والدي جي يعملك مجموعة من أغانيك.
+DJ voice|صوت الدي جي
+Short spoken intro before each song|كلمة صغيرة قبل كل أغنية
+late night drive, gym, study…|سواقة بالليل، جيم، مذاكرة…
+Building your set…|بجهز المجموعة…
+No songs to work with yet|لسه مفيش أغاني أشتغل عليها
+Playing {} tracks|شغال {} أغنية
+Create a playlist with AI|اعمل قايمة بالذكاء الاصطناعي
+"sad arabic songs for a rainy night"|"أغاني عربي حزينة لليلة مطر"
+Also hunt and download songs I don't have|ودوّر وحمّل أغاني مش عندي
+Starting…|ببدأ…
+Build playlist|اعمل القايمة
+Made for you|معمولة ليك
+Your playlists|قوايمك
+Favourites|المفضلة
+tap to play|دوس للتشغيل
+No playlists yet|لسه مفيش قوايم
+Tap New, then add songs from Library ⋮.|دوس جديد، وبعدين ضيف أغاني من ⋮ في مكتبتي.
+Export as .m3u|صدّرها كملف m3u
+Menu|القايمة
+Share|شارك
+Empty playlist|القايمة فاضية
+Add songs from Library ⋮.|ضيف أغاني من ⋮ في مكتبتي.
+Other list|قايمة تانية
+Remove from this playlist|شيلها من القايمة دي
+Name|الاسم
+Create|اعملها
+Delete this playlist|امسح القايمة دي
+Rename|غيّر الاسم
+Make a ringtone|اعمل رنة
+Stop preview|وقّف المعاينة
+Preview|معاينة
+Needs Android 10 or newer.|محتاج أندرويد 10 أو أحدث.
+Cutting…|بقص…
+Couldn't save it|مش عارف أحفظها
+Set as your {}|بقت الـ {} بتاعتك
+Saved to {}s|اتحفظت في {}
+Saved. Allow Tarab to change settings, then tap Save again.|اتحفظت. اسمح لطرب يغير الإعدادات وبعدين دوس حفظ تاني.
+Ringtone|رنة
+Alarm|منبه
+Notification|إشعار
+When you play a song the app asks all of these at once and plays whoever answers first. Remove the dead ones, or add your own.|لما تشغّل أغنية التطبيق بيسأل دول كلهم مرة واحدة ويشغّل أول واحد يرد. شيل الميت أو ضيف سيرفرك.
+{} working|{} شغال
+{} dead|{} ميت
+{} not tested|{} ماتجربش
+not tested|ماتجربش
+Testing… {}/{}|بختبر… {}/{}
+Test all servers|اختبر كل السيرفرات
+Removed {} dead servers|اتشال {} سيرفر ميت
+Removed {} dead server|اتشال {} سيرفر ميت
+Remove all dead ({})|شيل كل الميت ({})
+Built-in servers restored|السيرفرات الأصلية رجعت
+Restore removed ({})|رجّع اللي اتشال ({})
+Direct|مباشر
+Direct ({})|مباشر ({})
+This phone|الموبايل ده
+Converters ({})|مواقع التحويل ({})
+Your /extract servers ({})|سيرفرات extract بتاعتك ({})
+Removed {}|اتشال {}
+"Restore removed" brings it back|تقدر ترجعه من "رجّع اللي اتشال"
+added by you|إنت اللي ضفته
+Test {}|اختبر {}
+Remove {}|شيل {}
+Not tested yet|لسه ماتجربش
+Working|شغال
+Dead|ميت
+Add a server|ضيف سيرفر
+Server address|عنوان السيرفر
+Added. Testing it…|اتضاف. بختبره…
+it works|شغال
+Added|اتضاف
+Added, but it did not answer the test|اتضاف، بس ماردش على الاختبار
+Add|ضيف
+Piped API address (usually starts with pipedapi. or api.).|عنوان Piped API (غالباً بيبدأ بـ pipedapi. أو api.).
+Any Invidious instance.|أي سيرفر Invidious.
+A cobalt API that doesn't require a captcha token, e.g. your own.|سيرفر cobalt من غير captcha، زي بتاعك.
+About this setting|عن الإعداد ده
+{} songs · by A.SOLIMAN|{} أغنية · من A.SOLIMAN
+Playback|التشغيل
+Sound|الصوت
+Equalizer, effects, sleep timer|الإيكولايزر والمؤثرات ومؤقت النوم
+Appearance|الشكل
+Car & Android Auto|العربية وAndroid Auto
+Music|المزيكا
+Downloads & artists|التحميلات والمطربين
+Quality, speed, followed artists|الجودة والسرعة والمطربين المتابَعين
+Library & backup|المكتبة والنسخ الاحتياطي
+Songs backup, clean up, duplicates, Drive|نسخ الأغاني، التنضيف، المكرر، Drive
+Listening stats|إحصائيات السماع
+Smart|الذكاء
+AI|الذكاء الاصطناعي
+Servers|السيرفرات
+Which servers work, test, remove, add|مين شغال، اختبار، شيل، ضيف
+Advanced|متقدم
+Your own server, engines, diagnostics|سيرفرك والمحركات والتشخيص
+About|عن التطبيق
+Language|اللغة
+Language / اللغة|اللغة / Language
+Equalizer presets|أوضاع الإيكولايزر
+Bluetooth headphones preset|وضع سماعات البلوتوث
+Loudness boost|تعلية الصوت
+Crossfade and gapless|الدمج من غير فواصل
+Spatial widener|توسيع الصوت
+Themes and colours|الثيمات والألوان
+Interface size, text size, density|حجم الواجهة والخط
+App icon|أيقونة التطبيق
+Animated background|خلفية متحركة
+Dark, light, AMOLED|غامق، فاتح، AMOLED
+Wi-Fi only downloads|تحميل بالواي فاي بس
+Night downloads|تحميل بالليل
+Battery saver|توفير البطارية
+Download quality|جودة التحميل
+Skip songs I already have|عدّي الأغاني اللي عندي
+Followed artists|المطربين المتابَعين
+Backup and restore|نسخ احتياطي واسترجاع
+Back up downloaded songs|نسخة احتياطية للأغاني
+Restore songs after reinstall|رجّع الأغاني بعد التسطيب
+Daily auto-backup folder|فولدر النسخ اليومي
+Verify song info|وثّق بيانات الأغاني
+Fix artist names|صلّح أسامي المطربين
+Last.fm, Discogs, TheAudioDB keys|مفاتيح Last.fm وDiscogs وTheAudioDB
+Duplicates|المكرر
+Tarab Sync|مزامنة طرب
+Gemini / AI keys|مفاتيح Gemini والذكاء الاصطناعي
+AI model and provider|موديل ومزود الذكاء الاصطناعي
+Car mode and Bluetooth|وضع العربية والبلوتوث
+App log and safe mode|سجل التطبيق والوضع الآمن
+Custom download server|سيرفر تحميل خاص
+Servers status, test, remove dead|حالة السيرفرات واختبارها وشيل الميت
+Add Piped / Invidious / cobalt server|ضيف سيرفر Piped أو Invidious أو cobalt
+Updates and version|التحديثات والإصدار
+Search settings|دوّر في الإعدادات
+No setting called that|مفيش إعداد بالاسم ده
+Backup saved|النسخة اتحفظت
+Folder set. Backing up…|الفولدر اتحدد. بنسخ…
+AI intelligence|الذكاء الاصطناعي
+APInex key (sk-apx…)|مفتاح APInex (sk-apx…)
+Model: {}|الموديل: {}
+Refresh list|حدّث القايمة
+Google AI Studio key|مفتاح Google AI Studio
+Runs on the phone. Add a key for cloud models.|شغال على الموبايل. ضيف مفتاح للموديلات السحابية.
+On-device|على الموبايل
+Auto-failover|تبديل تلقائي
+Switches model when one fails.|بيغير الموديل لو واحد وقع.
+Test key now|اختبر المفتاح
+Audio & playback|الصوت والتشغيل
+Equalizer preset|وضع الإيكولايزر
+Bluetooth headphones preset (applied automatically while connected)|وضع سماعات البلوتوث (بيشتغل لوحده لما تتوصل)
+Car preset (your car's Bluetooth, set in Car mode)|وضع العربية (بلوتوث عربيتك من وضع العربية)
+Same as Bluetooth|زي البلوتوث
+Wired / USB-C headphones preset|وضع السماعات السلك / USB-C
+Loudness boost: +{} dB|تعلية الصوت: +{} ديسيبل
+Wider stereo on headphones|ستيريو أوسع في السماعات
+Themes|الثيمات
+Size & density|الحجم
+Accent colour|اللون الأساسي
+Mode|الوضع
+Wallpaper colours (Material You)|ألوان الخلفية (Material You)
+Colours from your wallpaper|ألوان من خلفية موبايلك
+Colours from the cover|ألوان من الغلاف
+Accent follows the playing cover|اللون بيمشي مع غلاف الأغنية
+15 min|15 دقيقة
+30 min|30 دقيقة
+45 min|45 دقيقة
+1 hour|ساعة
+2 hours|ساعتين
+End of track|آخر الأغنية
+Fading out and pausing in {} min|هيوطى ويقف بعد {} دقيقة
+Sound engine|محرك الصوت
+Volume levelling (ReplayGain)|توحيد مستوى الصوت
+Even out loud and quiet songs|يقرّب العالي من الواطي
+Gapless|من غير فواصل
+trim silence|شيل السكوت
+Remove silence between tracks|يشيل السكوت بين الأغاني
+Resume after a call|كمّل بعد المكالمة
+Music comes back when the call ends|المزيكا ترجع لما المكالمة تخلص
+Step aside when idle|سيب المكان لما تكون واقف
+After 3 idle minutes, play buttons go to other apps|بعد 3 دقايق وقوف، زراير التشغيل تروح لتطبيق تاني
+Stop when swiped away|وقّف لما أقفله
+Closing Tarab from recent apps stops the music too|قفل طرب من التطبيقات الأخيرة بيوقف المزيكا كمان
+Crossfade / fade between tracks|دمج الأغاني في بعض
+Crossfade: songs overlap|الدمج: الأغنيتين يدخلوا في بعض
+Smart mix|دمج ذكي
+Matches the overlap to each song's ending|بيظبط الدمج على نهاية كل أغنية
+{} s|{} ث
+Downloads behaviour|سلوك التحميل
+Night downloads only|تحميل بالليل بس
+Downloads wait for 1–7 AM|التحميل يستنى من 1 لـ 7 الصبح
+Fewer download streams, no animated background|مسارات تحميل أقل ومن غير خلفية متحركة
+Wi-Fi only|واي فاي بس
+Wait for Wi-Fi to download|استنى الواي فاي للتحميل
+Keep what I keep playing|احفظ اللي بسمعه كتير
+A song you stream online {} times in a month is downloaded by itself, so it plays offline|الأغنية اللي تسمعها أونلاين {} مرات في الشهر بتتحمل لوحدها
+After {} plays|بعد {} مرات
+Checks your library and downloads first, even with other spellings|بيبص في مكتبتك والتحميلات الأول، حتى لو الاسم مكتوب بشكل تاني
+Auto-tag finished downloads|كمّل بيانات التحميلات لوحدك
+Add album, year and genre|ضيف الألبوم والسنة والنوع
+None yet|لسه مفيش
+Artist name|اسم المطرب
+Updated "{}"|اتحدّث "{}"
+Add / remove|ضيف / شيل
+Notify me about new songs|نبهني بالجديد
+Checked twice a day|بيتشيك مرتين في اليوم
+Auto-download new songs|حمّل الجديد لوحدك
+Download new songs when you open Tarab|حمّل الجديد لما أفتح طرب
+Fix artist names for all songs…|صلّح أسامي المطربين لكل الأغاني…
+Songs backup|نسخة احتياطية للأغاني
+Downloaded songs live inside Tarab's own storage, so uninstalling the app or clearing its data deletes them. Copy them to a folder on the phone or SD card (for example Music/Tarab backup) and they survive; restore them from there after reinstalling.|الأغاني المتحملة محفوظة جوه طرب، فلو مسحت التطبيق أو بياناته هتتمسح. انسخها لفولدر على الموبايل أو الكارت، وبعد ما تسطب تاني رجّعها منه.
+Choose a folder and back up songs|اختار فولدر وانسخ الأغاني
+Songs folder: {} (change)|فولدر الأغاني: {} (غيّره)
+Backing up…|بنسخ…
+Back up songs now|انسخ الأغاني دلوقتي
+Back up new songs automatically|انسخ الجديد لوحدك
+New downloads are copied when you open Tarab|التحميلات الجديدة بتتنسخ لما تفتح طرب
+Restore songs from a backup folder|رجّع أغاني من فولدر نسخ
+Playlists & settings backup|نسخة القوايم والإعدادات
+Back up to Google Drive|انسخ على Google Drive
+Could not create the backup|مش عارف أعمل النسخة
+Save backup to a file|احفظ النسخة في ملف
+Restore from backup|رجّع من نسخة
+Daily auto-backup: choose a folder (Drive works)|نسخ يومي: اختار فولدر (Drive ينفع)
+Daily auto-backup folder: change|فولدر النسخ اليومي: غيّره
+Back up now|انسخ دلوقتي
+Restore the latest auto-backup (one tap)|رجّع آخر نسخة تلقائية (بضغطة)
+Tags, playlists, favourites and settings (not the songs). Also backed up to your Google account automatically.|البيانات والقوايم والمفضلة والإعدادات (مش الأغاني). وبتتنسخ لحساب جوجل لوحدها.
+Library tools|أدوات المكتبة
+Rescan music folder ({} songs)|اقرا فولدر المزيكا تاني ({} أغنية)
+Clean up song names with AI|نضّف أسامي الأغاني بالذكاء
+Duplicate finder & cleaner|دوّر على المكرر وامسحه
+Recently deleted ({})|المحذوف مؤخراً ({})
+Download speed|سرعة التحميل
+Parallel streams per track|مسارات لكل أغنية
+Auto|تلقائي
+Auto: 6 parts on fast Wi-Fi, 4 on other Wi-Fi, 3 on mobile data.|تلقائي: 6 على واي فاي سريع، 4 على العادي، 3 على الداتا.
+Audio quality|جودة الصوت
+Standard 128k (fastest)|عادية 128k (الأسرع)
+Best available|أحسن حاجة متاحة
+Measured backends|سرعة السيرفرات المقاسة
+No downloads measured yet.|لسه مفيش تحميلات اتقاست.
+Your own server (unlimited)|سيرفرك الخاص (من غير حدود)
+Your own cobalt server is tried first and has no limits. See SELF-HOSTED-SERVER.md.|سيرفر cobalt بتاعك بيتجرب الأول ومن غير حدود. شوف SELF-HOSTED-SERVER.md.
+cobalt API URL|عنوان cobalt API
+API key (only if you enabled auth)|مفتاح API (لو مفعّل الحماية بس)
+Active|شغال
+tried first|بيتجرب الأول
+Download engines|محركات التحميل
+Search and downloads try several engines at once and use the fastest. Mirror lists update daily.|البحث والتحميل بيجربوا كذا محرك مرة واحدة وياخدوا الأسرع. القوايم بتتحدث كل يوم.
+Your own yt-dlp server (optional)|سيرفر yt-dlp بتاعك (اختياري)
+Recognise music|التعرف على المزيكا
+Listening|السماع
+No plays yet.|لسه ماسمعتش حاجة.
+~{} min|حوالي {} دقيقة
+{} this week|{} الأسبوع ده
+{}-day streak|{} يوم ورا بعض
+peak hour {}:00|أكتر ساعة {}:00
+Reading your taste…|بقرا ذوقك…
+What does my taste say?|ذوقي بيقول إيه؟
+Open Android Auto settings|افتح إعدادات Android Auto
+Re-check|شيّك تاني
+Diagnostics|التشخيص
+Keep running in the background|يفضل شغال في الخلفية
+Set Tarab to "Unrestricted" so downloads aren't stopped.|خلي طرب "Unrestricted" عشان التحميل مايقفش.
+Version {} (build {})|إصدار {} (بناء {})
+Find it, play it, keep it.|دوّر، اسمع، واحتفظ.
+Created by A.SOLIMAN|من تصميم A.SOLIMAN
+© {} A.SOLIMAN|© {} A.SOLIMAN
+All rights reserved|كل الحقوق محفوظة
+Check for updates|شوف التحديثات
+Checking…|بشوف…
+Build {} available|بناء {} متاح
+You're up to date|عندك آخر إصدار
+Check automatically|شيّك لوحدك
+Open car mode|افتح وضع العربية
+Tarab Wrapped|حصاد طرب
+Audio editor|محرر الصوت
+Level volume across the library|وحّد مستوى الصوت لكل المكتبة
+Not interested list ({}) - show songs again|قايمة مش مهتم ({}) - رجّع أغاني
+Accuracy|الدقة
+Re-verify the whole library|وثّق المكتبة كلها من جديد
+Fix artist names (all sources)|صلّح أسامي المطربين (كل المصادر)
+Devices|الأجهزة
+APInex model|موديل APInex
+FREE|مجاني
+Recently deleted|المحذوف مؤخراً
+Nothing here.|مفيش حاجة هنا.
+Restore|رجّع
+Empty trash|فضّي السلة
+Clean up names|نضّف الأسامي
+Names already look good.|الأسامي تمام.
+{} names can be tidied.|{} اسم ممكن يتنضف.
+Asking the AI for a second opinion…|بسأل الذكاء رأيه…
+AI reviewed {} names|الذكاء راجع {} اسم
+Refine with AI|حسّنها بالذكاء
+Renamed {} songs|اتغير اسم {} أغنية
+Apply all|طبّق الكل
+App log|سجل التطبيق
+Share sends the full report (build, phone model, last crash, log) to the app you pick.|شارك بيبعت التقرير الكامل للتطبيق اللي تختاره.
+Duplicate finder|الباحث عن المكرر
+Looking for copies…|بدوّر على نسخ…
+No duplicates by name. Try the deep scan below.|مفيش مكرر بالاسم. جرب الفحص العميق تحت.
+Listening to your library…|بسمع مكتبتك…
+No repeated audio found|مفيش صوت متكرر
+{} songs are the same audio under different names|{} أغنية نفس الصوت بأسامي مختلفة
+Scanning {}%|بفحص {}%
+Deep scan (compare the audio)|فحص عميق (مقارنة الصوت)
+Same recording, different names:|نفس التسجيل بأسامي مختلفة:
+Delete the extra copies|امسح النسخ الزيادة
+Kept "{}"|احتفظت بـ "{}"
+Removed {} repeated recordings|اتمسح {} تسجيل متكرر
+Delete all repeated audio|امسح كل الصوت المتكرر
+{} copies|{} نسخ
+Clean this one|نضّف دي
+Cleaned "{}"|اتنضفت "{}"
+Removed {} duplicate files|اتمسح {} ملف مكرر
+Cleaning…|بنضّف…
+Clean all|نضّف الكل
+QR code|كود QR
+Share "{}"|شارك "{}"
+Scan with a phone that has Tarab.|امسحه بموبايل عليه طرب.
+Scan with a phone that has Tarab. QR holds the first {}; the link has all {}.|امسحه بموبايل عليه طرب. الكود فيه أول {}، واللينك فيه الـ {} كلهم.
+Share link|شارك اللينك
+Share QR|شارك الكود
+Party queue|دور الحفلة
+Song request|طلب أغنية
+Shared playlist|قايمة مشتركة
+{} already in your library|{} في مكتبتك بالفعل
+Finding the song…|بدوّر على الأغنية…
+Joining…|بدخل…
+Couldn't find these songs online|مش لاقي الأغاني دي أونلاين
+Listen along|اسمع معاهم
+Finding {} missing songs…|بدوّر على {} أغنية ناقصة…
+Save playlist|احفظ القايمة
+Save + download {}|احفظ + حمّل {}
+Party mode|وضع الحفلة
+Host|صاحب الحفلة
+Guest|ضيف
+Start playing something first.|شغّل حاجة الأول.
+Guests scan to get your queue ({} songs).|الضيوف يمسحوا الكود وياخدوا دورك ({} أغنية).
+Paste a guest's request|حط طلب ضيف
+No Tarab link in that text|مفيش لينك طرب في الكلام ده
+Add request|ضيف الطلب
+Find a song and send the link to the host.|دوّر على أغنية وابعت اللينك لصاحب الحفلة.
+Nothing found|مفيش نتايج
+Request|اطلب
+Sending: {}|ببعت: {}
+Send request|ابعت الطلب
+No server needed, so requests travel as links instead of live.|من غير سيرفر، فالطلبات بتتبعت كلينكات.
+Done|تمام
+Add to playlist|ضيف لقايمة
+Make a list and add this song|اعمل قايمة وضيف الأغنية
+Already in this playlist|موجودة في القايمة دي
+Interface size (icons, buttons, spacing)|حجم الواجهة (أيقونات وزراير)
+Very compact|صغير جداً
+Compact|صغير
+Normal|عادي
+Large|كبير
+Extra large|كبير جداً
+Text size|حجم الخط
+Small|صغير
+Reset to default|رجّع الأصلي
+Could not do that|مش عارف أعمل ده
+Say or type…|قول أو اكتب…
+Understood: {}|فهمت: {}
+This week's picks|اختيارات الأسبوع ده
+Nothing yet. Play and download a few songs and the picks will appear.|لسه مفيش. اسمع وحمّل كام أغنية والاختيارات هتظهر.
+New picks|اختيارات جديدة
+Radio for now|راديو دلوقتي
+Add some songs first|ضيف أغاني الأول
+Good morning|صباح الخير
+Good afternoon|مساء الخير
+Good evening|مساء الخير
+Late night|سهرة سعيدة
+You're offline. Your library, saved lyrics and saved suggestions still work; downloads resume when the connection returns.|مفيش نت. مكتبتك والكلمات والاقتراحات المحفوظة شغالين، والتحميل هيكمل لما النت يرجع.
+Continue where you left off|كمّل من عند ما وقفت
+Today's surprise|مفاجأة النهارده
+Reading the Spotify file…|بقرا ملف Spotify…
+Couldn't read that file.|مش عارف أقرا الملف.
+Reading the list…|بقرا القايمة…
+Something went wrong.|حصلت مشكلة.
+Paste a Spotify link (playlist, album, song or artist) or song names one per line, "Artist - Title" (from Anghami, YouTube Music, Apple Music or a spreadsheet).|حط لينك Spotify (قايمة أو ألبوم أو أغنية أو مطرب) أو أسامي أغاني، كل واحدة في سطر "المطرب - الأغنية".
+Spotify link or song list|لينك Spotify أو قايمة أغاني
+Find the songs|دوّر على الأغاني
+Everything from your Spotify account|كل حاجة من حساب Spotify
+Privacy page|صفحة الخصوصية
+Choose the file|اختار الملف
+{} lists in your Spotify file. Pick the ones to bring over.|{} قايمة في ملف Spotify. اختار اللي عايز تنقله.
+updates "{}"|بيحدّث "{}"
+{} songs can take a while to match. You can leave the app open in the background.|{} أغنية هتاخد شوية وقت. سيب التطبيق مفتوح في الخلفية.
+None|ولا واحدة
+Find {} songs|دوّر على {} أغنية
+Finding your songs…|بدوّر على أغانيك…
+{} of {}|{} من {}
+checking your library first, then searching|بشوف مكتبتك الأول وبعدين أدوّر
+Stop and show what's found|وقّف وورّيني اللي لقيته
+Copied the songs that weren't found.|اتنسخت أسامي اللي مالقيتهاش.
+Import something else|استورد حاجة تانية
+{} already yours|{} عندك
+{} to check|{} محتاجة مراجعة
+{} not found|{} مش موجودة
+Spotify only showed the first {} songs of this playlist. For all of them, use the Spotify file.|Spotify ورّى أول {} أغنية بس. عشان كلها استخدم ملف Spotify.
+Songs marked ? might be a different version: tap one to listen, untick it to leave it out.|اللي عليها ? ممكن تكون نسخة تانية: دوس عشان تسمع، أو شيل العلامة.
+"{}": {} added from your library, {} downloading into it.|"{}": {} من مكتبتك، و{} بتتحمل فيها.
+Couldn't save: {}|مش عارف أحفظ: {}
+Update "{}"|حدّث "{}"
+Save as playlist|احفظها قايمة
+Play now|شغّل دلوقتي
+Copy the {} not found|انسخ الـ {} اللي مش موجودة
+✓ In your library|✓ في مكتبتك
+✗ Not found|✗ مش موجودة
+Keep playlists, favourites and play counts the same on all your phones. No account needed: the phones share one file in your Google Drive.|قوايمك ومفضلتك زي بعض على كل موبايلاتك. من غير حساب: ملف واحد مشترك في Google Drive.
+1. On the first phone tap New sync file and save it in Drive.|1. على الموبايل الأول دوس ملف مزامنة جديد واحفظه في Drive.
+2. On the other phone tap Use existing file and pick the same file.|2. على التاني دوس استخدم ملف موجود واختار نفس الملف.
+New sync file|ملف مزامنة جديد
+Use existing file|استخدم ملف موجود
+Last synced {}|آخر مزامنة {}
+Not synced yet|لسه مااتزامنش
+Syncing…|بزامن…
+Sync now|زامن دلوقتي
+{} songs from your other phone aren't on this one|{} أغنية على موبايلك التاني مش هنا
+and {} more|و{} كمان
+Finding them…|بدوّر عليهم…
+Downloading {} songs|بحمّل {} أغنية
+Download them here|حمّلهم هنا
+Syncs by itself when you open Tarab (at most once an hour). Drive can take a minute to carry changes between phones.|بيزامن لوحده لما تفتح طرب (مرة في الساعة). Drive ممكن ياخد دقيقة.
+Change file|غيّر الملف
+Unlink|افصل
+All songs already look good.|كل الأغاني تمام.
+Checking every song… {} of {}|براجع كل الأغاني… {} من {}
+The first scan takes a few minutes (sources are asked politely). You can close this; it keeps going.|أول مرة بتاخد كام دقيقة. تقدر تقفل الصفحة وهيكمل.
+Finds the real singer, title and album for every song. You review before anything changes.|بيجيب المطرب والاسم والألبوم الحقيقي لكل أغنية. بتراجع قبل أي تغيير.
+Check online sources|راجع المصادر الأونلاين
+MusicBrainz, Wikidata, Deezer, iTunes + your keys; two agreeing sources = verified|MusicBrainz وWikidata وDeezer وiTunes + مفاتيحك؛ مصدرين متفقين = موثّقة
+Ask the AI for the rest|اسأل الذكاء عن الباقي
+For songs the catalogue doesn't know|للأغاني اللي الكتالوج مايعرفهاش
+Set up AI in Settings to use this|فعّل الذكاء من الإعدادات الأول
+Scan {} songs|افحص {} أغنية
+Restored the previous names of {} songs|رجعت الأسامي القديمة لـ {} أغنية
+Undo last fix ({} songs)|تراجع عن آخر تصليح ({} أغنية)
+Make a playlist for every artist|اعمل قايمة لكل مطرب
+{} songs to fix|{} أغنية محتاجة تصليح
+{} new artists|{} مطرب جديد
+{} need your choice. Untick any mistakes.|{} محتاجة اختيارك. شيل العلامة من أي غلط.
+Select all|حدد الكل
+Select none|الغي التحديد
+Discard|سيبها
+✓ verified|✓ موثّقة
+Album: {}|الألبوم: {}
+via {}|من {}
+Sources disagree. Who sings it?|المصادر مختلفة. مين بيغنيها؟
+Then make artist playlists|وبعدين اعمل قوايم المطربين
+One playlist per singer with 2+ songs|قايمة لكل مطرب عنده أغنيتين أو أكتر
+Fixed {} songs. Undo is here if needed.|اتصلح {} أغنية. التراجع موجود هنا.
+Playlists: {} new, {} updated.|القوايم: {} جديدة، {} اتحدثت.
+Apply {} changes|طبّق {} تغيير
+Violet|بنفسجي
+Sunset|غروب
+Mint|نعناع
+Ruby|ياقوت
+Gold|دهبي
+Jeddah Sea|بحر جدة
+Rose Gold|روز جولد
+Nebula|سديم
+Matrix|ماتريكس
+Mono Ink|حبر
+Desert Sand|رمل الصحرا
+Ocean|محيط
+Follow system|زي الموبايل
+Dark|غامق
+Light|فاتح
+AMOLED black|أسود AMOLED
+Pink & gold|وردي ودهبي
+Tarab signature|ستايل طرب
+Night blue|أزرق الليل
+Cool and calm|هادي
+Pure black, saves battery|أسود كامل وبيوفر البطارية
+Cover colours|ألوان الغلاف
+Follows the playing song|مع الأغنية اللي شغالة
+Ramadan|رمضان
+Gold and night|دهبي وليل
+Eid|العيد
+Festive rose gold|روز جولد للعيد
+Winter|شتا
+Cold and quiet|برد وهدوء
+Summer|صيف
+Warm sunset|غروب دافي
+Bright and clean|فاتح ونضيف
+Ramadan Kareem. Try the Ramadan look above.|رمضان كريم. جرب شكل رمضان فوق.
+Eid Mubarak. Try the Eid look above.|عيد مبارك. جرب شكل العيد فوق.
+Slow drifting colours. Uses a little more battery.|ألوان بتتحرك بهدوء. بتاخد بطارية أكتر شوية.
+App icon (may take a few seconds to change on the home screen)|أيقونة التطبيق (ممكن تاخد ثواني لحد ما تتغير)
+Looks for files that won't play (empty, damaged or missing) and extra copies of the same song.|بيدوّر على ملفات مش هتشتغل ونسخ زيادة من نفس الأغنية.
+Checking… {} of {}|بفحص… {} من {}
+Check {} songs|افحص {} أغنية
+{} songs can't play|{} أغنية مش هتشتغل
+{} extra copies in {} groups|{} نسخة زيادة في {} مجموعة
+{} wasted|{} ضايعة
+Everything looks healthy ✓|كله تمام ✓
+Repaired {} files. They are in Recently Deleted if you need them back.|اتصلح {} ملف. هتلاقيهم في المحذوف مؤخراً لو احتجتهم.
+Repair now (keeps the best copy)|صلّح دلوقتي (بيسيب أحسن نسخة)
+Check again|افحص تاني
+Play a few songs and your taste profile appears here.|شغّل كام أغنية وذوقك هيظهر هنا.
+Top artists|أكتر مطربين
+Arabic songs: {}%|أغاني عربي: {}%
+other languages: {}%|لغات تانية: {}%
+{} different songs|{} أغنية مختلفة
+{} crashes|{} قفل مفاجئ
+{} freezes|{} تهنيجة
+{} times stopped by the phone|الموبايل وقّفه {} مرة
+Kept on this phone only. "Share report" sends a .txt file to whoever you pick; stream links and keys are blanked out.|محفوظ على الموبايل ده بس. "شارك التقرير" بيبعت ملف للي تختاره، والمفاتيح واللينكات بتتشال منه.
+Nothing recorded. All good ✓|مفيش مشاكل. كله تمام ✓
+Allow Tarab to install updates, then tap Install again.|اسمح لطرب يسطب التحديثات، وبعدين دوس تسطيب تاني.
+Couldn't open the installer.|مش عارف أفتح التسطيب.
+Update available|فيه تحديث
+Build {} is ready (you have {}).|بناء {} جاهز (عندك {}).
+your library and settings stay.|مكتبتك وإعداداتك زي ما هي.
+Download failed. Check your connection.|التحميل فشل. شوف النت.
+Install|تسطيب
+Update now|حدّث دلوقتي
+Later|بعدين
+Downloading… {}%|بحمّل… {}%
+Everything is already verified|كله موثّق بالفعل
+{} verified|{} موثّقة
+{} couldn't be confirmed|{} مش عارف أأكدها
+Checks every song's title, singer and length against Deezer and Apple Music. Songs that match get a ✓ badge, and missing album, year and genre are filled in. Nothing already set is changed.|بيقارن اسم كل أغنية ومطربها وطولها بـ Deezer وApple Music. المتطابق بياخد ✓ وبيتكمل الناقص. مفيش حاجة موجودة بتتغير.
+{} of {} verified|{} من {} موثّقة
+Verify now|وثّق دلوقتي
+Verified|موثّقة
+No plays in this period yet.|لسه ماسمعتش حاجة في الفترة دي.
+My Tarab Wrapped|حصادي مع طرب
+Could not play that track|مش عارف أشغّل الأغنية دي
+Connecting to "{}"…|بشغّل "{}"…
+Stream failed — trying another source…|المصدر وقع، بجرب غيره…
+No server answered — check your connection, tap the song to retry or ↓ to download|مفيش سيرفر رد. شوف النت ودوس على الأغنية تاني، أو ↓ للتحميل
+Nothing to download|مفيش حاجة تتحمل
+You already have all of {} ({} songs)|عندك كل {} ({} أغنية)
+{} new downloading|{} جديدة بتتحمل
+that's everything new here|ده كل الجديد هنا
+Already in your library: "{}"|عندك بالفعل: "{}"
+Download anyway|حمّلها برضه
+Already downloaded: "{}"|متحملة بالفعل: "{}"
+"{}" is already downloading|"{}" بتتحمل بالفعل
+"{}" was already in your downloads|"{}" كانت في التحميلات
+trying it again|بجربها تاني
+{} queued|{} في الدور
+{} retried|{} اتعادت
+{} already downloading|{} بتتحمل بالفعل
+Cancelled|اتلغت
+{} — tap ↻ to resume|{} · دوس ↻ تكمل
+Already in your library|في مكتبتك بالفعل
+Error: {}|خطأ: {}
+Gave up after {} tries — tap ↻|فشلت بعد {} محاولات · دوس ↻
+Backend busy|السيرفر مشغول
+retrying in {}s (try {}/4)|هجرب بعد {} ث (محاولة {}/4)
+Waiting for the night window (1–7 AM)|مستني الليل (1–7 الصبح)
+Waiting for Wi-Fi (Wi-Fi-only is on)|مستني الواي فاي
+Opening source…|بفتح المصدر…
+Source link expired|لينك المصدر انتهى
+Finding the fastest source…|بدوّر على أسرع مصدر…
+No backend answered — will retry|مفيش سيرفر رد، هجرب تاني
+Downloading via {}|بحمّل من {}
+Transfer failed on {}|التحميل فشل من {}
+Already had it — kept your copy|كانت عندك، سبت نسختك
+Saved|اتحفظت
+{} MB in {}s ({} MB/s, {} streams)|{} ميجا في {} ث ({} ميجا/ث، {} مسارات)
+Saved "{}"|اتحفظت "{}"
+Reusing fresh link…|بستخدم لينك جاهز…
+Trying {}…|بجرب {}…
+Racing every backend…|بجرب كل السيرفرات…
+Connecting…|بتصل…
+Connecting… asking {} servers|بتصل… بسأل {} سيرفر
+Connecting… {}s|بتصل… {} ث
+{} servers still trying|{} سيرفر لسه بيحاول
+Flat|عادي
+Bass Boost|بيز أعلى
+Vocal Boost|صوت المطرب أوضح
+Arabic/Maqaam|عربي / مقامات
+Treble Boost|تريبل أعلى
+Rock|روك
+Jazz|جاز
+Electronic|إلكترونك
+Hip-hop / Mahraganat|هيب هوب / مهرجانات
+Loudness|صوت عالي
+Podcast / Speech|بودكاست / كلام
+Bluetooth buds|سماعات بلوتوث صغيرة
+Bluetooth over-ear|سماعات بلوتوث كبيرة
+Recently added|المضاف مؤخراً
+Most played|الأكتر تشغيل
+No songs found in that text.|مفيش أغاني في الكلام ده.
+Imported playlist|قايمة مستوردة
+Couldn't open that Spotify link. Copy it again with Share → Copy link.|مش عارف أفتح لينك Spotify. انسخه تاني من Share ثم Copy link.
+Spotify didn't answer. Check the connection and try again.|Spotify ماردش. شوف النت وجرب تاني.
+Couldn't open that file.|مش عارف أفتح الملف.
+Asking the AI about the rest…|بسأل الذكاء عن الباقي…
+Checking suspicious artist names…|براجع الأسامي المشكوك فيها…
+Merging Arabic and English spellings…|بوحّد الأسامي العربي والإنجليزي…
+Merging spellings…|بوحّد الأسامي…
+Choose a folder for the songs first|اختار فولدر للأغاني الأول
+Backup folder not available|فولدر النسخ مش متاح
+Tarab can't write to that folder any more. Choose it again.|طرب مش عارف يكتب في الفولدر. اختاره تاني.
+Backing up {} songs…|بنسخ {} أغنية…
+Backing up songs… {} / {}|بنسخ الأغاني… {} / {}
+All {} songs are already backed up|كل الـ {} أغنية منسوخة بالفعل
+Backed up {} new songs ({} in the folder)|اتنسخ {} أغنية جديدة ({} في الفولدر)
+That folder can't be opened|مش عارف أفتح الفولدر
+Not enough space: the songs need {} MB, the phone has {} MB free|المساحة مش كفاية: محتاج {} ميجا والفاضي {} ميجا
+Restoring {} songs…|برجّع {} أغنية…
+Restoring songs… {} / {}|برجّع الأغاني… {} / {}
+All {} songs were already on the phone|كل الـ {} أغنية كانت على الموبايل
+Restored {} songs|رجع {} أغنية
+Pick a sync file first|اختار ملف مزامنة الأول
+Can't open the sync file. Pick it again.|مش عارف أفتح ملف المزامنة. اختاره تاني.
+That file isn't a Tarab sync file|ده مش ملف مزامنة طرب
+Couldn't write the sync file|مش عارف أكتب ملف المزامنة
+Synced|اتزامن
+Synced with {} other device|اتزامن مع {} جهاز تاني
+Synced with {} other devices|اتزامن مع {} أجهزة تانية
+{} new playlists|{} قوايم جديدة
+{} favourites|{} مفضلة
+Paused|وقّفت
+Playing|شغال
+Shuffling your library|بشغّل مكتبتك عشوائي
+No favourites yet|لسه مفيش مفضلة
+Playing your favourites|بشغّل المفضلة
+Playing {}|بشغّل {}
+Playing {} online|بشغّل {} أونلاين
+older songs|أغاني قديمة
+newer songs|أغاني جديدة
+A {} set from your library|مجموعة {} من مكتبتك
+Playing {} songs online|بشغّل أغاني {} أونلاين
+I didn't catch that|مافهمتش
+Playing "{}" online|بشغّل "{}" أونلاين
+{} newest downloads|أحدث {} تحميل
+Your most played|أكتر حاجة سمعتها
+Never played|ماسمعتهاش
+Downloaded but untouched|متحملة وماتشغلتش
+Rediscover|اكتشفها تاني
+Heard once, long ago|سمعتها مرة من زمان
+Long plays|أغاني طويلة
+Your longest files|أطول ملفات عندك
+Morning|الصبح
+Easy start to the day|بداية هادية لليوم
+Gym|جيم
+High energy|طاقة عالية
+Driving|سواقة
+Your road songs|أغاني الطريق
+Sleep|نوم
+Slow and deep|بطيء وهادي
+Asking the DJ…|بسأل الدي جي…
+DJ set ready|المجموعة جاهزة
+{} tracks|{} أغنية
+DJ offline, using your habits instead|الدي جي مش متاح، بستخدم ذوقك
+Choosing from your library…|بختار من مكتبتك…
+Naming it…|بختار لها اسم…
+Nothing in your library fits that — try "hunt songs I don't have"|مفيش في مكتبتك حاجة مناسبة. جرب "دوّر على أغاني مش عندي"
+Looking for tracks you don't own…|بدوّر على أغاني مش عندك…
+Hunting {}/{}: {}|بدوّر {}/{}: {}
+"{}" created with {} songs|"{}" اتعملت بـ {} أغنية
+{} more downloading into it|{} كمان بتتحمل فيها
+Asking Deezer and Last.fm about {}…|بسأل Deezer وLast.fm عن {}…
+Asking the AI…|بسأل الذكاء…
+Going further: artists like {}…|بدوّر أبعد: مطربين زي {}…
+Finding songs from {}…|بدوّر على أغاني {}…
+Because you play {}|عشان بتسمع {}
+Looking for artists like yours…|بدوّر على مطربين شبه اللي بتحبهم…
+Picking new artists to try…|بختار مطربين جداد تجربهم…
+Digging for hidden gems…|بدوّر على كنوز مستخبية…
+Mixing today's playlist…|بعمل ميكس النهارده…
+Your daily mix|ميكس النهارده
+New artists to try|مطربين جداد تجربهم
+Hidden gems|كنوز مستخبية
+Deeper songs from artists you love|أغاني أقل شهرة لمطربين بتحبهم
+Reading SoundCloud…|بقرا SoundCloud…
+Reading Internet Archive…|بقرا Internet Archive…
+Reading the YouTube playlist…|بقرا قايمة YouTube…
+Could not read that file|مش عارف أقرا الملف
+No tracks found in that file|مفيش أغاني في الملف
+"{}": {} added|"{}": اتضاف {}
+"{}": {} added, {} not in your library|"{}": اتضاف {}، و{} مش في مكتبتك
+That isn't a Tarab backup|دي مش نسخة طرب
+Restored {} tags, {} playlists, {} favourites and your settings|رجع {} بيان و{} قايمة و{} مفضلة وإعداداتك
+Choose a backup folder first|اختار فولدر النسخ الأول
+Could not create the backup file|مش عارف أعمل ملف النسخة
+Could not write the backup|مش عارف أكتب النسخة
+Backup saved: {}|النسخة اتحفظت: {}
+No automatic backup found in that folder|مفيش نسخة تلقائية في الفولدر ده
+Checking {}/{}: {}|بشوف {}/{}: {}
+Listen to something|اسمع حاجة
+What do you feel like?|نفسك تسمع إيه؟
+New from your artists|جديد مطربينك
+Quick picks|اختيارات سريعة
+Surprise me|فاجئني
+Your library is ready when you are|مكتبتك جاهزة
+Search for your first song|دوّر على أول أغنية
+Tarab learns from every song you play|طرب بيتعلم من كل أغنية بتسمعها
+Finding {}… {}/{}|بدور على {}… {}/{}
+Afternoon|بعد الضهر
+Evening|المسا
+On the road|على الطريق
+Songs for the drive|أغاني للمشوار
+Friday vibes|مزاج الجمعة
+Easy and happy|رايقة ومبسوطة
+Weekend night|ليلة الويك إند
+Turn it up|علّي الصوت
+A soft start|بداية هادية
+Focus time|وقت التركيز
+Keep going|كمّل
+Shake off the day|فك تعب اليوم
+Tonight|الليلة
+Slow it down|على الهادي
+Quiet and low|هادي وواطي
+Unknown|غير معروف
+Tarab|طرب
+alarm|منبه
+ringtone|رنة
+notification|إشعار
+Converters|مواقع التحويل
+Your /extract servers|سيرفرات extract بتاعتك
+Top artists: {}|أكتر مطربين: {}
+Most played: {}|الأكتر تشغيل: {}
+{} songs have copies, wasting {}. The best quality copy is kept.|{} أغنية ليها نسخ وضايع {}. هنسيب أحسن نسخة.
+Private playlists, Liked Songs and the songs you played most. Spotify sends them as a file:|القوايم الخاصة والأغاني اللي عملتلها لايك والأكتر تشغيل. Spotify بيبعتهم في ملف:
+1. Open Spotify's privacy page and sign in.|1. افتح صفحة الخصوصية في Spotify وسجل دخول.
+2. Tick "Account data" and tap Request data.|2. علّم على "Account data" ودوس Request data.
+3. Confirm the e-mail. The file (my_spotify_data.zip) usually arrives within a few days.|3. أكد من الإيميل. الملف (my_spotify_data.zip) بيوصل خلال كام يوم.
+4. Pick that .zip here (or Playlist1.json from inside it).|4. اختار الملف من هنا (أو Playlist1.json اللي جواه).
+Stopped by the phone? Settings → Keep running in the background → Unrestricted.|الموبايل بيوقّفه؟ الإعدادات ← يفضل شغال في الخلفية ← Unrestricted.
+Try: «شغلي حاجة هادية» · «أغاني عمرو دياب القديمة» · "play something upbeat"|جرب: «شغلي حاجة هادية» · «أغاني عمرو دياب القديمة»
+Stopped: {}|وقف: {}
+{} could not be copied (is the folder full?)|{} مااتنسختش (الفولدر مليان؟)
+Playlists file could not be written|ملف القوايم مااتكتبش
+{} failed|{} فشلت
+Single track|أغنية واحدة
+YouTube track|أغنية YouTube
+YouTube playlist|قايمة YouTube
+Direct link|لينك مباشر
+AI Playlist|قايمة ذكية
+Couldn't read that {}. It must be public; for private playlists use the Spotify data file.|مش عارف أقرا الـ {}. لازم تكون عامة، والخاصة استخدم لها ملف Spotify.
+{} downloads|{} تحميل
+Tarab download|تحميل طرب
+New from {}|جديد {}
+{} new songs from {}|{} أغنية جديدة من {}
+{} new songs from {} and more|{} أغنية جديدة من {} وغيرهم
+Recently played|اتشغلت مؤخراً
+Shuffle on|العشوائي شغال
+Repeat all|كرر الكل
+Repeat one|كرر الأغنية
+Save offline|احفظها عندك
+Stations|محطات
+Drive|سواقة
+20-min trip|مشوار 20 دقيقة
+45-min trip|مشوار 45 دقيقة
+90-min trip|مشوار 90 دقيقة
+Chill|رايقة
+Hype|حماس
+Tap shuffle to start|دوس عشوائي عشان تبدأ
+Tarab lyrics|كلمات طرب
+Play a song to see its lyrics here|شغّل أغنية وكلماتها هتظهر هنا
+Tap to shuffle|دوس للتشغيل العشوائي
+Tap the heart on songs you love|دوس على القلب في الأغاني اللي بتحبها
+Open|افتح
+{} playlists|{} قوايم
+Week {}|الأسبوع {}
+On, {}|شغال، {}

@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -219,7 +218,7 @@ fun AlbumsDialog(app: AsMusicApp, artistName: String, onClose: () -> Unit) {
                                     ) {
                                         SongArt(Song(id = "album:${rel.id}", title = rel.title, artist = artistName, path = "", artworkUrl = rel.cover), size = 52)
                                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                            Text(rel.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            RawText(rel.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
                                                 "${rel.type.replaceFirstChar { it.uppercase() }} · ${rel.date.take(4)}",
                                                 style = MaterialTheme.typography.bodySmall,
@@ -243,7 +242,7 @@ fun AlbumsDialog(app: AsMusicApp, artistName: String, onClose: () -> Unit) {
                             items(t) { tr ->
                                 val got = owned.has(tr.title, tr.artist)
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(tr.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    RawText(tr.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (got) Text("✓", color = MaterialTheme.colorScheme.primary)
                                 }
                             }

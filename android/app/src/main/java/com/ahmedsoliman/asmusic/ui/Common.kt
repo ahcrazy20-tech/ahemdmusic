@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -193,7 +191,7 @@ fun SongRow(
                 .padding(horizontal = 10.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            Text(
+            RawText(
                 song.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

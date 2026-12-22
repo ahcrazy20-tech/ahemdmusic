@@ -34,7 +34,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: ArtistRanker, AutoKeep, DownloadPolicy, DupMatch, FreshPick,
+Pure-Kotlin logic only: ArtistRanker, AutoKeep, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -100,7 +100,8 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `AutoKeep` (pure rule) + `AutoKeepStore` (prefs `asmusic_autokeep`).
 
 ### ui/ – Compose screens
-- `App.kt` `AppRoot`: tabs 0 Library, 1 Discover, 2 Lists, 3 Downloads, 4 Browser, 5 Settings, 6 More (4/5 reached from More); mini player, glass nav bar, crash prompt, safe-mode banner.
+- **Language**: code keeps English strings; `Tx.kt` shadows material3 `Text`/`Icon` in this package (never import those two here) and draws them through `core/Tr.kt` (pure, tested) with `res/raw/ar.txt` (`English|Arabic`, `{}` = changing part). New string → add a line there. Names from the music use `RawText`. Outside Text (toast, notification, widget) call `tr(...)`. `Ltr {}` keeps player controls left to right. Pref `lang` (ar default / en).
+- `App.kt` `AppRoot`: tabs 7 Home (`HomeScreen.kt`, opens first), 0 Library, 1 Discover, 2 Lists, 3 Downloads, 4 Browser, 5 Settings, 6 More (4/5 reached from More; numbers are used by widgets, don't renumber); mini player, glass nav bar, crash prompt, safe-mode banner.
 - `LibraryScreen` (Songs/Artists/Genres/Albums views, song menu `MenuRow`), `DiscoverScreen` (+ `ForYouPanel`, state in `DiscoverStore`), `PlaylistsScreen` (+ AI DJ card), `DownloadsScreen`, `BrowserScreen` (in-app web audio grabber), `MoreScreen`.
 - `PlayerScreen.kt` `NowPlaying` full player, lyrics editor, cover accent.
 - `SettingsScreen.kt` (1.3k lines) one composable, sections by `page ==` "sound", "look", "downloads", "library", "servers", "advanced", "stats", "car", "ai", "about". `SettingsKit.kt` = row widgets + settings **search index** (map of label → page; add new settings there too). `ServersPage`, `SizeSettings`, `ThemePresets`, `AccuracyKeys` sub-sections.
@@ -112,7 +113,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 `AsWidget` (+`AsWidgetCompact`) player + download line; `LyricsWidget`; `QuickWidgets` (Favorites/Stats/Playlists); `PlayTile` Quick Settings tile; `RefreshGate` (pure, tested). Layouts/infos in `res/layout`, `res/xml/widget_*_info.xml`.
 
 ## Prefs keys (SharedPreferences `asmusic`, in `Prefs.kt`)
-Look: `accent`, `theme_mode` (DARK…), `dynamic_color`, `cover_colors`, `ui_scale` (0.85), `text_scale` (0.92), `night_only`, `saver`, `anim_bg`, `sort`.
+Language: `lang` (ar|en). Look: `accent`, `theme_mode` (DARK…), `dynamic_color`, `cover_colors`, `ui_scale` (0.85), `text_scale` (0.92), `night_only`, `saver`, `anim_bg`, `sort`.
 Sound: `eq`, `bt_eq`, `car_eq`, `wired_eq`, `eq_before`, `loudness` (0–10 dB), `spatial`, `crossfade` (s), `gapless` (on), `replay_gain` (on), `resume_after_call` (on).
 Downloads: `quality` (4; 0 = best), `chunks` (0 = auto), `wifi_only`, `auto_tag` (on), `skip_existing` (on; off switch for dup guard), `auto_keep` (OFF; user wants stream/download separate), `auto_keep_plays` (3).
 Service: `release_idle` (on), `stop_on_swipe` (off). Servers: `custom_server`, `cobalt_url`, `cobalt_key`. Other: `audd_token`, `search_history`.
@@ -121,6 +122,7 @@ Other pref files: `asmusic_boot` (crash_times/safe mode), `asmusic_session`, `as
 ## Where to change common things
 | Want to… | Edit |
 |---|---|
+| Add/fix Arabic wording | `res/raw/ar.txt` |
 | Add a setting | `Prefs.kt` (flow+setter) → section in `SettingsScreen.kt` → label in `SettingsKit.kt` search map |
 | Add/fix a stream or download server | `Servers.kt` defaults, `Resolver.streamLanes`, or `extractServers` in root `backend-registry.json` on main |
 | Duplicate/"already have it" rules | `DupMatch.kt` / `DownloadPolicy.kt` + their tests |

@@ -475,7 +475,7 @@ class PlaybackService : MediaLibraryService() {
         val repeat = runCatching { app.player.repeat.value.name }.getOrDefault("OFF")
         fun button(action: String, name: String, icon: Int) =
             androidx.media3.session.CommandButton.Builder()
-                .setDisplayName(name)
+                .setDisplayName(tr(name))
                 .setIconResId(icon)
                 .setSessionCommand(androidx.media3.session.SessionCommand(action, android.os.Bundle.EMPTY))
                 .setEnabled(true)
@@ -582,7 +582,8 @@ class PlaybackService : MediaLibraryService() {
         return out
     }
 
-    private fun browsable(id: String, title: String, cover: File? = null): MediaItem {
+    private fun browsable(id: String, name: String, cover: File? = null): MediaItem {
+        val title = tr(name)
         // Folders without a picture show a warning triangle in the car's grid.
         val art = cover?.takeIf { it.exists() } ?: CarTiles.tile(this, id, title.substringBefore(" · "))
         return MediaItem.Builder()

@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -78,7 +76,7 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Karaoke", color = Color(0xFFFF7AD9), fontWeight = FontWeight.Black)
-                        Text(song?.title ?: "Nothing playing", color = Color.White, maxLines = 1)
+                        RawText(song?.title ?: com.ahmedsoliman.asmusic.core.tr("Nothing playing"), color = Color.White, maxLines = 1)
                     }
                     Text("No vocals", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.size(6.dp))
@@ -105,7 +103,7 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
                                     }, label = "kc"
                                 )
                                 val size by animateFloatAsState(if (active) 30f else 22f, label = "ks")
-                                Text(
+                                RawText(
                                     line.text.ifBlank { "♪" },
                                     color = color,
                                     fontSize = size.sp,

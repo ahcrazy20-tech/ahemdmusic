@@ -37,10 +37,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -271,7 +269,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 },
                 label = "title"
             ) { title ->
-                Text(
+                RawText(
                     title,
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall,
@@ -283,7 +281,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 VerifiedMark(s.id, Modifier.size(18.dp))
-                Text(
+                RawText(
                     s.artist, color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !s.artist.startsWith("Unknown")) {
                         ArtistPageStore.open.value = s.artist; onClose()
@@ -298,7 +296,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(40.dp).padding(vertical = 6.dp)
             )
 
-            // ---- seek
+            // ---- seek (left to right in every language, like the clock under it)
+            Ltr {
             var dragging by remember { mutableStateOf(false) }
             var dragValue by remember { mutableStateOf(0f) }
             val total = if (duration > 0) duration.toFloat() else 1f
@@ -362,6 +361,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                         tint = if (repeat == RepeatMode.OFF) Color.White.copy(alpha = 0.4f) else accent
                     )
                 }
+            }
+
             }
 
             // ---- actions
@@ -618,7 +619,7 @@ private fun PlayerMoreSheet(
             } else {
                 SheetTile(AsIcons.Download, "Save") {
                     if (app.player.saveCurrentStream(app.downloads)) {
-                        android.widget.Toast.makeText(ctx, "Saving to your library", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, com.ahmedsoliman.asmusic.core.tr("Saving to your library"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                     onDismiss()
                 }
@@ -626,7 +627,7 @@ private fun PlayerMoreSheet(
             SheetTile(AsIcons.Radio, "Radio") {
                 onDismiss()
                 startRadio(app, scope, "${s.artist} ${s.title}") { note ->
-                    android.widget.Toast.makeText(ctx, note, android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, com.ahmedsoliman.asmusic.core.tr(note), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }

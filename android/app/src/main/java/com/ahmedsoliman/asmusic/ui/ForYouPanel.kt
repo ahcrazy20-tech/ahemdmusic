@@ -30,11 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +56,7 @@ import com.ahmedsoliman.asmusic.core.Catalog
 import com.ahmedsoliman.asmusic.core.Dismissed
 import com.ahmedsoliman.asmusic.core.ForYou
 import com.ahmedsoliman.asmusic.core.SearchResult
+import com.ahmedsoliman.asmusic.core.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -102,19 +101,6 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         if (ArtistDiscovery.stale()) withContext(Dispatchers.IO) { ArtistDiscovery.refresh(app.library, app.ai, app.follow) }
     }
     val wideArtists by ArtistDiscovery.list.collectAsState()
-    var forgotten by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>>(emptyList()) }
-    var unplayed by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>>(emptyList()) }
-    var rightNow by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>>(emptyList()) }
-    LaunchedEffect(songs.size) {
-        delay(800)
-        val shelves = withContext(Dispatchers.Default) {
-            runCatching { ForYou.forgotten(app.library) }.getOrDefault(emptyList()) to
-                runCatching { ForYou.neverPlayed(app.library) }.getOrDefault(emptyList())
-        }
-        forgotten = shelves.first
-        unplayed = shelves.second
-        rightNow = withContext(Dispatchers.Default) { runCatching { ForYou.rightNow(app.library) }.getOrDefault(emptyList()) }
-    }
     // Seeing the feed clears its "new" marks (and the notification count).
     LaunchedEffect(rawReleases.count { it.fresh }) {
         if (rawReleases.any { it.fresh }) { delay(4000); app.follow.markFeedSeen() }
@@ -144,7 +130,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
     val queued = remember(live) { live.map { it.first }.toHashSet() }
     fun dismissSong(r: SearchResult) {
         Dismissed.add(r.title, r.artist, r.vid)
-        android.widget.Toast.makeText(app, "Won't suggest \"${r.title}\" again (Settings > Library to undo)", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(app, tr("Won't suggest \"${r.title}\" again (Settings > Library to undo)"), android.widget.Toast.LENGTH_SHORT).show()
     }
     fun play(list: List<SearchResult>, i: Int) { app.player.setRadioMode(true); app.player.playOnline(list, i) }
 
@@ -169,7 +155,6 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             }) { Icon(AsIcons.Refresh, contentDescription = "Refresh suggestions") }
         }
 
-        HomeCards(app)
         // ---- quick tools
         var tool by remember { mutableStateOf(0) }
         var albumsFor by remember { mutableStateOf<String?>(null) }
@@ -207,7 +192,6 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             7 -> VoiceDialog(app) { tool = 0 }
             8 -> WeeklyPicksDialog(app) { tool = 0 }
         }
-        NowRadioCard(app)
 
         // ---- new releases from followed artists
         if (followed.isNotEmpty() || releases.isNotEmpty()) {
@@ -292,12 +276,6 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
         }
 
         ArtistSuggestionsRow(app) { note = it }
-        if (rightNow.isNotEmpty()) SongShelf(
-            app, "Right now · " + com.ahmedsoliman.asmusic.core.TasteModel.PART_NAMES[com.ahmedsoliman.asmusic.core.TasteStore.partNow()].replaceFirstChar { it.uppercase() },
-            "What you finish and replay at this time of day", rightNow
-        )
-        if (forgotten.isNotEmpty()) SongShelf(app, "Forgotten favourites", "Songs you loved and haven't played in a month", forgotten)
-
         val f = feed
         if (f == null) {
             if (busy != null) {
@@ -354,7 +332,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                             Box(modifier = Modifier.clip(CircleShape).clickable { ArtistPageStore.open.value = a.name }) {
                                 ResultArt(SearchResult(vid = "artist-" + a.name.hashCode(), title = a.name, artist = a.name, thumbnail = a.picture), size = 64)
                             }
-                            Text(
+                            RawText(
                                 a.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(top = 4.dp)
@@ -385,7 +363,6 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
                 }
             }
         }
-        if (unplayed.isNotEmpty()) SongShelf(app, "Downloaded, never played", "Give these a first listen", unplayed)
         if (note.isNotBlank() && !checking) Text(
             note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -396,7 +373,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
 
 /** A compact row of library songs (local, plays offline). */
 @Composable
-private fun SongShelf(app: AsMusicApp, title: String, subtitle: String, list: List<com.ahmedsoliman.asmusic.core.Song>) {
+internal fun SongShelf(app: AsMusicApp, title: String, subtitle: String, list: List<com.ahmedsoliman.asmusic.core.Song>) {
     SectionTitle(title, subtitle) {
         IconButton(onClick = { app.player.play(list, 0) }) {
             Icon(AsIcons.Play, contentDescription = "Play all", tint = MaterialTheme.colorScheme.primary)
@@ -409,12 +386,12 @@ private fun SongShelf(app: AsMusicApp, title: String, subtitle: String, list: Li
         itemsIndexed(list, key = { _, s -> title + s.id }) { i, s ->
             Column(Modifier.width(96.dp).bounceClick { app.player.play(list, i) }) {
                 SongArt(song = s, size = 96, rounded = 14)
-                Text(
+                RawText(
                     s.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                Text(
+                RawText(
                     s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -424,7 +401,7 @@ private fun SongShelf(app: AsMusicApp, title: String, subtitle: String, list: Li
 }
 
 @Composable
-private fun SectionTitle(title: String, subtitle: String, action: (@Composable () -> Unit)?) {
+internal fun SectionTitle(title: String, subtitle: String, action: (@Composable () -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -441,7 +418,7 @@ private fun SectionTitle(title: String, subtitle: String, action: (@Composable (
 }
 
 @Composable
-private fun ForYouCard(
+internal fun ForYouCard(
     r: SearchResult,
     badge: String?,
     playing: Boolean,
@@ -500,11 +477,11 @@ private fun ForYouCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
+                RawText(
                     r.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White
                 )
-                Text(
+                RawText(
                     r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f)
                 )

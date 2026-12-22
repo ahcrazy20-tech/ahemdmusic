@@ -98,11 +98,11 @@ class FavoritesWidget : QuickWidget() {
         val v = base(ctx)
         val favs = app?.library?.favorites?.value?.mapNotNull { app.library.song(it) }.orEmpty()
         v.setTextViewText(R.id.wq_title, "♥ Favourites")
-        v.setTextViewText(R.id.wq_sub, if (favs.isEmpty()) "Tap the heart on songs you love" else "${favs.size} songs")
+        v.setTextViewText(R.id.wq_sub, if (favs.isEmpty()) com.ahmedsoliman.asmusic.core.tr("Tap the heart on songs you love") else com.ahmedsoliman.asmusic.core.tr("${favs.size} songs"))
         v.setTextViewText(R.id.wq_big, favs.randomOrNull()?.title ?: "—")
-        v.setTextViewText(R.id.wq_b1, "Play all")
-        v.setTextViewText(R.id.wq_b2, "Shuffle all")
-        v.setTextViewText(R.id.wq_b3, "Open")
+        v.setTextViewText(R.id.wq_b1, com.ahmedsoliman.asmusic.core.tr("Play all"))
+        v.setTextViewText(R.id.wq_b2, com.ahmedsoliman.asmusic.core.tr("Shuffle all"))
+        v.setTextViewText(R.id.wq_b3, com.ahmedsoliman.asmusic.core.tr("Open"))
         v.setOnClickPendingIntent(R.id.wq_b1, play(ctx, FavoritesWidget::class.java, 50, "favs"))
         v.setOnClickPendingIntent(R.id.wq_b2, play(ctx, FavoritesWidget::class.java, 51, "all"))
         v.setOnClickPendingIntent(R.id.wq_b3, open(ctx, 0))
@@ -115,8 +115,8 @@ class PlaylistsWidget : QuickWidget() {
     override fun build(ctx: Context, app: AsMusicApp?): RemoteViews {
         val v = base(ctx)
         val lists = app?.library?.playlists?.value.orEmpty()
-        v.setTextViewText(R.id.wq_title, "Playlists")
-        v.setTextViewText(R.id.wq_sub, if (lists.isEmpty()) "No playlists yet" else "${lists.size} playlists")
+        v.setTextViewText(R.id.wq_title, com.ahmedsoliman.asmusic.core.tr("Playlists"))
+        v.setTextViewText(R.id.wq_sub, if (lists.isEmpty()) com.ahmedsoliman.asmusic.core.tr("No playlists yet") else com.ahmedsoliman.asmusic.core.tr("${lists.size} playlists"))
         v.setTextViewText(R.id.wq_big, lists.firstOrNull()?.name ?: "Make one in Tarab")
         val ids = listOf(R.id.wq_b1, R.id.wq_b2, R.id.wq_b3)
         ids.forEachIndexed { i, id ->
@@ -127,7 +127,7 @@ class PlaylistsWidget : QuickWidget() {
                 v.setViewVisibility(id, android.view.View.VISIBLE)
             } else {
                 v.setViewVisibility(id, if (i == 0) android.view.View.VISIBLE else android.view.View.INVISIBLE)
-                if (i == 0) { v.setTextViewText(id, "Open"); v.setOnClickPendingIntent(id, open(ctx, 2)) }
+                if (i == 0) { v.setTextViewText(id, com.ahmedsoliman.asmusic.core.tr("Open")); v.setOnClickPendingIntent(id, open(ctx, 2)) }
             }
         }
         v.setOnClickPendingIntent(R.id.wq_root, open(ctx, 2))
@@ -138,19 +138,19 @@ class PlaylistsWidget : QuickWidget() {
 class StatsWidget : QuickWidget() {
     override fun build(ctx: Context, app: AsMusicApp?): RemoteViews {
         val v = base(ctx)
-        v.setTextViewText(R.id.wq_title, "Listening")
+        v.setTextViewText(R.id.wq_title, com.ahmedsoliman.asmusic.core.tr("Listening"))
         val snap = app?.library?.let { runCatching { LiveStats.build(it) }.getOrNull() }
         fun hm(m: Int) = if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
         if (snap == null) {
             v.setTextViewText(R.id.wq_sub, "")
             v.setTextViewText(R.id.wq_big, "—")
         } else {
-            v.setTextViewText(R.id.wq_sub, "Today · ${snap.playsToday} plays")
+            v.setTextViewText(R.id.wq_sub, com.ahmedsoliman.asmusic.core.tr("Today · ${snap.playsToday} plays"))
             v.setTextViewText(R.id.wq_big, hm(snap.todayMin))
-            v.setTextViewText(R.id.wq_b1, "Week ${hm(snap.weekMin)}")
+            v.setTextViewText(R.id.wq_b1, com.ahmedsoliman.asmusic.core.tr("Week ${hm(snap.weekMin)}"))
             v.setTextViewText(R.id.wq_b2, snap.moods.firstOrNull()?.first ?: "—")
         }
-        v.setTextViewText(R.id.wq_b3, "Open")
+        v.setTextViewText(R.id.wq_b3, com.ahmedsoliman.asmusic.core.tr("Open"))
         v.setOnClickPendingIntent(R.id.wq_b3, open(ctx, 5))
         v.setOnClickPendingIntent(R.id.wq_root, open(ctx, 5))
         return v

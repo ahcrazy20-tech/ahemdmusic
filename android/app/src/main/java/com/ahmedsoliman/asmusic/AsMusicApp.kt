@@ -107,6 +107,8 @@ class AsMusicApp : Application() {
         trackForeground()
         mark("log")
         prefs = Prefs(this)
+        com.ahmedsoliman.asmusic.core.Tr.source = { resources.openRawResource(R.raw.ar).bufferedReader().use { it.readLines() }.asSequence() }
+        com.ahmedsoliman.asmusic.core.Tr.arabic = prefs.lang.value != "en"
         BackendHealth.init(this)
         com.ahmedsoliman.asmusic.core.Servers.init(this)
         com.ahmedsoliman.asmusic.core.Artwork.init(this)

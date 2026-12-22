@@ -9,6 +9,11 @@ class Prefs(ctx: Context) {
 
     private val p = ctx.getSharedPreferences("asmusic", Context.MODE_PRIVATE)
 
+    private val _lang = MutableStateFlow(p.getString("lang", "ar") ?: "ar")
+    /** Interface language: "ar" (Egyptian Arabic, right to left) or "en". */
+    val lang: StateFlow<String> = _lang
+    fun setLang(v: String) { _lang.value = v; Tr.arabic = v != "en"; p.edit().putString("lang", v).apply() }
+
     private val _accent = MutableStateFlow(p.getInt("accent", 0))
     val accent: StateFlow<Int> = _accent
 

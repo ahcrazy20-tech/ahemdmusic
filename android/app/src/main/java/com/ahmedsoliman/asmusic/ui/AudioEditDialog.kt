@@ -13,7 +13,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,7 +65,7 @@ fun AudioEditDialog(app: AsMusicApp, song: Song, onClose: () -> Unit) {
         title = { Text("Edit audio") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                RawText(song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 if (total > 0) {
                     RangeSlider(value = range, onValueChange = { range = it }, valueRange = 0f..total.toFloat())
                     Text(

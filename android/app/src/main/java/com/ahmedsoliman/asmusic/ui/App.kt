@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +30,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -64,8 +62,8 @@ import com.ahmedsoliman.asmusic.core.RepeatMode
 import com.ahmedsoliman.asmusic.core.formatTime
 
 @Composable
-fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
-    var tab by remember { mutableStateOf(initialTab.coerceIn(0, 6)) }
+fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
+    var tab by remember { mutableStateOf(initialTab.coerceIn(0, TAB_HOME)) }
     var safeBanner by remember { mutableStateOf(app.safeMode) }
     var showPlayer by remember { mutableStateOf(false) }
     var showUpNext by remember { mutableStateOf(false) }
@@ -131,8 +129,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
             app.downloads.consumeFlash()
             // short and non-blocking even with a button ("Download anyway")
             val r = snackbar.showSnackbar(
-                message = f.text,
-                actionLabel = f.actionLabel,
+                message = com.ahmedsoliman.asmusic.core.tr(f.text),
+                actionLabel = f.actionLabel?.let { com.ahmedsoliman.asmusic.core.tr(it) },
                 withDismissAction = false,
                 duration = SnackbarDuration.Short
             )
@@ -144,14 +142,15 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
     // beats a bottom bar once the window is wide.
     val wide = LocalConfiguration.current.screenWidthDp >= 720
     val navItems = listOf(
-        Triple("Library", AsIcons.LibraryMusic, 0),
+        Triple("Home", AsIcons.Home, TAB_HOME),
         Triple("Discover", AsIcons.Search, 1),
+        Triple("Library", AsIcons.LibraryMusic, 0),
         Triple("Lists", AsIcons.Playlist, 2),
         Triple("Downloads", AsIcons.Download, 3),
         Triple("More", AsIcons.More, 6)
     )
     // Browser (4) and Settings (5) live under More (6)
-    val navSelected = if (tab >= 4) 6 else tab
+    val navSelected = if (tab in 4..6) 6 else tab
     val downloadBusy = tasks.any {
         it.state.name == "DOWNLOADING" || it.state.name == "QUEUED" || it.state.name == "RESOLVING"
     }
@@ -245,7 +244,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                         onSave = if (streaming) ({ if (app.player.saveCurrentStream(app.downloads)) tab = 3 }) else null
                     )
                 }
-                if (!wide) GlassNavBar(navItems.map { it.first to it.second }, navItems.indexOfFirst { it.third == navSelected }, if (downloadBusy) 3 else -1) { tab = navItems[it].third }
+                if (!wide) GlassNavBar(navItems.map { it.first to it.second }, navItems.indexOfFirst { it.third == navSelected }, if (downloadBusy) navItems.indexOfFirst { it.third == 3 } else -1) { tab = navItems[it].third }
             }
         }
     ) { padding ->
@@ -306,6 +305,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                 3 -> DownloadsScreen(app)
                 4 -> BrowserScreen(app)
                 5 -> SettingsScreen(app)
+                TAB_HOME -> HomeScreen(app) { tab = it }
                 else -> MoreScreen(app) { tab = it }
                 }
             }
@@ -313,6 +313,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
         }
     }
         SplashOverlay()
+        // back goes Home first, then leaves the app
+        androidx.activity.compose.BackHandler(enabled = tab != TAB_HOME && tab != 4) { tab = if (tab == 5) 6 else TAB_HOME }
         androidx.activity.compose.BackHandler(enabled = showPlayer) { showPlayer = false }
         androidx.compose.animation.AnimatedVisibility(
             visible = showPlayer && current != null,
@@ -386,13 +388,13 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                                         modifier = Modifier.width(28.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
+                                        RawText(
                                             song.title,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             fontWeight = if (i == nowIndex) FontWeight.Bold else FontWeight.Normal
                                         )
-                                        Text(
+                                        RawText(
                                             song.artist,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -426,13 +428,13 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = 0) {
                                     modifier = Modifier.width(28.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                    RawText(
                                         r.title,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         fontWeight = if (i == nowIndex) FontWeight.Bold else FontWeight.Normal
                                     )
-                                    Text(
+                                    RawText(
                                         r.artist,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -545,7 +547,7 @@ private fun MiniPlayer(
                 ) { (title, artist) ->
                     val castOn = app.player.cast?.status?.collectAsState()?.value
                     Column {
-                        Text(
+                        RawText(
                             title,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -564,6 +566,7 @@ private fun MiniPlayer(
                 if (onSave != null) IconButton(onClick = onSave) {
                     Icon(AsIcons.Download, contentDescription = "Save to library", tint = accent)
                 }
+                Ltr { Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(44.dp)
@@ -582,17 +585,18 @@ private fun MiniPlayer(
                 IconButton(onClick = { app.player.next() }) {
                     Icon(AsIcons.Next, contentDescription = "Next")
                 }
+                } }
                 IconButton(onClick = onQueue) {
                     Icon(AsIcons.Playlist, contentDescription = "Queue", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
+            Ltr { Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
                 Box(
                     Modifier.fillMaxWidth(progress).height(3.dp)
                         .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, accent.lighten(0.4f))))
                 )
-            }
+            } }
         }
     }
 }

@@ -84,7 +84,7 @@ class LyricsWidget : AppWidgetProvider() {
 
         private fun build(ctx: Context, song: Song?, positionMs: Long, playing: Boolean): RemoteViews {
             val v = RemoteViews(ctx.packageName, R.layout.widget_lyrics)
-            v.setTextViewText(R.id.wl_song, song?.let { "${it.title} · ${it.artist}" } ?: "Tarab lyrics")
+            v.setTextViewText(R.id.wl_song, song?.let { "${it.title} · ${it.artist}" } ?: com.ahmedsoliman.asmusic.core.tr("Tarab lyrics"))
             v.setImageViewResource(R.id.wl_play, if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
             val l = if (song?.id == songId) lines else null
             val synced = l?.any { it.atMs >= 0 } == true
@@ -92,7 +92,7 @@ class LyricsWidget : AppWidgetProvider() {
             when {
                 song == null -> {
                     v.setTextViewText(R.id.wl_prev, ""); v.setTextViewText(R.id.wl_next, "")
-                    v.setTextViewText(R.id.wl_line, "Play a song to see its lyrics here")
+                    v.setTextViewText(R.id.wl_line, com.ahmedsoliman.asmusic.core.tr("Play a song to see its lyrics here"))
                 }
                 l == null -> {
                     v.setTextViewText(R.id.wl_prev, ""); v.setTextViewText(R.id.wl_next, "")

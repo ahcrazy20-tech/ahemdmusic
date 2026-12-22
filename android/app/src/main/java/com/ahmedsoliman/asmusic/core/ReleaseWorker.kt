@@ -83,7 +83,7 @@ class ReleaseWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             val lines = items.take(6).map { "${it.artist} · ${it.result.title}" }
             val n = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_w_note)
-                .setContentTitle(title)
+                .setContentTitle(tr(title))
                 .setContentText(lines.first())
                 .setStyle(NotificationCompat.InboxStyle().also { s -> lines.forEach { s.addLine(it) } })
                 .setContentIntent(open)
