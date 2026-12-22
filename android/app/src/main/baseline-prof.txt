@@ -1,0 +1,8 @@
+HSPLcom/ahmedsoliman/asmusic/AsMusicApp;->**(**)**
+HSPLcom/ahmedsoliman/asmusic/MainActivity;->**(**)**
+HSPLcom/ahmedsoliman/asmusic/ui/**;->**(**)**
+HSPLcom/ahmedsoliman/asmusic/core/Library;->**(**)**
+HSPLcom/ahmedsoliman/asmusic/core/Prefs;->**(**)**
+HSPLcom/ahmedsoliman/asmusic/core/PlayerController;->**(**)**
+HSPLcom/ahmedsoliman/asmusic/core/Artwork;->**(**)**
+Lcom/ahmedsoliman/asmusic/**;

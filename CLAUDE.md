@@ -7,7 +7,7 @@ are about to change it. Keep this map current when you add/rename a file.
 - `main` = everything: the Android app under `android/` (all PRs up to #24 merged
   on 2026-12-06) plus the old iOS app (`TrollMusicApp/`, Swift) + `backend-registry.json`.
 - Start new work from `main` on a `claude/` branch and open the PR against `main`
-  (no more stacking). A push to `main` or `claude/**` builds and releases.
+  (no more stacking). A push to `claude/**` builds and tests; only `main` releases.
 - `backend-registry.json` (root, read from **main** by the app): mirror lists +
   `extractServers`. Editing it on main changes servers without a new APK.
 - `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI.
@@ -18,7 +18,8 @@ are about to change it. Keep this map current when you add/rename a file.
 - `.github/workflows/android.yml`: on push to `main` or `claude/**` touching `android/**`
   (or the workflow file): unit tests → `assembleRelease` → uploads APK +
   `update.json` to GitHub release **tarab-latest**. versionCode = 100 + run number.
-- **Every such push is a release**: the app self-updates from tarab-latest (`core/Updater.kt`).
+- **Only a push to `main` is a release** (since 2026-12-22; branches just build and upload
+  an APK artifact): the app self-updates from tarab-latest (`core/Updater.kt`).
   A failing test or compile publishes nothing. Docs outside `android/` (like this
   file) do not trigger a build.
 - Cloud container has **no Android SDK** (dl.google.com blocked): compile errors
@@ -26,6 +27,7 @@ are about to change it. Keep this map current when you add/rename a file.
   with a tiny `kotlin("jvm") 2.0.20` gradle project that symlinks them
   (pluginManagement: mavenCentral first; the plugin portal returns 429).
 - Signing: repo secrets if set, else committed `android/app/ci-signing.keystore`.
+- Release builds use R8 (`app/proguard-rules.pro`, names kept) and `app/src/main/baseline-prof.txt`.
 - Stack: Kotlin 2.0.21, Compose BOM 2024.09, media3 1.4.1 (ExoPlayer + session),
   WorkManager, zxing (QR). compileSdk/targetSdk 36, minSdk 24, Java 17.
   `applicationId com.ahmedsoliman.asmusic4`, code namespace `com.ahmedsoliman.asmusic`.
@@ -76,6 +78,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `Prefs.kt` main settings (prefs `asmusic`), each a StateFlow + setter.
 - `Downloads.kt` `DownloadCenter` + `DownloadTask` queue; `DownloadPolicy` (pure verdicts/retry); `DupMatch` (the only "do I have it?" matcher, pure); `FreshPick` (next N not owned); `DownloadService`; `ChunkedDownloader` (multi-connection).
 - `Resolver.kt` vid → audio URL (download ladder + `streamLanes`); `Race.kt` lane runner; `BackendHealth` learned server order; `Servers.kt` single editable server list (prefs `asmusic_servers`, test/remove/add); `Registry.kt` remote `backend-registry.json` overlay (≤1/24h); `Sources.kt` non-YouTube sources.
+- `DeviceExtractor.kt` NewPipe Extractor: the phone resolves YouTube audio itself (lane "This phone", first in both ladders, rests 20 min when YouTube blocks it) + YouTube Music song search. `StreamPick.kt` (pure, tested) format choice, play-cache key, `ServerRest` (6 straight failures → server skipped 3 days).
 - `SearchEngine.kt` search + suggestions; `Net.kt` HTTP helper (UA, cancel tokens).
 - `Catalog.kt` Deezer/iTunes keyless catalogue (tags, top songs, releases).
 - `TitleCleaner` (pure, YouTube title → title/artist), `TitleDoctor` (junk + artist spelling unify), `TitleParse` (feat./& split), `TagFixer` ("Fix all tags", undo `tag_undo.json`), `AutoTag` (post-download iTunes tags), `Intel` (multi-source artist identity, `intel_artists.json`), `Verify` (verified badge), `Albums` (tag-read albums, `albums.json`).

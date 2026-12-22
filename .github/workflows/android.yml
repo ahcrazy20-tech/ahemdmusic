@@ -84,10 +84,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # In-app updates: every push build replaces the APK on the "tarab-latest"
+      # Branch pushes only build and test; phones get an update when work reaches main.
+      # In-app updates: every main build replaces the APK on the "tarab-latest"
       # release, next to update.json, which the app reads to offer the update.
       - name: Publish in-app update
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}

@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 object Servers {
 
     enum class Kind(val label: String, val needsUrl: Boolean) {
+        DEVICE(StreamPick.DEVICE, false),
         CNVCX("cnv.cx", false),
         MP3JUICE("Mp3Juice", false),
         CNVMP3("cnvmp3", false),
@@ -38,7 +39,10 @@ object Servers {
         val name: String get() = if (kind.needsUrl) "${kind.label} ${host(url)}" else kind.label
     }
 
-    data class Status(val ok: Boolean, val ms: Long, val at: Long, val note: String = "")
+    data class Status(val ok: Boolean, val ms: Long, val at: Long, val note: String = "", val fails: Int = 0) {
+        /** Failed too often lately; not asked again for a few days (see [ServerRest]). */
+        val resting: Boolean get() = ServerRest.resting(fails, at, System.currentTimeMillis())
+    }
 
     private const val PREFS = "asmusic_servers"
     private var prefs: android.content.SharedPreferences? = null
@@ -77,7 +81,7 @@ object Servers {
             val m = HashMap<String, Status>()
             j.keys().forEach { k ->
                 val o = j.optJSONObject(k) ?: return@forEach
-                m[k] = Status(o.optBoolean("ok"), o.optLong("ms"), o.optLong("at"), o.optString("note", ""))
+                m[k] = Status(o.optBoolean("ok"), o.optLong("ms"), o.optLong("at"), o.optString("note", ""), o.optInt("fails"))
             }
             _status.value = m
         }
@@ -88,6 +92,7 @@ object Servers {
     fun all(): List<Server> {
         val out = LinkedHashMap<String, Server>()
         fun put(s: Server) { if (s.id !in removed && s.id !in out) out[s.id] = s }
+        put(Server(Kind.DEVICE, "device", true))
         put(Server(Kind.CNVCX, "https://cnv.cx", true))
         put(Server(Kind.MP3JUICE, "worker", true))
         put(Server(Kind.CNVMP3, "https://cnvmp3.com", true))
@@ -105,11 +110,12 @@ object Servers {
 
     /**
      * Mirrors of one kind, best first: the ones that worked most recently and fastest,
-     * then never-tested, then the ones that failed last time.
+     * then never-tested, then the ones that failed last time. Servers that keep failing
+     * are left out for a few days.
      */
     fun ranked(kind: Kind): List<String> {
         val st = _status.value
-        return all().filter { it.kind == kind }.sortedWith(
+        return all().filter { it.kind == kind && st[it.id]?.resting != true }.sortedWith(
             compareBy<Server> { s ->
                 when (st[s.id]?.ok) { true -> 0; null -> 1; false -> 2 }
             }.thenBy { s -> st[s.id]?.takeIf { it.ok }?.ms ?: Long.MAX_VALUE }
@@ -147,15 +153,17 @@ object Servers {
     /** Forget every server marked dead by the last test. */
     fun removeDead(): Int {
         val st = _status.value
-        val dead = all().filter { st[it.id]?.ok == false }
+        val dead = all().filter { it.kind != Kind.DEVICE && st[it.id]?.ok == false }
         dead.forEach { remove(it) }
         return dead.size
     }
 
     // ------------------------------------------------------------------ status
 
-    fun record(id: String, ok: Boolean, ms: Long, note: String = "") {
-        _status.value = _status.value + (id to Status(ok, ms, System.currentTimeMillis(), note))
+    @Synchronized
+    fun record(id: String, ok: Boolean, ms: Long, note: String = "", othersWorked: Boolean = false) {
+        val fails = ServerRest.next(_status.value[id]?.fails ?: 0, ok, othersWorked)
+        _status.value = _status.value + (id to Status(ok, ms, System.currentTimeMillis(), note, fails))
         saveStatusSoon()
     }
 
@@ -222,7 +230,7 @@ object Servers {
         val p = prefs ?: return
         val j = JSONObject()
         _status.value.forEach { (k, v) ->
-            j.put(k, JSONObject().put("ok", v.ok).put("ms", v.ms).put("at", v.at).put("note", v.note))
+            j.put(k, JSONObject().put("ok", v.ok).put("ms", v.ms).put("at", v.at).put("note", v.note).put("fails", v.fails))
         }
         p.edit().putString("status", j.toString()).apply()
     }

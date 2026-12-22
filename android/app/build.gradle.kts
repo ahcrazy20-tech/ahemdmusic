@@ -61,7 +61,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Drops unused library code and lets the compiler inline across it: smaller
+            // app, faster start. Names are kept (see proguard-rules.pro) so crash reports
+            // stay readable.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Your own key from repository secrets or keystore.properties if
             // present, otherwise the committed CI key.
             signingConfig =
@@ -76,6 +81,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipe Extractor uses newer Java classes than Android 7 to 12 have
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
         jvmTarget = "17"
@@ -128,6 +135,11 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.zxing:core:3.5.3")
+    // Gets a song's audio address on the phone itself (core/DeviceExtractor.kt). GPL-3.0.
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    // Installs baseline-prof.txt, so screens are compiled before their first use
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
     // Android's own org.json is a stub in local unit tests (SpotifyParse uses it)

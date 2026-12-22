@@ -41,15 +41,16 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory = run {
         val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setUserAgent(Net.MOBILE_UA)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20000)
             .setReadTimeoutMs(30000)
         val base = androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)
         androidx.media3.datasource.ResolvingDataSource.Factory(base) { spec ->
             val referer = Net.streamReferer(spec.uri.host ?: "")
-            if (referer == null) spec
-            else spec.withRequestHeaders(mapOf("Referer" to referer))
+            val headers = HashMap(spec.httpRequestHeaders)
+            headers["User-Agent"] = Net.streamUserAgent(spec.uri.toString())
+            if (referer != null) headers["Referer"] = referer
+            spec.withRequestHeaders(headers)
         }
     }
 
@@ -57,7 +58,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
      * Read-through cache for streaming (1.5 GB, least-recently-used eviction).
      *
      * Converter links change on every resolve, so caching by URL would never hit. Each
-     * stream MediaItem carries `customCacheKey = "stream:<videoId>"`, which ExoPlayer
+     * stream MediaItem carries a stable `customCacheKey` (see [StreamPick.cacheKey]), which ExoPlayer
      * passes down as the DataSpec key — so replaying a track you heard an hour ago is
      * instant and offline even though the URL is brand new. Nothing is written to the
      * music library: listening and downloading stay separate.
@@ -263,6 +264,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 }
                 val r = currentStreamResult ?: return
                 Resolver.invalidate(r.vid)               // the link was dead or expired
+                // this phone's own link was refused: let the servers answer the retry
+                if (streamBackend == StreamPick.DEVICE) BackendHealth.park(StreamPick.DEVICE, 10 * 60)
                 if (streamAttempt == 0) startStream(r, attempt = 1)
                 else if (!streamNext(1)) {
                     _buffering.value = "Could not play that track"
@@ -637,6 +640,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     }
 
     private var streamAttempt = 0
+    /** The engine that supplied the song now streaming. */
+    private var streamBackend = ""
 
     /**
      * Bumped on every tap. A resolve that finishes after the user already tapped another
@@ -754,6 +759,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 if (gen == streamGen) _buffering.value = null
                 return@launch
             }
+            streamBackend = resolved.backend
             val id = streamIdOf(result)
             val song = Song(
                 id = id,
@@ -767,7 +773,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             val item = MediaItem.Builder()
                 .setMediaId(id)
                 .setUri(Uri.parse(Net.sanitize(resolved.url)))
-                .setCustomCacheKey(id)          // stable across re-resolves
+                .setCustomCacheKey(StreamPick.cacheKey(id, resolved.backend, resolved.ext))   // stable across re-resolves
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(song.title)

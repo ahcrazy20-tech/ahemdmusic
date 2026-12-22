@@ -559,7 +559,7 @@ class PlaybackService : MediaLibraryService() {
                 MediaItem.Builder()
                     .setMediaId("stream:" + r.vid)
                     .setUri(Uri.parse(Net.sanitize(resolved.url)))
-                    .setCustomCacheKey("stream:" + r.vid)
+                    .setCustomCacheKey(StreamPick.cacheKey("stream:" + r.vid, resolved.backend, resolved.ext))
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setTitle(resolved.title ?: r.title)

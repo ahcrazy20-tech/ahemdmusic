@@ -108,6 +108,7 @@ fun ServersPage() {
     }
 
     val groups = listOf(
+        "Direct" to listOf(Servers.Kind.DEVICE),
         "Converters" to listOf(Servers.Kind.CNVCX, Servers.Kind.MP3JUICE, Servers.Kind.CNVMP3),
         "Cobalt" to listOf(Servers.Kind.COBALT),
         "Your /extract servers" to listOf(Servers.Kind.EXTRACT),

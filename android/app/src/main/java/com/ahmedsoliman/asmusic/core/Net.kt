@@ -25,6 +25,15 @@ object Net {
         else -> null
     }
 
+    /**
+     * YouTube's media servers expect the app that asked for the link to be the one that
+     * plays it, so links made for its visionOS app must be opened under that name.
+     */
+    fun streamUserAgent(url: String): String =
+        if (url.contains("googlevideo.com/") && Regex("[?&]c=VISIONOS(&|$)").containsMatchIn(url))
+            "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)"
+        else MOBILE_UA
+
     fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null): String? {
         var c: HttpURLConnection? = null
         return try {
@@ -191,7 +200,7 @@ object Net {
         c.connectTimeout = timeoutMs
         c.readTimeout = timeoutMs
         c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", MOBILE_UA)
+        c.setRequestProperty("User-Agent", streamUserAgent(url))
         c.setRequestProperty("Accept", "*/*")
         c.setRequestProperty("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
         if (referer != null) {
