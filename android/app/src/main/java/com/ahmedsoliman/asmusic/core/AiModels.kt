@@ -51,10 +51,17 @@ object AiModels {
         else -> "low"
     }
 
+    /**
+     * Only the characters a key is made of. A copied key can bring along a line break or an
+     * invisible right-to-left mark, and Android then refuses to send it at all.
+     */
+    fun cleanKey(pasted: String): String = pasted.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._-" }
+
     /** How long a model that answered with [status] is left alone, in ms. */
     fun restMs(status: Int): Long = when (status) {
         404 -> 24 * 3_600_000L       // retired
         429 -> 10 * 60_000L          // today's or this minute's free allowance is used up
+        0 -> 10 * 60_000L            // left us hanging: Google's free models do that for hours
         else -> 2 * 60_000L
     }
 

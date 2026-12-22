@@ -67,13 +67,14 @@ object Net {
         headers: Map<String, String> = emptyMap()
     ): String? = postFull(url, body, timeoutMs, referer, headers).second
 
-    /** Same as [postRaw] but keeps the HTTP status (429 handling needs it). */
+    /** Same as [postRaw] but keeps the HTTP status (429 handling needs it). [onFail] hears why there was no answer at all. */
     fun postFull(
         url: String,
         body: String,
         timeoutMs: Int = 30000,
         referer: String? = null,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        onFail: (Throwable) -> Unit = {}
     ): Pair<Int, String?> {
         var c: HttpURLConnection? = null
         return try {
@@ -87,7 +88,8 @@ object Net {
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
             code to stream?.bufferedReader()?.use { it.readText() }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            onFail(t)
             0 to null
         } finally {
             c?.disconnect()
