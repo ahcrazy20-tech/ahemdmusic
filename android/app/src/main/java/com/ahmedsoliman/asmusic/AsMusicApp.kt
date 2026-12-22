@@ -99,10 +99,16 @@ class AsMusicApp : Application() {
             com.ahmedsoliman.asmusic.widget.AsWidget.markStopped(this)
         }
         armSafeMode()
+        // Reading the library is the longest step and needs nothing below it, so it runs
+        // beside the other steps instead of after them.
+        val libraryJob = java.util.concurrent.FutureTask<Library> { Library(this) }
+        thread(name = "library-load") { libraryJob.run() }
         com.ahmedsoliman.asmusic.core.CrashLog.startWatchdog()
         trackForeground()
         mark("log")
         prefs = Prefs(this)
+        com.ahmedsoliman.asmusic.core.Tr.source = { resources.openRawResource(R.raw.ar).bufferedReader().use { it.readLines() }.asSequence() }
+        com.ahmedsoliman.asmusic.core.Tr.arabic = prefs.lang.value != "en"
         BackendHealth.init(this)
         com.ahmedsoliman.asmusic.core.Servers.init(this)
         com.ahmedsoliman.asmusic.core.Artwork.init(this)
@@ -124,7 +130,7 @@ class AsMusicApp : Application() {
         mark("foryou")
         com.ahmedsoliman.asmusic.core.DjVoice.init(this)
         com.ahmedsoliman.asmusic.core.Dismissed.init(this)
-        library = Library(this)
+        library = libraryJob.get()
         mark("library(${library.songs.value.size})")
         // library hearts are likes for the taste model too
         com.ahmedsoliman.asmusic.core.TasteStore.favorites = {

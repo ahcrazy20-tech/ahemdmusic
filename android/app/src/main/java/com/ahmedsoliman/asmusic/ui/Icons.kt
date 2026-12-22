@@ -64,6 +64,7 @@ object AsIcons {
             "5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z"
     )
     val Download = vec("download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
+    val Home = vec("home", "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
     val LibraryMusic = vec(
         "library",
         "M20,2H8C6.9,2 6,2.9 6,4v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zm-2,4h-3v5.5c0," +

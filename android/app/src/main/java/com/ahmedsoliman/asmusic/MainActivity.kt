@@ -96,13 +96,14 @@ class MainActivity : ComponentActivity() {
                     } ?: coverAccent
                 }
             }
+            val lang by app.prefs.lang.collectAsState()
             val uiScale by app.prefs.uiScale.collectAsState()
             val textScale by app.prefs.textScale.collectAsState()
             val base = androidx.compose.ui.platform.LocalDensity.current
             // one knob scales every dp (icons, touch targets, spacing); text has its own
             val scaled = androidx.compose.ui.unit.Density(base.density * uiScale, base.fontScale * textScale / uiScale)
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides scaled) {
-                AsMusicTheme(accent, mode, dynamic && coverAccent == null, coverAccent) { AppRoot(app, initialTab = intent?.getIntExtra("tab", 0) ?: 0) }
+                com.ahmedsoliman.asmusic.ui.LanguageScope(lang) { AsMusicTheme(accent, mode, dynamic && coverAccent == null, coverAccent) { AppRoot(app, initialTab = intent?.getIntExtra("tab", com.ahmedsoliman.asmusic.ui.TAB_HOME) ?: com.ahmedsoliman.asmusic.ui.TAB_HOME) } }
             }
         }
     }
@@ -164,8 +165,8 @@ class MainActivity : ComponentActivity() {
     private fun publishShortcuts() = runCatching {
         fun shortcut(id: String, label: String, tab: Int, icon: Int) =
             ShortcutInfoCompat.Builder(this, id)
-                .setShortLabel(label)
-                .setLongLabel(label)
+                .setShortLabel(com.ahmedsoliman.asmusic.core.tr(label))
+                .setLongLabel(com.ahmedsoliman.asmusic.core.tr(label))
                 .setIcon(IconCompat.createWithResource(this, icon))
                 .setIntent(
                     Intent(this, MainActivity::class.java)

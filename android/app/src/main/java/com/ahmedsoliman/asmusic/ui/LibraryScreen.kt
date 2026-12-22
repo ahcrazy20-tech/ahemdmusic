@@ -29,10 +29,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -297,7 +295,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                     ) {
                         SongArt(song = list.first(), size = 52, rounded = if (view == 1) 26 else 10)
                         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(name, maxLines = 1, fontWeight = FontWeight.SemiBold,
+                            RawText(name, maxLines = 1, fontWeight = FontWeight.SemiBold,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(
                                 "${list.size} song${if (list.size == 1) "" else "s"}",
@@ -323,7 +321,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 androidx.compose.material3.InputChip(
                     selected = true,
                     onClick = { pickedArtist = null; pickedGenre = null; pickedAlbum = null },
-                    label = { Text(picked, maxLines = 1) },
+                    label = { RawText(picked, maxLines = 1) },
                     trailingIcon = { Icon(AsIcons.Close, contentDescription = "Show all", modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -748,11 +746,11 @@ private fun LibCarousel(title: String, list: List<Song>, playingId: String?, onP
                         contentAlignment = Alignment.Center
                     ) { MiniBars(Modifier.size(30.dp)) }
                 }
-                Text(
+                RawText(
                     song.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)
                 )
-                Text(
+                RawText(
                     song.artist, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

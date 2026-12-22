@@ -9,6 +9,11 @@ class Prefs(ctx: Context) {
 
     private val p = ctx.getSharedPreferences("asmusic", Context.MODE_PRIVATE)
 
+    private val _lang = MutableStateFlow(p.getString("lang", "ar") ?: "ar")
+    /** Interface language: "ar" (Egyptian Arabic, right to left) or "en". */
+    val lang: StateFlow<String> = _lang
+    fun setLang(v: String) { _lang.value = v; Tr.arabic = v != "en"; p.edit().putString("lang", v).apply() }
+
     private val _accent = MutableStateFlow(p.getInt("accent", 0))
     val accent: StateFlow<Int> = _accent
 
@@ -130,6 +135,11 @@ class Prefs(ctx: Context) {
 
     private val _crossfade = MutableStateFlow(p.getInt("crossfade", 0))    // seconds, 0 = off
     val crossfade: StateFlow<Int> = _crossfade
+
+    private val _smartMix = MutableStateFlow(p.getBoolean("smart_mix", false))
+    /** Blend songs at the point where each one really ends, instead of a fixed time. */
+    val smartMix: StateFlow<Boolean> = _smartMix
+    fun setSmartMix(v: Boolean) { _smartMix.value = v; p.edit().putBoolean("smart_mix", v).apply() }
 
     private val _gapless = MutableStateFlow(p.getBoolean("gapless", true))
     val gapless: StateFlow<Boolean> = _gapless

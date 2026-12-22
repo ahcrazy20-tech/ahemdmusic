@@ -1,0 +1,95 @@
+package com.ahmedsoliman.asmusic.core
+
+/**
+ * What "Ask Tarab" can do beyond playing music, recognised from the words alone (Arabic
+ * or English) so it works offline. Anything it doesn't recognise is a play command and
+ * goes to [VoiceAssistant]. Pure, tested in AskRulesTest.
+ */
+object AskRules {
+
+    sealed class Ask {
+        data class Sleep(val minutes: Int) : Ask()
+        object SleepEndOfSong : Ask()
+        object SleepOff : Ask()
+        data class Download(val query: String) : Ask()
+        /** Download what is playing now. */
+        object SaveCurrent : Ask()
+        data class MakePlaylist(val request: String) : Ask()
+        object WhatIsThis : Ask()
+        object MyTaste : Ask()
+        /** Songs like the one playing. */
+        object Similar : Ask()
+        /** A question to answer in words. */
+        data class Question(val text: String) : Ask()
+        object Command : Ask()
+    }
+
+    private val LETTER = "\\p{L}\\p{N}"
+    private fun word(vararg w: String) = Regex("(?<![$LETTER])(?:${w.joinToString("|")})(?![$LETTER])")
+
+    /** Same letters whatever the keyboard: أ إ آ → ا, ة → ه, ى → ي, no tashkeel, Arabic digits → 0-9. */
+    fun fold(s: String): String = buildString {
+        for (c in s.lowercase()) when (c) {
+            'أ', 'إ', 'آ' -> append('ا')
+            'ة' -> append('ه')
+            'ى' -> append('ي')
+            in '\u064B'..'\u0652', 'ـ' -> {}
+            in '٠'..'٩' -> append('0' + (c - '٠'))
+            else -> append(c)
+        }
+    }.replace(Regex("\\s+"), " ").trim()
+
+    private val STOPPING = word("وقف", "اقفل", "اقفلها", "نام", "انام", "هنام", "النوم", "مؤقت", "موقت", "stop", "sleep", "timer", "turn off", "pause")
+    private val OFF = word("الغي", "الغ", "شيل", "cancel", "remove", "disable")
+    private val SONG_END = Regex("اخر (الاغنيه|دي)|(الاغنيه|دي) (ما )?تخلص|end of (the )?(song|track)|after this (song|one)")
+    private val MINUTES = Regex("(\\d{1,3})\\s*(دقيقه|دقايق|دقائق|دقيقة|د|min|mins|minute|minutes|m)(?![$LETTER])")
+    private val HOURS = Regex("(\\d{1,2})\\s*(ساعه|ساعات|hour|hours|h)(?![$LETTER])")
+
+    private val SAVE_THIS = Regex("^(حمل|نزل|احفظ)(لي|ها)?( (دي|ده|الاغنيه|الاغنيه دي|اللي شغاله))?$|^(download|save) (this|it|this song|the song)$")
+    private val DOWNLOAD = Regex("^(?:(?:عايز|عاوز|ممكن) )?(?:حمل|حملي|حمللي|نزل|نزلي|نزللي|تحميل|download|get me) (?:لي )?(?:اغنيه |the song )?(.+)$")
+    private val PLAYLIST = Regex("(?:اعمل|اعملي|اعمللي|عايز|عاوز|make|create|build)(?: لي| me)?(?: a)? ?(?:قايمه|قائمه|بلاي ليست|بلايليست|playlist)\\s*(?:فيها|عن|من|for|of|with|about)?\\s*(.*)")
+    private val WHAT = Regex("(ايه|اسم|مين).*(الاغنيه|بيغني|شغال)|^مين (ده|دي)|what('s| is) (this|playing)|who('s| is) (this|singing)")
+    private val TASTE = Regex("ذوقي|بسمع ايه|my taste|what do i (like|listen)")
+    private val SIMILAR = Regex("(زي|شبه) (دي|ده|الاغنيه|كده|اللي شغال)|(like|similar to) (this|it)|more like this")
+    private val QUESTION = Regex("^(مين|ليه|امتي|فين|كام|ازاي|هل|ايه|احكيلي|قولي عن|عرفني|رشحلي|who|why|when|where|how|what|tell me|recommend)(?![$LETTER])|[?؟]$")
+
+    fun parse(raw: String): Ask {
+        val t = fold(raw)
+        if (t.isBlank()) return Ask.Command
+        // ---- sleep timer
+        if (STOPPING.containsMatchIn(t)) {
+            if (SONG_END.containsMatchIn(t)) return Ask.SleepEndOfSong
+            minutes(t)?.let { return Ask.Sleep(it) }
+        }
+        if (OFF.containsMatchIn(t) && word("المؤقت", "الموقت", "مؤقت", "موقت", "النوم", "timer", "sleep").containsMatchIn(t)) return Ask.SleepOff
+        // ---- the song playing now
+        if (SAVE_THIS.matches(t)) return Ask.SaveCurrent
+        if (WHAT.containsMatchIn(t)) return Ask.WhatIsThis
+        if (SIMILAR.containsMatchIn(t)) return Ask.Similar
+        // ---- making things
+        PLAYLIST.find(t)?.let { return Ask.MakePlaylist(it.groupValues[1].trim().ifBlank { raw.trim() }) }
+        DOWNLOAD.find(t)?.let { return Ask.Download(it.groupValues[1].trim()) }
+        if (TASTE.containsMatchIn(t)) return Ask.MyTaste
+        if (QUESTION.containsMatchIn(t)) return Ask.Question(raw.trim())
+        return Ask.Command
+    }
+
+    /** "بعد نص ساعة", "after 45 minutes", "ساعة وربع" → minutes. */
+    fun minutes(folded: String): Int? {
+        MINUTES.find(folded)?.let { return it.groupValues[1].toInt().takeIf { m -> m in 1..600 } }
+        var total = HOURS.find(folded)?.groupValues?.get(1)?.toInt()?.times(60) ?: 0
+        val half = Regex("نص ساعه|half an? hour").containsMatchIn(folded)
+        val quarter = Regex("ربع ساعه|quarter of an hour").containsMatchIn(folded)
+        if (total == 0) {
+            if (half) return 30
+            if (quarter) return 15
+            if (Regex("تلت ساعه|ثلث ساعه").containsMatchIn(folded)) return 20
+            if (Regex("ساعتين|two hours").containsMatchIn(folded)) total = 120
+            else if (word("ساعه", "an hour", "one hour").containsMatchIn(folded)) total = 60
+        }
+        if (total == 0) return null
+        if (Regex("ونص|and a half").containsMatchIn(folded)) total += 30
+        else if (Regex("وربع|and a quarter").containsMatchIn(folded)) total += 15
+        return total.takeIf { it in 1..600 }
+    }
+}

@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -206,8 +204,8 @@ private val keepArrangement = Arrangement.Center
 /** Find a setting by name; tapping a result opens its page. */
 private val settingsIndex = listOf(
     "Equalizer presets" to "sound", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",
-    "Crossfade and gapless" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
-    "Themes and colours" to "look", "Interface size, text size, density" to "look", "App icon" to "look",
+    "Crossfade and gapless" to "sound", "Smart mix" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
+    "Language / اللغة" to "look", "Themes and colours" to "look", "Interface size, text size, density" to "look", "App icon" to "look",
     "Animated background" to "look", "Dark, light, AMOLED" to "look",
     "Wi-Fi only downloads" to "downloads", "Night downloads" to "downloads", "Battery saver" to "downloads",
     "Download quality" to "downloads", "Skip songs I already have" to "downloads", "Followed artists" to "downloads",
@@ -229,7 +227,11 @@ fun SettingsSearch(onOpen: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
     )
     if (q.isNotBlank()) {
-        val hits = settingsIndex.filter { it.first.contains(q.trim(), ignoreCase = true) || (settingsPageTitles[it.second] ?: "").contains(q.trim(), true) }
+        val hits = settingsIndex.filter { (name, page) ->
+            // either language finds it
+            val title = settingsPageTitles[page] ?: ""
+            listOf(name, title, com.ahmedsoliman.asmusic.core.tr(name), com.ahmedsoliman.asmusic.core.tr(title)).any { it.contains(q.trim(), ignoreCase = true) }
+        }
         if (hits.isEmpty()) Text("No setting called that", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
         hits.forEach { (name, page) ->
             ActionRow("$name  ·  ${settingsPageTitles[page]}") { q = ""; onOpen(page) }

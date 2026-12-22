@@ -16,7 +16,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,34 +74,6 @@ fun HealthDialog(app: AsMusicApp, onClose: () -> Unit) {
                 OutlinedButton(onClick = { scan() }, modifier = Modifier.fillMaxWidth()) { Text("Check again") }
             }
             if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
-/** What your listening says about you, from the local play history only. */
-@Composable
-fun TasteDialog(app: AsMusicApp, onClose: () -> Unit) {
-    val entries = remember { PlayHistory.all() }
-    FullSheet("Your taste", onClose) {
-        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (entries.size < 5) {
-                Text("Play a few songs and your taste profile appears here.")
-            } else {
-                val byArtist = entries.groupingBy { it.artist }.eachCount().filterKeys { it.isNotBlank() && it != "Unknown artist" }
-                    .entries.sortedByDescending { it.value }.take(8)
-                val max = byArtist.firstOrNull()?.value ?: 1
-                Text("Top artists", fontWeight = FontWeight.Bold)
-                byArtist.forEach { (a, n) ->
-                    Text("$a  ·  $n")
-                    androidx.compose.material3.LinearProgressIndicator(progress = { n.toFloat() / max }, modifier = Modifier.fillMaxWidth())
-                }
-                val hours = entries.groupingBy { java.util.Calendar.getInstance().apply { timeInMillis = it.at }.get(java.util.Calendar.HOUR_OF_DAY) }.eachCount()
-                val peak = hours.maxByOrNull { it.value }?.key
-                if (peak != null) Text("You listen most around ${"%02d".format(peak)}:00", Modifier.padding(top = 8.dp))
-                val ar = entries.count { (it.title + it.artist).any { c -> c in '؀'..'ۿ' } } * 100 / entries.size
-                Text("Arabic songs: $ar% · other languages: ${100 - ar}%")
-                Text("${entries.size} plays · ${entries.map { it.songId }.distinct().size} different songs")
-            }
         }
     }
 }

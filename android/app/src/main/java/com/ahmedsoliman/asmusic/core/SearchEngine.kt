@@ -55,6 +55,7 @@ object SearchEngine {
         if (q.isEmpty()) return emptyList()
 
         val jobs = listOf<Callable<List<SearchResult>>>(
+            Callable { DeviceExtractor.searchSongs(q) },
             Callable { cnvcx(q) },
             Callable { innerTube(q) },
             Callable { piped(q) },
@@ -151,6 +152,8 @@ object SearchEngine {
             val tLower = r.title.lowercase()
             if (junkWords.any { it !in askedForJunk && tLower.contains(it) }) score -= 3.0
             if (tLower.contains("official") || r.title.contains("رسمي")) score += 1.0
+            // a real catalogue song (right title, singer and cover), not somebody's upload
+            if (r.source == DeviceExtractor.SONGS) score += 2.0
             // Earlier engines are the more reliable ones; keep that as a gentle tiebreak.
             score -= order * 0.01
             r to score

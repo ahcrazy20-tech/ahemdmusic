@@ -20,14 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -224,7 +222,7 @@ fun TagFixerDialog(app: AsMusicApp, onClose: () -> Unit) {
                                                             s.choice = s.choice + (f.songId to o)
                                                             s.unchecked = s.unchecked - f.songId
                                                         },
-                                                        label = { Text(o, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                        label = { RawText(o, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                                     )
                                                 }
                                             }

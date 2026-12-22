@@ -24,10 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -97,7 +95,7 @@ fun SheetSongHeader(song: Song, subtitle: String = song.artist) {
             Modifier.clip(RoundedCornerShape(14.dp))
         ) { SongArt(song = song, size = 58, rounded = 14) }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(
+            RawText(
                 song.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
@@ -248,7 +246,7 @@ fun PlaylistPickerSheet(app: AsMusicApp, song: Song, onDismiss: () -> Unit) {
             ) {
                 PlaylistCover(app, p, size = 42)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (p.songIds.size == 1) "1 song" else "${p.songIds.size} songs",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant

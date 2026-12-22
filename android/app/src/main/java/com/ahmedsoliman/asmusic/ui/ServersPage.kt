@@ -17,13 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -108,6 +106,7 @@ fun ServersPage() {
     }
 
     val groups = listOf(
+        "Direct" to listOf(Servers.Kind.DEVICE),
         "Converters" to listOf(Servers.Kind.CNVCX, Servers.Kind.MP3JUICE, Servers.Kind.CNVMP3),
         "Cobalt" to listOf(Servers.Kind.COBALT),
         "Your /extract servers" to listOf(Servers.Kind.EXTRACT),

@@ -28,7 +28,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -195,7 +194,7 @@ fun ImportListDialog(app: AsMusicApp, initialText: String? = null, onClose: () -
                         ) {
                             Checkbox(checked = on, onCheckedChange = { if (it) chosen.add(l.key) else chosen.remove(l.key) })
                             Column(Modifier.weight(1f)) {
-                                Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                RawText(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val again = SpotifyImport.existingPlaylist(ctx, app.library, l)
                                 Text(
                                     "${l.tracks.size} songs" + (again?.let { " · updates \"${it.name}\"" } ?: ""),
@@ -272,7 +271,7 @@ private fun ReviewHeader(app: AsMusicApp, job: Job, onNote: (String) -> Unit, on
     val missing = ms.filter { !it.found }
     val picked = ms.count { it.include && it.found }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(job.list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        RawText(job.list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             "${ms.size} songs · $owned already yours · $sure found · $maybe to check · ${missing.size} not found",
             style = MaterialTheme.typography.bodySmall
@@ -320,7 +319,7 @@ private fun MatchRow(m: SpotifyImport.Match, onToggle: () -> Unit, onPlay: () ->
     ) {
         Checkbox(checked = m.include && m.found, enabled = m.found, onCheckedChange = { onToggle() })
         Column(Modifier.weight(1f)) {
-            Text(m.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+            RawText(m.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
             val (line, color) = when {
                 m.songId != null -> "✓ In your library" to MaterialTheme.colorScheme.primary
                 m.result != null -> {

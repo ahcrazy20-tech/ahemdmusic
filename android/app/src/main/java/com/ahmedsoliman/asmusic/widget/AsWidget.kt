@@ -106,8 +106,8 @@ open class AsWidget : AppWidgetProvider() {
 
             val song = app?.player?.current?.value
             val playing = !dying && app?.player?.isPlaying?.value == true
-            v.setTextViewText(R.id.w_title, song?.title ?: "Tarab")
-            v.setTextViewText(R.id.w_artist, song?.artist ?: "Tap shuffle to start")
+            v.setTextViewText(R.id.w_title, song?.title ?: com.ahmedsoliman.asmusic.core.tr("Tarab"))
+            v.setTextViewText(R.id.w_artist, song?.artist ?: com.ahmedsoliman.asmusic.core.tr("Tap shuffle to start"))
             // Off the main thread the cover may be read from disk: the memory cache only
             // holds recent covers, and a miss used to leave the placeholder up for good.
             val offMain = android.os.Looper.myLooper() != android.os.Looper.getMainLooper()

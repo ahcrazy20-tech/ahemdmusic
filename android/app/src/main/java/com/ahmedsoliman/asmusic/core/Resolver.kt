@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
  * fallback ladder (SmartDownloader.swift), re-ordered after live-testing every
  * backend on 2026-09-26:
  *
+ *   0. This phone  asks YouTube directly (DeviceExtractor), original sound; first since 2026-12
  *   1. cnvmp3      POST get_video_data -> download_video_ucep  ✅ returns a real
  *                  160 kbps MP3 with ID3 tags (this is the one that works today)
  *   2. CF worker   the mp3juice worker (?m=i&v=…) with progress polling
@@ -86,6 +87,8 @@ object Resolver {
         // A private instance you control has no rate limit and no shared-IP block,
         // so it always goes first when one is configured.
         val chain = ArrayList<String>()
+        // The phone itself first: the original sound, no website in between.
+        if (Servers.isOn(Servers.Kind.DEVICE)) chain.add(StreamPick.DEVICE)
         if (cobaltUrl.isNotBlank()) chain.add("My cobalt")
         // cnv.cx is pinned ahead of the scored list: measured 1.1 s vs cnvmp3's 11.7 s,
         // and it does not rate-limit. Health scoring still orders everything after it.
@@ -105,6 +108,7 @@ object Resolver {
             if (BackendHealth.isParked(backend)) continue
             onStage("Trying $backend…")
             val r = when (backend) {
+                StreamPick.DEVICE -> DeviceExtractor.resolve(vid)
                 "cnvmp3" -> cnvmp3(vid)
                 "Mp3Juice" -> worker(vid)
                 "Piped" -> pipedAudio(vid)
@@ -202,6 +206,7 @@ object Resolver {
         }
         val lanes = streamLanes(vid, full = true)
         onStage("Connecting… asking ${lanes.size} servers")
+        val failed = ArrayList<Pair<String, Long>>()
         val win = Race.first(
             lanes,
             budgetMs = budgetSec * 1000,
@@ -210,9 +215,13 @@ object Resolver {
             onLaneDone = { name, ok, ms ->
                 if (!ok) CrashLog.note("stream: $name failed after ${ms}ms")
                 // keep Settings → Servers live from real listening
-                laneIds[name]?.let { Servers.record(it, ok, ms, if (ok) "" else "failed while playing") }
+                if (ok) laneIds[name]?.let { Servers.record(it, true, ms) } else failed.add(name to ms)
             }
         )
+        val ids = laneIds
+        failed.forEach { (name, ms) ->
+            ids[name]?.let { Servers.record(it, false, ms, "failed while playing", othersWorked = win != null) }
+        }
         if (win == null) {
             CrashLog.note("stream: no server answered for $vid within ${budgetSec}s (${lanes.size} tried)")
             return null
@@ -238,6 +247,7 @@ object Resolver {
             if (!BackendHealth.isParked(name)) out.add(Race.Lane(name, timeout, run))
         }
         if (cobaltUrl.isNotBlank()) add("My cobalt") { cobalt(vid) }
+        if (has(Servers.Kind.DEVICE)) add(StreamPick.DEVICE, 15_000L) { DeviceExtractor.resolve(vid) }
         if (has(Servers.Kind.CNVCX)) add("cnv.cx") { cnvcx(vid) }
         if (has(Servers.Kind.MP3JUICE)) add("Mp3Juice") { worker(vid) }
         if (!full) return out
@@ -265,6 +275,7 @@ object Resolver {
      */
     fun probeServer(s: Servers.Server, vid: String): Resolved? {
         val run: () -> Resolved? = when (s.kind) {
+            Servers.Kind.DEVICE -> { { DeviceExtractor.resolve(vid) } }
             Servers.Kind.CNVCX -> { { cnvcx(vid) } }
             Servers.Kind.MP3JUICE -> { { worker(vid) } }
             Servers.Kind.CNVMP3 -> { { cnvmp3(vid) } }

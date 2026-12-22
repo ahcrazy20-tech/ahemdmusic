@@ -194,7 +194,7 @@ object ChunkedDownloader {
         c.connectTimeout = timeoutMs
         c.readTimeout = timeoutMs
         c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", Net.MOBILE_UA)
+        c.setRequestProperty("User-Agent", Net.streamUserAgent(url))
         c.setRequestProperty("Accept", "*/*")
         c.setRequestProperty("Accept-Encoding", "identity") // never gzip audio
         if (referer != null) {

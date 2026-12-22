@@ -9,7 +9,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -85,7 +84,7 @@ fun VerifyDialog(app: AsMusicApp, onClose: () -> Unit) {
 @Composable
 fun VerifiedMark(id: String, modifier: Modifier = Modifier) {
     val v by Verify.verified.collectAsState()
-    if (id in v) androidx.compose.material3.Icon(
+    if (id in v) Icon(
         AsIcons.Check, contentDescription = "Verified",
         tint = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(end = 4.dp).size(14.dp)

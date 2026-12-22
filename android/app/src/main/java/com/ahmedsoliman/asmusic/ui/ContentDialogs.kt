@@ -18,12 +18,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,8 +77,8 @@ private fun StreamRows(app: AsMusicApp, items: List<SearchResult>, radio: Boolea
             ) {
                 ResultArt(r, size = 48)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text(r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    RawText(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    RawText(r.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (download) IconButton(onClick = { app.downloads.enqueue(r) }) {
                     Icon(AsIcons.Download, contentDescription = "Download", tint = MaterialTheme.colorScheme.primary)
@@ -156,7 +154,7 @@ fun QuranDialog(app: AsMusicApp, onClose: () -> Unit) {
                                 surahs = withContext(Dispatchers.IO) { rc.surahs.map { Content.surahResult(rc, it) } }
                             }
                         }.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                            Text(rc.name, fontWeight = FontWeight.SemiBold)
+                            RawText(rc.name, fontWeight = FontWeight.SemiBold)
                             Text("${rc.riwaya} · ${rc.surahs.size} surahs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -202,8 +200,8 @@ fun PodcastDialog(app: AsMusicApp, onClose: () -> Unit) {
                     }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ResultArt(SearchResult(vid = "pc" + s.feed.hashCode(), title = s.title, artist = s.author, thumbnail = s.art), size = 52)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(s.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text(s.author, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            RawText(s.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                            RawText(s.author, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

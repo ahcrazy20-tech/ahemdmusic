@@ -27,7 +27,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -187,7 +186,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 androidx.compose.material3.IconButton(onClick = { page = null }) {
-                    androidx.compose.material3.Icon(AsIcons.Back, contentDescription = "Back")
+                    Icon(AsIcons.Back, contentDescription = "Back")
                 }
                 Text(
                     settingsPageTitles[page] ?: "Settings",
@@ -358,6 +357,12 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         if (page == "look") {
+        SectionHeader("Language / اللغة")
+        val lang by app.prefs.lang.collectAsState()
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = lang != "en", onClick = { app.prefs.setLang("ar") }, label = { RawText("العربية") })
+            FilterChip(selected = lang == "en", onClick = { app.prefs.setLang("en") }, label = { RawText("English") })
+        }
         SectionHeader("Themes")
         ThemePresets(app)
         SectionHeader("Size & density")
@@ -499,14 +504,20 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             }
 
-            Text("Crossfade / fade between tracks", style = MaterialTheme.typography.bodyMedium)
+            val smartMix by app.prefs.smartMix.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Smart mix", "Matches the overlap to each song's ending", Modifier.weight(1f))
+                Switch(checked = smartMix, onCheckedChange = { app.prefs.setSmartMix(it) })
+            }
+            if (!smartMix) Text("Crossfade: songs overlap", style = MaterialTheme.typography.bodyMedium)
+            if (!smartMix)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(0 to "Off", 2 to "2s", 4 to "4s", 6 to "6s", 10 to "10s").forEach { (v, label) ->
+                listOf(0 to "Off", 2 to "2 s", 4 to "4 s", 6 to "6 s", 10 to "10 s").forEach { (v, label) ->
                     FilterChip(
                         selected = crossfade == v,
                         onClick = { app.prefs.setCrossfade(v) },
@@ -1156,7 +1167,7 @@ fun SettingsScreen(app: AsMusicApp) {
             text = {
                 Column(modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                     Text("Share sends the full report (build, phone model, last crash, log) to the app you pick.", style = MaterialTheme.typography.labelSmall)
-                    Text(logText, style = MaterialTheme.typography.bodySmall)
+                    RawText(logText, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {

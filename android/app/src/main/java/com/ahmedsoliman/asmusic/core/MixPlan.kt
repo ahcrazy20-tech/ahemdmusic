@@ -1,0 +1,56 @@
+package com.ahmedsoliman.asmusic.core
+
+/**
+ * Where one song should start blending into the next. Pure numbers, tested in MixPlanTest.
+ *
+ * A fixed crossfade cuts the last seconds of a song that ends on a hard note and leaves
+ * dead air after one that fades out early. The smart mix looks at how loud the last half
+ * minute is and starts when the song is really on its way out.
+ */
+object MixPlan {
+
+    /** Start the next song at [startMs] of this one and blend for [fadeMs]. */
+    data class Mix(val startMs: Long, val fadeMs: Long)
+
+    const val STEP_MS = 100L
+    /** Songs shorter than this (jingles, skits) are never blended. */
+    const val MIN_SONG_MS = 45_000L
+
+    fun fixed(durMs: Long, fadeMs: Long): Mix? =
+        if (durMs < MIN_SONG_MS || fadeMs <= 0) null else Mix(durMs - fadeMs, fadeMs)
+
+    /**
+     * [levels]: loudness (linear RMS) of each [STEP_MS] slice, the first one at [fromMs].
+     * Null when there is nothing to go on.
+     */
+    fun smart(levels: FloatArray, fromMs: Long, durMs: Long): Mix? {
+        if (durMs < MIN_SONG_MS || levels.size < 50) return null
+        val body = levels.copyOfRange(0, levels.size / 2).sortedArray()
+        val ref = body[(body.size * 0.8f).toInt().coerceAtMost(body.lastIndex)]
+        if (ref <= 0.0005f) return null
+        // the last moment you can really hear something
+        val end = levels.indexOfLast { it > ref * 0.04f }
+        if (end < 0) return null
+        // walk back through the part that is already well below the song's own level
+        var out = end
+        while (out > 0 && average(levels, out - 5, out) < ref * 0.55f) out--
+        val tail = (end - out) * STEP_MS
+        val fade = when {
+            tail < 1500 -> 3000L                      // ends on its feet: a short, tight blend
+            else -> (tail + 1000).coerceIn(4000L, 10_000L)
+        }
+        val endMs = (fromMs + (end + 1) * STEP_MS).coerceAtMost(durMs)
+        return Mix((endMs - fade).coerceAtLeast(durMs / 2), fade)
+    }
+
+    private fun average(l: FloatArray, a: Int, b: Int): Float {
+        val from = a.coerceAtLeast(0)
+        var s = 0f
+        for (i in from..b) s += l[i]
+        return s / (b - from + 1)
+    }
+
+    /** Equal-power curves: the two songs together stay as loud as one. [t] is 0..1. */
+    fun fadeIn(t: Float): Float = kotlin.math.sin(t.coerceIn(0f, 1f) * Math.PI / 2).toFloat()
+    fun fadeOut(t: Float): Float = kotlin.math.cos(t.coerceIn(0f, 1f) * Math.PI / 2).toFloat()
+}

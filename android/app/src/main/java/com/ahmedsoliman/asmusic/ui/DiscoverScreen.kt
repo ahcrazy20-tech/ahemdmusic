@@ -31,13 +31,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -381,7 +379,7 @@ fun DiscoverScreen(app: AsMusicApp) {
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(14.dp))
-                            Text(s, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            RawText(s, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -563,7 +561,7 @@ private fun StartPanel(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(16.dp))
-                    Text(h, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(h, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = { onRemove(h) }) {
                         Icon(
                             AsIcons.Close, contentDescription = "Remove",
@@ -621,7 +619,7 @@ private fun ResultRow(
     ) {
         ResultArt(r, size = 56)
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
+            RawText(
                 r.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -630,7 +628,7 @@ private fun ResultRow(
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                RawText(
                     r.artist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +34,7 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         "radio" -> RadioDialog(app) { sheet = "" }
         "quran" -> QuranDialog(app) { sheet = "" }
         "podcast" -> PodcastDialog(app) { sheet = "" }
-        "voice" -> VoiceDialog(app) { sheet = "" }
+        "voice" -> AskScreen(app) { sheet = "" }
         "car" -> CarModeDialog(app) { sheet = "" }
         "identify" -> IdentifyDialog(app) { sheet = "" }
         "taste" -> TasteDialog(app) { sheet = "" }
@@ -52,7 +50,7 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         MoreRow(AsIcons.LibraryMusic, "Quran", "Recitations by reciter and surah") { sheet = "quran" }
         MoreRow(AsIcons.Playlist, "Podcasts", "Search any show, play or download episodes") { sheet = "podcast" }
         Group("Tools")
-        MoreRow(AsIcons.Mic, "Voice assistant", "Say it in Arabic or English") { sheet = "voice" }
+        MoreRow(AsIcons.Sparkles, "Ask Tarab", "Play, download, playlists, questions: say it or type it") { sheet = "voice" }
         MoreRow(AsIcons.Search, "Identify a song", "Hold the phone near any music") { sheet = "identify" }
         MoreRow(AsIcons.Car, "Car mode", "Big buttons, trip by time or distance") { sheet = "car" }
         MoreRow(AsIcons.Download, "Import a playlist", "Spotify link or data file, or a list of names") { sheet = "import" }

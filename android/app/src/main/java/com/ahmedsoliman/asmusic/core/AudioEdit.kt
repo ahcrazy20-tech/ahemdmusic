@@ -221,6 +221,70 @@ object AudioEdit {
         }
     }
 
+    /**
+     * Blocking: how loud the end of a song is, one value (linear RMS) per
+     * [MixPlan.STEP_MS], covering [fromMs]..[toMs] of the file. Null if it can't be read.
+     */
+    fun levels(path: String, fromMs: Long, toMs: Long): FloatArray? {
+        val ex = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            ex.setDataSource(path)
+            val ti = (0 until ex.trackCount).firstOrNull {
+                ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: return null
+            ex.selectTrack(ti)
+            val fmt = ex.getTrackFormat(ti)
+            val c = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME) ?: return null)
+            codec = c
+            c.configure(fmt, null, null, 0)
+            c.start()
+            val slots = ((toMs - fromMs) / MixPlan.STEP_MS).toInt().coerceIn(1, 1200)
+            val sum = DoubleArray(slots); val count = IntArray(slots)
+            var isFloat = false
+            var inputDone = false
+            val info = MediaCodec.BufferInfo()
+            ex.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            var guard = 0
+            while (guard++ < 50_000) {
+                if (!inputDone) {
+                    val i = c.dequeueInputBuffer(5000)
+                    if (i >= 0) {
+                        val n = c.getInputBuffer(i)?.let { ex.readSampleData(it, 0) } ?: -1
+                        if (n < 0 || ex.sampleTime > toMs * 1000) {
+                            c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true
+                        } else { c.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
+                    }
+                }
+                val o = c.dequeueOutputBuffer(info, 5000)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val of = c.outputFormat
+                    isFloat = of.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                        of.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                } else if (o >= 0) {
+                    val at = ((info.presentationTimeUs / 1000 - fromMs) / MixPlan.STEP_MS).toInt()
+                    val ob = if (info.size > 0 && info.presentationTimeUs / 1000 >= fromMs && at in 0 until slots) c.getOutputBuffer(o) else null
+                    if (ob != null) {
+                        ob.position(info.offset); ob.limit(info.offset + info.size)
+                        sum[at] += meanSquare(ob.slice().order(ByteOrder.nativeOrder()), isFloat); count[at]++
+                    }
+                    c.releaseOutputBuffer(o, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                }
+            }
+            if (count.none { it > 0 }) return null
+            // a slice no packet started in is as loud as the one before it
+            var last = 0f
+            return FloatArray(slots) { i -> if (count[i] > 0) sqrt(sum[i] / count[i]).toFloat().also { last = it } else last }
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { ex.release() }
+        }
+    }
+
     /** Mean square of the samples, scaled to 0..1 full scale. */
     private fun meanSquare(b: java.nio.ByteBuffer, isFloat: Boolean): Double {
         var sum = 0.0

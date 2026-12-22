@@ -221,7 +221,7 @@ object CastServer {
         c.connectTimeout = 20_000
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", Net.MOBILE_UA)
+        c.setRequestProperty("User-Agent", Net.streamUserAgent(url))
         c.setRequestProperty("Accept", "*/*")
         (res.referer ?: Net.streamReferer(URL(url).host ?: ""))?.let { c.setRequestProperty("Referer", it) }
         if (range != null) c.setRequestProperty("Range", range)
