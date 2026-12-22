@@ -150,12 +150,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (mixing) return                       // the blend moves both volumes itself
         val fade = prefs.crossfade.value
         val base = baseVolume()
-        // songs on the phone overlap (see "blend" below); an online song can't, because
-        // the next one isn't there yet, so it still fades out and in
+        // songs overlap (see "blend" below); an online song only does when the next one's
+        // link is ready in time, otherwise it still fades out and in
         if (fade <= 0 || !_streaming.value) {
             if (_sleepLeft.value == 0) player.volume = base
             return
         }
+        // a song that came in through a blend has had its fade-in already
+        if (_current.value?.id == blendedIn && player.currentPosition < player.duration / 2) { player.volume = base; return }
         val factor = PlaybackRules.fadeFactor(player.currentPosition, player.duration, fade * 1000L)
         if (_sleepLeft.value == 0) player.volume = base * factor
     }
@@ -289,7 +291,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) closeListen(endedNaturally = true)
-                if (state == Player.STATE_ENDED && _streaming.value) streamNext(1)
+                // during a blend the next song is already on its way: don't skip it
+                if (state == Player.STATE_ENDED && _streaming.value && !blendWaiting) streamNext(1)
                 if (state == Player.STATE_READY) {
                     localErrors = 0
                     _duration.value = player.duration.coerceAtLeast(0L)
@@ -379,9 +382,22 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** True only for the moment the main player is moved on by the blend. */
     private var mixHandover = false
 
-    private fun canMix(): Boolean = !casting && !_streaming.value && _sleepLeft.value == 0 &&
-        _repeat.value != RepeatMode.ONE && _speed.value == 1f && player.hasNextMediaItem() &&
+    /** The next online song was asked for and the old one (now silent) is still loaded. */
+    private var blendWaiting = false
+    /** Id of the last online song that came in through a blend. */
+    private var blendedIn: String? = null
+
+    private fun canMix(): Boolean = !casting && _sleepLeft.value == 0 &&
+        _repeat.value != RepeatMode.ONE && _speed.value == 1f &&
+        (if (_streaming.value) nextOnline() != null else player.hasNextMediaItem()) &&
         (prefs.smartMix.value || prefs.crossfade.value > 0)
+
+    /** The online song a blend may move to: songs only, never Quran, radio or podcasts. */
+    private fun nextOnline(): SearchResult? {
+        val now = currentStreamResult ?: return null
+        val next = _streamQueue.value.getOrNull(streamIndex + 1) ?: return null
+        return next.takeIf { now.directUrl == null && next.directUrl == null && next.vid.isNotBlank() }
+    }
 
     /** Called by the ticker: works out where this song's blend starts, then waits for it. */
     private fun planMix() {
@@ -394,7 +410,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             mixPlanKey = key
             val fallback = MixPlan.fixed(dur, (prefs.crossfade.value.takeIf { it > 0 } ?: 5) * 1000L)
             mixPlan = fallback
-            if (smart) scope.launch {
+            if (smart && !_streaming.value) scope.launch {
                 val shift = AudioEdit.get(song.id)?.startMs ?: 0L      // trimmed songs start later in the file
                 val from = (dur - 30_000L).coerceAtLeast(0L)
                 val lv = withContext(Dispatchers.IO) { AudioEdit.levels(song.path, from + shift, dur + shift) }
@@ -404,20 +420,31 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }
         val m = mixPlan ?: return
         val pos = player.currentPosition
+        if (_streaming.value) {
+            // links live about a minute and a half, so the one fetched when this song
+            // started is old by now: get a fresh one shortly before it is needed
+            val next = nextOnline() ?: return
+            if (pos > m.startMs - 45_000L) Resolver.prefetch(next.vid)
+            if (!Resolver.hasLink(next.vid)) return
+        }
         if (mixing || mixJob?.isActive == true || pos < m.startMs - MIX_READY_MS || pos > dur - 1200) return
         mixJob = scope.launch { runMix(song, m) }
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private suspend fun runMix(song: Song, m: MixPlan.Mix) {
-        val t = tail ?: ExoPlayer.Builder(ctx, renderers(Karaoke.tailProcessor)).build().also { tail = it }
+        val t = tail ?: ExoPlayer.Builder(ctx, renderers(Karaoke.tailProcessor))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cachedFactory))
+            .build().also { tail = it }
+        val online = _streaming.value
         try {
             // same effects (equalizer, loudness) on both
             runCatching { t.audioSessionId = player.audioSessionId }
             t.skipSilenceEnabled = false
             t.volume = 0f
-            t.setMediaItem(itemFor(song), maxOf(m.startMs, player.currentPosition + 700))
-            val startAt = maxOf(m.startMs, player.currentPosition + 700)
+            // an online song needs a moment to start: hand over a little earlier
+            val startAt = maxOf(if (online) m.startMs - ONLINE_LEAD_MS else m.startMs, player.currentPosition + 700)
+            t.setMediaItem(if (online) player.currentMediaItem ?: return else itemFor(song), startAt)
             t.playWhenReady = false
             t.prepare()
             fun still() = player.isPlaying && _current.value?.id == song.id && canMix() && duck == 1f
@@ -439,7 +466,17 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             val from = player.volume
             for (i in 1..5) { t.volume = from * i / 5f; player.volume = from * (1 - i / 5f); delay(16) }
             mixHandover = true
-            player.seekToNextMediaItem()
+            if (online) {
+                blendWaiting = true
+                if (!streamNext(1)) return
+                // the second player carries the old song until the new one is heard
+                while (t.isPlaying && (_current.value?.id == song.id || !player.isPlaying)) {
+                    if (_current.value?.id != song.id) blendWaiting = false
+                    delay(30)
+                }
+                blendWaiting = false
+                if (_current.value?.id != song.id) blendedIn = _current.value?.id
+            } else player.seekToNextMediaItem()
             mixHandover = false
             val began = android.os.SystemClock.elapsedRealtime()
             while (mixing) {
@@ -450,6 +487,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 delay(40)
             }
         } finally {
+            blendWaiting = false
             mixHandover = false
             val was = mixing
             mixing = false
@@ -460,6 +498,22 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     /** Pause, a jump or another song: the ending that was still fading out stops too. */
     private fun endMix() { mixJob?.cancel(); mixJob = null }
+
+    /** Puts a song right after the online one playing. */
+    fun playNextOnline(r: SearchResult) {
+        val q = _streamQueue.value.toMutableList()
+        if (!_streaming.value || q.isEmpty()) { playOnline(listOf(r), 0); return }
+        q.add((streamIndex + 1).coerceIn(0, q.size), r)
+        _streamQueue.value = q
+        if (r.directUrl == null) Resolver.prefetch(r.vid)
+    }
+
+    /** Adds songs to the end of the online queue without touching what is playing. */
+    fun appendOnline(more: List<SearchResult>) {
+        if (!_streaming.value || more.isEmpty()) return
+        val have = _streamQueue.value.map { it.vid }.toSet()
+        _streamQueue.value = _streamQueue.value + more.filter { it.vid !in have }
+    }
 
     // ------------------------------------------------------------- playback
 
@@ -1007,6 +1061,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun playOnlineAt(index: Int) {
         val q = _streamQueue.value
         if (index !in q.indices) return
+        endMix()
         streamIndex = index
         if (casting) {
             if (cast?.jumpTo(streamIdOf(q[index])) != true) cast?.reload(0L, true)
@@ -1189,8 +1244,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun next() {
         if (casting) { cast?.next(); return }
-        if (_streaming.value && streamNext(1)) return
         endMix()
+        if (_streaming.value && streamNext(1)) return
         player.seekToNextMediaItem()
     }
 
@@ -1349,7 +1404,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Set once the Cast SDK is up; null on phones without Google Play services. */
     var cast: CastLink? = null
 
-    private val casting: Boolean get() = cast?.active == true
+    val casting: Boolean get() = cast?.active == true
 
     private fun pauseOutput() {
         if (casting) cast?.pause() else player.pause()
@@ -1512,6 +1567,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
 /** How long before a blend its second player is prepared. */
 private const val MIX_READY_MS = 4000L
+/** How early an online blend asks for the next song, so it is heard on time. */
+private const val ONLINE_LEAD_MS = 1000L
 
 /** One SimpleCache per process — instantiating it twice on the same folder throws. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

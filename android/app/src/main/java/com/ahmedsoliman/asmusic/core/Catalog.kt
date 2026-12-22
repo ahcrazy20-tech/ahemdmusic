@@ -32,6 +32,9 @@ object Catalog {
         val cover: String?
     )
 
+    /** A release together with who sings it. */
+    data class Album(val release: Release, val artist: String)
+
     private const val DZ = "https://api.deezer.com"
 
     // ------------------------------------------------------------- matching
@@ -121,6 +124,31 @@ object Catalog {
         synchronized(artistCache) { artistCache[key] = found }
         return found
     }
+
+    /** Singers for a search box, best match first. */
+    fun searchArtists(query: String, limit: Int = 8): List<Artist> = runCatching {
+        val arr = Net.getJson("$DZ/search/artist?q=${Net.enc(query.take(80))}&limit=$limit", 10000)?.optJSONArray("data")
+            ?: return@runCatching emptyList()
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> dzArtist(o) } }
+            .filter { it.id > 0 && it.name.isNotBlank() }
+            // the catalogue holds many empty name-alikes; real singers have listeners
+            .filterIndexed { i, a -> i == 0 || a.fans >= 50 }
+            .distinctBy { Dedupe.normalize(it.name) }
+    }.getOrDefault(emptyList())
+
+    fun searchAlbums(query: String, limit: Int = 12): List<Album> = runCatching {
+        val arr = Net.getJson("$DZ/search/album?q=${Net.enc(query.take(80))}&limit=$limit", 10000)?.optJSONArray("data")
+            ?: return@runCatching emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (o.optInt("nb_tracks", 2) < 2) return@mapNotNull null            // singles are already among the songs
+            val title = o.optString("title").ifBlank { return@mapNotNull null }
+            Album(
+                Release(o.optLong("id"), title, o.optString("record_type", "album"), "", o.optString("cover_medium").ifBlank { null }),
+                o.optJSONObject("artist")?.optString("name").orEmpty()
+            )
+        }.distinctBy { it.release.id }
+    }.getOrDefault(emptyList())
 
     private fun dzArtist(o: JSONObject) = Artist(
         id = o.optLong("id"),

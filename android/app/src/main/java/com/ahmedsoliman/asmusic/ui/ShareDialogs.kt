@@ -2,7 +2,6 @@ package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,14 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.Catalog
@@ -46,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun QrImage(link: String) {
+internal fun QrImage(link: String) {
     val bmp = remember(link) { ShareLinks.qr(link) }
     if (bmp != null) Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -172,88 +165,5 @@ fun SharedLinkDialog(app: AsMusicApp, shared: ShareLinks.Shared, onClose: () -> 
                 TextButton(onClick = onClose) { Text("Close") }
             }
         }
-    )
-}
-
-/**
- * Party mode without a server. Host: guests scan the QR to get the current queue and
- * listen along; requests come back as links pasted here. Guest: find a song and send
- * the request link to the host.
- */
-@Composable
-fun PartyDialog(app: AsMusicApp, onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(0) }
-    val queue by app.player.queue.collectAsState()
-    val streamQueue by app.player.streamQueue.collectAsState()
-    val streaming by app.player.streaming.collectAsState()
-    var pasted by remember { mutableStateOf("") }
-    var request by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-
-    val items = remember(queue, streamQueue, streaming) {
-        val idx = if (streaming) app.player.currentStreamIndex() else app.player.currentQueueIndex()
-        val list = if (streaming) ShareLinks.fromResults(streamQueue) else ShareLinks.fromSongs(queue)
-        list.drop(idx.coerceAtLeast(0)).take(ShareLinks.MAX_QR)
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Party mode", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                TabRow(selectedTabIndex = tab) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Host") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Guest") })
-                }
-                if (tab == 0) {
-                    if (items.isEmpty()) Text("Start playing something first.", modifier = Modifier.padding(top = 12.dp))
-                    else {
-                        Text("Guests scan to get your queue (${items.size} songs).", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp))
-                        QrImage(ShareLinks.encode("party", "Party", items))
-                    }
-                    OutlinedTextField(
-                        value = pasted, onValueChange = { pasted = it },
-                        label = { Text("Paste a guest's request") }, maxLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    FilledTonalButton(enabled = pasted.isNotBlank(), onClick = {
-                        val s = ShareLinks.decode(pasted)
-                        if (s == null) note = "No Tarab link in that text"
-                        else { ShareLinks.pending.value = s.copy(kind = "req"); pasted = ""; note = "" }
-                    }) { Text("Add request") }
-                } else {
-                    Text("Find a song and send the link to the host.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp))
-                    OutlinedTextField(
-                        value = request, onValueChange = { request = it },
-                        label = { Text("Song or artist") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    FilledTonalButton(enabled = request.isNotBlank() && !busy, onClick = {
-                        busy = true; note = "Searching…"
-                        scope.launch {
-                            val hit = withContext(Dispatchers.IO) {
-                                runCatching { com.ahmedsoliman.asmusic.core.SearchEngine.search(request, budgetSec = 10).firstOrNull() }.getOrNull()
-                            }
-                            busy = false
-                            if (hit == null) note = "Nothing found" else {
-                                val link = ShareLinks.encode("req", "Request", ShareLinks.fromResults(listOf(hit)))
-                                note = "Sending: ${hit.title}"
-                                ShareKit.shareText(ctx, "🎶 Request: ${hit.artist} – ${hit.title}\n$link")
-                            }
-                        }
-                    }) { Text("Send request") }
-                }
-                if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-                Text(
-                    "No server needed, so requests travel as links instead of live.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
     )
 }

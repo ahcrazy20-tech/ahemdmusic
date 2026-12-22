@@ -83,8 +83,12 @@ private object DiscoverStore {
     var lastQuery by mutableStateOf("")
     var aiMode by mutableStateOf(false)
     var filter by mutableStateOf(0)
+    // singers and albums for the same words, shown above the songs
+    var artists by mutableStateOf<List<com.ahmedsoliman.asmusic.core.Catalog.Artist>>(emptyList())
+    var albums by mutableStateOf<List<com.ahmedsoliman.asmusic.core.Catalog.Album>>(emptyList())
 
     fun clear() {
+        artists = emptyList(); albums = emptyList()
         query = ""; results = emptyList(); aiPrompt = ""; aiNote = null; error = null; lastQuery = ""
         filter = 0
     }
@@ -129,6 +133,16 @@ fun DiscoverScreen(app: AsMusicApp) {
         error = null
         filter = 0
         app.prefs.addSearch(q)
+        DiscoverStore.artists = emptyList(); DiscoverStore.albums = emptyList()
+        // the catalogue answers on its own time and never holds up the songs
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { com.ahmedsoliman.asmusic.core.Catalog.searchArtists(q) }
+            if (query == q) DiscoverStore.artists = found
+        }
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { com.ahmedsoliman.asmusic.core.Catalog.searchAlbums(q) }
+            if (query == q) DiscoverStore.albums = found
+        }
         scope.launch {
             // Results appear as each engine answers (YouTube's own API is usually
             // first, in about a second); the final list replaces them when all are in.
@@ -154,6 +168,7 @@ fun DiscoverScreen(app: AsMusicApp) {
         if (q.isEmpty() || aiBusy) return
         aiBusy = true
         aiNote = null
+        DiscoverStore.artists = emptyList(); DiscoverStore.albums = emptyList()
         scope.launch {
             val cmd = withContext(Dispatchers.IO) { AiBrain.route(q, app.ai) }
             when (cmd.action) {
@@ -463,6 +478,17 @@ fun DiscoverScreen(app: AsMusicApp) {
                             )
                         }
                     }
+                    if (filter == 0 && DiscoverStore.artists.isNotEmpty()) {
+                        SectionTitle("Artists", "", null)
+                        Spacer(Modifier.height(6.dp))
+                        ArtistRow(DiscoverStore.artists)
+                    }
+                    if (filter == 0 && DiscoverStore.albums.isNotEmpty()) {
+                        SectionTitle("Albums", "", null)
+                        Spacer(Modifier.height(6.dp))
+                        AlbumRow(DiscoverStore.albums, showArtist = true, size = 112)
+                    }
+                    if (filter == 0 && (DiscoverStore.artists.isNotEmpty() || DiscoverStore.albums.isNotEmpty())) SectionTitle("Songs", "", null)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
