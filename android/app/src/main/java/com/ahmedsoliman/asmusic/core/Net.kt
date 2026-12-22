@@ -34,10 +34,11 @@ object Net {
             "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)"
         else MOBILE_UA
 
-    fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null): String? {
+    fun getString(url: String, timeoutMs: Int = 12000, referer: String? = null, headers: Map<String, String> = emptyMap()): String? {
         var c: HttpURLConnection? = null
         return try {
             c = open(url, timeoutMs, referer)
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
         } catch (_: Throwable) {
             null

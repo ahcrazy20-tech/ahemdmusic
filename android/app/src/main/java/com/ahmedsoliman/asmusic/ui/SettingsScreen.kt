@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
+import com.ahmedsoliman.asmusic.core.AiModels
 import com.ahmedsoliman.asmusic.core.AiProvider
 import com.ahmedsoliman.asmusic.core.BackendHealth
 import com.ahmedsoliman.asmusic.core.CrashLog
@@ -137,6 +138,7 @@ fun SettingsScreen(app: AsMusicApp) {
             }
         }
     }
+    var showGemini by remember { mutableStateOf(false) }
     var keyStatus by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
@@ -197,17 +199,24 @@ fun SettingsScreen(app: AsMusicApp) {
         }
 
         if (page == "ai") {
+        // today's models, without having to press anything
+        androidx.compose.runtime.LaunchedEffect(aiProvider) {
+            withContext(Dispatchers.IO) {
+                if (aiProvider == AiProvider.GEMINI) app.ai.refreshGeminiModels()
+                if (aiProvider == AiProvider.APINEX) app.ai.refreshApinexCatalog()
+            }
+        }
         SectionHeader("AI intelligence")
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AiProvider.entries.forEach { pr ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { app.ai.setProvider(pr) }
+                        .clickable { app.ai.setProvider(pr); keyStatus = null }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.RadioButton(selected = aiProvider == pr, onClick = { app.ai.setProvider(pr) })
+                    androidx.compose.material3.RadioButton(selected = aiProvider == pr, onClick = { app.ai.setProvider(pr); keyStatus = null })
                     SettingText(pr.displayName, pr.subtitle, Modifier.weight(1f))
                 }
             }
@@ -216,8 +225,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 AiProvider.APINEX -> {
                     OutlinedTextField(
                         value = apinexKey,
-                        onValueChange = { app.ai.setApinexKey(it) },
+                        onValueChange = { app.ai.setApinexKey(it); keyStatus = null },
                         singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         label = { Text("APInex key (sk-apx…)") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -229,13 +239,25 @@ fun SettingsScreen(app: AsMusicApp) {
                     }
                 }
 
-                AiProvider.GEMINI -> OutlinedTextField(
-                    value = geminiKey,
-                    onValueChange = { app.ai.setGeminiKey(it) },
-                    singleLine = true,
-                    label = { Text("Google AI Studio key") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                AiProvider.GEMINI -> {
+                    OutlinedTextField(
+                        value = geminiKey,
+                        onValueChange = { app.ai.setGeminiKey(it); keyStatus = null },
+                        singleLine = true,
+                        // hidden, so a screenshot of this page doesn't give the key away
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        label = { Text("Google AI Studio key") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val picked by app.ai.geminiModel.collectAsState()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { showGemini = true }) {
+                            Text(if (picked == AiModels.AUTO) "Model: automatic, the newest free one" else "Model: ${AiModels.label(picked)}")
+                        }
+                    }
+                    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                    TextButton(onClick = { runCatching { uri.openUri(com.ahmedsoliman.asmusic.core.Intel.GEMINI_KEY_URL) } }) { Text("Get a free key") }
+                }
 
                 AiProvider.ON_DEVICE -> Text(
                     "Runs on the phone. Add a key for cloud models.",
@@ -256,6 +278,7 @@ fun SettingsScreen(app: AsMusicApp) {
             Button(
                 onClick = {
                     testing = true
+                    keyStatus = null
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { app.ai.testKey() }
                         keyStatus = r
@@ -1032,6 +1055,24 @@ fun SettingsScreen(app: AsMusicApp) {
             MenuRowPadded("Tarab Sync") { showSync = true }
         }
         Column(Modifier.height(32.dp)) {}
+    }
+
+    if (showGemini) {
+        val live by app.ai.geminiModels.collectAsState()
+        val free = com.ahmedsoliman.asmusic.core.Registry.geminiModels() ?: AiModels.GEMINI_FREE
+        AlertDialog(
+            onDismissRequest = { showGemini = false },
+            title = { Text("Gemini model") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MenuRow("Automatic (the newest free one)") { app.ai.setGeminiModel(AiModels.AUTO); showGemini = false }
+                    live.ifEmpty { free }.forEach { m ->
+                        MenuRow(AiModels.label(m) + if (m in free) "  ·  FREE" else "") { app.ai.setGeminiModel(m); showGemini = false }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGemini = false }) { Text("Close") } }
+        )
     }
 
     if (showModels) {
