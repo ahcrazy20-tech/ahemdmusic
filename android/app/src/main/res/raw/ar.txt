@@ -1204,3 +1204,39 @@ Open|افتح
 {} playlists|{} قوايم
 Week {}|الأسبوع {}
 On, {}|شغال، {}
+Ask Tarab|اسأل طرب
+Ask for anything|اطلب أي حاجة
+Play, download, make a playlist, stop after a while, or ask about a song.|شغّل، حمّل، اعمل قايمة، اقفل بعد شوية، أو اسأل عن أي أغنية.
+Play, download, playlists, questions: say it or type it|تشغيل وتحميل وقوايم وأسئلة، قولها أو اكتبها
+Play something calm|شغل حاجة هادية
+Something like this song|شغل حاجة زي دي
+What's playing?|ايه الأغنية دي؟
+Make a playlist for the road|اعمل قايمة للسواقة
+Stop after half an hour|وقف بعد نص ساعة
+What is my taste?|ايه ذوقي؟
+Download this song|حمل الأغنية دي
+The music will stop in {} min|المزيكا هتقف بعد {} دقيقة
+The music will stop when this song ends|المزيكا هتقف لما الأغنية تخلص
+Sleep timer is off|مؤقت النوم اتقفل
+This is "{}" by {}|دي "{}" لـ {}
+It is already in your library|موجودة في مكتبتك بالفعل
+Downloading "{}"|بحمّل "{}"
+Downloading "{}". Other versions:|بحمّل "{}". نسخ تانية:
+Playing songs like it|بشغّل أغاني شبهها
+I can answer questions once you add a free AI key in Settings > AI.|أقدر أرد على الأسئلة لو ضفت مفتاح ذكاء مجاني من الإعدادات > الذكاء الاصطناعي.
+I can answer questions once you add a free AI key in Settings > AI. Here is what I found:|أقدر أرد على الأسئلة لو ضفت مفتاح ذكاء مجاني من الإعدادات > الذكاء الاصطناعي. ده اللي لقيته:
+The AI didn't answer. Try again in a moment.|الذكاء ماردش. جرب تاني بعد شوية.
+Try these:|جرب دول:
+{} h {} min|{} ساعة و{} دقيقة
++{} h {} min vs last week|+{} ساعة و{} دقيقة عن الأسبوع اللي فات
+−{} h {} min vs last week|−{} ساعة و{} دقيقة عن الأسبوع اللي فات
++{} min vs last week|+{} دقيقة عن الأسبوع اللي فات
+−{} min vs last week|−{} دقيقة عن الأسبوع اللي فات
+Tap ✕ if Tarab got it wrong and it stops suggesting them.|دوس ✕ لو طرب غلطان ومش هيقترحهم تاني.
+Not suggested|مش هيتقترحوا
+You often skip: {}|غالباً بتعدّي: {}
+Energy|طاقة
+Feelings|مشاعر
+Calm|هادي
+Drive time|وقت السواقة
+Everyday|كل يوم

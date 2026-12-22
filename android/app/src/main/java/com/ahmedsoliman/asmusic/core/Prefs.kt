@@ -136,6 +136,11 @@ class Prefs(ctx: Context) {
     private val _crossfade = MutableStateFlow(p.getInt("crossfade", 0))    // seconds, 0 = off
     val crossfade: StateFlow<Int> = _crossfade
 
+    private val _smartMix = MutableStateFlow(p.getBoolean("smart_mix", false))
+    /** Blend songs at the point where each one really ends, instead of a fixed time. */
+    val smartMix: StateFlow<Boolean> = _smartMix
+    fun setSmartMix(v: Boolean) { _smartMix.value = v; p.edit().putBoolean("smart_mix", v).apply() }
+
     private val _gapless = MutableStateFlow(p.getBoolean("gapless", true))
     val gapless: StateFlow<Boolean> = _gapless
 

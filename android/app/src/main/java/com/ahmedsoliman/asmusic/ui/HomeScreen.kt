@@ -96,7 +96,8 @@ fun HomeScreen(app: AsMusicApp, go: (Int) -> Unit) {
         "radio" -> RadioDialog(app) { sheet = "" }
         "quran" -> QuranDialog(app) { sheet = "" }
         "podcast" -> PodcastDialog(app) { sheet = "" }
-        "voice" -> VoiceDialog(app) { sheet = "" }
+        "voice" -> AskScreen(app) { sheet = "" }
+        "taste" -> TasteDialog(app) { sheet = "" }
         "car" -> CarModeDialog(app) { sheet = "" }
         "identify" -> IdentifyDialog(app) { sheet = "" }
     }
@@ -202,10 +203,11 @@ const val TAB_SETTINGS = 5
 const val TAB_HOME = 7
 
 private val LISTEN: List<Triple<ImageVector, String, String>> = listOf(
+    Triple(AsIcons.Sparkles, "Ask Tarab", "voice"),
     Triple(AsIcons.LibraryMusic, "Quran", "quran"),
     Triple(AsIcons.Radio, "Radio", "radio"),
     Triple(AsIcons.Playlist, "Podcasts", "podcast"),
-    Triple(AsIcons.Mic, "Voice assistant", "voice"),
+    Triple(AsIcons.Chart, "Your taste", "taste"),
     Triple(AsIcons.Search, "Identify a song", "identify"),
     Triple(AsIcons.Car, "Car mode", "car")
 )

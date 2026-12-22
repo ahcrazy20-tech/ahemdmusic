@@ -78,20 +78,23 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             )
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    val player: ExoPlayer = ExoPlayer.Builder(ctx, object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
-            // Karaoke: the vocal remover sits in the audio chain and passes audio
-            // through untouched until it is switched on.
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean
-            ): androidx.media3.exoplayer.audio.AudioSink? =
-                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(Karaoke.processor))
-                    .build()
-        })
+    private fun renderers(vocals: VocalRemover) = object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+        // Karaoke: the vocal remover sits in the audio chain and passes audio
+        // through untouched until it is switched on.
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioTrackPlaybackParams: Boolean
+        ): androidx.media3.exoplayer.audio.AudioSink? =
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(vocals))
+                .build()
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    val player: ExoPlayer = ExoPlayer.Builder(ctx, renderers(Karaoke.processor))
         .setMediaSourceFactory(
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cachedFactory)
         )
@@ -140,11 +143,16 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Lowered while the DJ voice talks over the start of a song. */
     @Volatile private var duck = 1f
 
+    private fun baseVolume() = (if (prefs.replayGain.value) trackVolume else 1f) * duck
+
     /** Fade/crossfade + ReplayGain, driven from the position ticker. */
     private fun applyVolumeCurve() {
+        if (mixing) return                       // the blend moves both volumes itself
         val fade = prefs.crossfade.value
-        val base = (if (prefs.replayGain.value) trackVolume else 1f) * duck
-        if (fade <= 0) {
+        val base = baseVolume()
+        // songs on the phone overlap (see "blend" below); an online song can't, because
+        // the next one isn't there yet, so it still fades out and in
+        if (fade <= 0 || !_streaming.value) {
             if (_sleepLeft.value == 0) player.volume = base
             return
         }
@@ -205,10 +213,16 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 } else if (playWhenReady) {
                     pausedByInterruption = false
                 }
+                if (!playWhenReady) {
+                    if (mixing) _isPlaying.value = false     // its "not playing" was held back below
+                    endMix()
+                }
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 if (casting) return          // the TV's state is mirrored by CastLink
+                // the half-blink while a blend moves to the next song is not a pause
+                if (!playing && mixing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) return
                 if (playing) pokeTicker()
                 com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
                 runCatching {
@@ -224,7 +238,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 // how the previous song ended (finished, partly heard or skipped) feeds the taste model
                 closeListen(
                     endedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mixHandover
                 )
                 val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
                 openListen(song)
@@ -314,6 +328,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                         if (d > 0) listenDur = d
                     }
                     applyVolumeCurve()
+                    planMix()
                     resyncCurrent()
                     val now = System.currentTimeMillis()
                     if (PlaybackRules.shouldSaveSession(now, lastSaved)) { lastSaved = now; saveSession() }
@@ -329,7 +344,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     screenOn = screenOn(),
                     posMs = _position.value,
                     durMs = _duration.value,
-                    fadeMs = prefs.crossfade.value * 1000L
+                    // wake in time for the blend, which needs a few seconds to get ready
+                    fadeMs = mixPlan?.let { m -> if (mixing) 0L else (_duration.value - m.startMs).coerceAtLeast(0L) + MIX_READY_MS }
+                        ?: (prefs.crossfade.value * 1000L)
                 )
                 // Parked (paused) or sleeping: a play, a visible screen or the screen
                 // turning on wakes it at once through tickerPoke.
@@ -345,6 +362,104 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }
     }
+
+    // ------------------------------------------------------------- blend
+    //
+    // Two songs really playing at once. The main player owns the session (notification,
+    // car, Bluetooth), so it must never be the one that goes away: when the blend starts,
+    // a second player picks up the ending of the current song at the same second, and the
+    // main player moves to the next song. The second one fades out and rests.
+
+    private var tail: ExoPlayer? = null
+    private var mixJob: kotlinx.coroutines.Job? = null
+    private var mixPlan: MixPlan.Mix? = null
+    private var mixPlanKey = ""
+    /** True while both songs are heard. */
+    private var mixing = false
+    /** True only for the moment the main player is moved on by the blend. */
+    private var mixHandover = false
+
+    private fun canMix(): Boolean = !casting && !_streaming.value && _sleepLeft.value == 0 &&
+        _repeat.value != RepeatMode.ONE && _speed.value == 1f && player.hasNextMediaItem() &&
+        (prefs.smartMix.value || prefs.crossfade.value > 0)
+
+    /** Called by the ticker: works out where this song's blend starts, then waits for it. */
+    private fun planMix() {
+        val song = _current.value ?: return
+        val dur = player.duration
+        if (dur <= 0 || !canMix()) { if (!mixing) { mixJob?.cancel(); mixPlan = null; mixPlanKey = "" }; return }
+        val smart = prefs.smartMix.value
+        val key = "${song.id}|$dur|$smart|${prefs.crossfade.value}"
+        if (key != mixPlanKey) {
+            mixPlanKey = key
+            val fallback = MixPlan.fixed(dur, (prefs.crossfade.value.takeIf { it > 0 } ?: 5) * 1000L)
+            mixPlan = fallback
+            if (smart) scope.launch {
+                val shift = AudioEdit.get(song.id)?.startMs ?: 0L      // trimmed songs start later in the file
+                val from = (dur - 30_000L).coerceAtLeast(0L)
+                val lv = withContext(Dispatchers.IO) { AudioEdit.levels(song.path, from + shift, dur + shift) }
+                val best = lv?.let { MixPlan.smart(it, from, dur) }
+                if (mixPlanKey == key && best != null) { mixPlan = best; pokeTicker() }
+            }
+        }
+        val m = mixPlan ?: return
+        val pos = player.currentPosition
+        if (mixing || mixJob?.isActive == true || pos < m.startMs - MIX_READY_MS || pos > dur - 1200) return
+        mixJob = scope.launch { runMix(song, m) }
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private suspend fun runMix(song: Song, m: MixPlan.Mix) {
+        val t = tail ?: ExoPlayer.Builder(ctx, renderers(Karaoke.tailProcessor)).build().also { tail = it }
+        try {
+            // same effects (equalizer, loudness) on both
+            runCatching { t.audioSessionId = player.audioSessionId }
+            t.skipSilenceEnabled = false
+            t.volume = 0f
+            t.setMediaItem(itemFor(song), maxOf(m.startMs, player.currentPosition + 700))
+            val startAt = maxOf(m.startMs, player.currentPosition + 700)
+            t.playWhenReady = false
+            t.prepare()
+            fun still() = player.isPlaying && _current.value?.id == song.id && canMix() && duck == 1f
+            while (true) {
+                if (!still()) return
+                val left = startAt - player.currentPosition
+                if (left > MIX_READY_MS + 2000) return           // the listener jumped back
+                if (left <= 40) break
+                delay(minOf(left, 200L).coerceAtLeast(20L))
+            }
+            if (t.playbackState != Player.STATE_READY) return    // not ready: a normal change of song
+            t.play()
+            var waited = 0
+            while (!t.isPlaying && waited < 400) { delay(20); waited += 20 }
+            if (!t.isPlaying || !still()) return
+
+            mixing = true
+            // hand the ending over to the second player (a blink, so no doubling is heard)
+            val from = player.volume
+            for (i in 1..5) { t.volume = from * i / 5f; player.volume = from * (1 - i / 5f); delay(16) }
+            mixHandover = true
+            player.seekToNextMediaItem()
+            mixHandover = false
+            val began = android.os.SystemClock.elapsedRealtime()
+            while (mixing) {
+                val x = (android.os.SystemClock.elapsedRealtime() - began).toFloat() / m.fadeMs
+                if (x >= 1f || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) break
+                player.volume = baseVolume() * MixPlan.fadeIn(x)
+                t.volume = from * MixPlan.fadeOut(x)
+                delay(40)
+            }
+        } finally {
+            mixHandover = false
+            val was = mixing
+            mixing = false
+            runCatching { t.stop(); t.clearMediaItems() }
+            if (was && !casting && _sleepLeft.value == 0) player.volume = baseVolume()
+        }
+    }
+
+    /** Pause, a jump or another song: the ending that was still fading out stops too. */
+    private fun endMix() { mixJob?.cancel(); mixJob = null }
 
     // ------------------------------------------------------------- playback
 
@@ -620,6 +735,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         private set
 
     fun playOnline(results: List<SearchResult>, index: Int) {
+        endMix()
         if (results.isEmpty()) return
         ensureMediaSession()
         // a new station: what was skipped in the last one no longer steers this one
@@ -1016,6 +1132,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     }
 
     fun play(songs: List<Song>, startIndex: Int) {
+        endMix()
         _streaming.value = false
         currentStreamResult = null
         _streamQueue.value = emptyList()
@@ -1073,11 +1190,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun next() {
         if (casting) { cast?.next(); return }
         if (_streaming.value && streamNext(1)) return
+        endMix()
         player.seekToNextMediaItem()
     }
 
     fun previous() {
         if (casting) { cast?.previous(); return }
+        endMix()
         if (_streaming.value) {
             if (PlaybackRules.previousGoesBack(player.currentPosition) && streamNext(-1)) return
             player.seekTo(0)                 // first track (or mid-song): restart it
@@ -1088,6 +1207,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun seekTo(ms: Long) {
         if (casting) { cast?.seekTo(ms); _position.value = ms; return }
+        if (mixing) endMix()
         player.seekTo(ms)
         _position.value = ms
     }
@@ -1160,6 +1280,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
             return
         }
+        endMix()
         runCatching {
             player.seekTo(index, 0L)
             player.playWhenReady = true
@@ -1383,9 +1504,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         runCatching { equalizer?.release() }
         runCatching { loudness?.release() }
         runCatching { virtualizer?.release() }
+        endMix()
+        runCatching { tail?.release() }
         player.release()
     }
 }
+
+/** How long before a blend its second player is prepared. */
+private const val MIX_READY_MS = 4000L
 
 /** One SimpleCache per process — instantiating it twice on the same folder throws. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

@@ -166,7 +166,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             val tools = listOf(
                 "Identify" to AsIcons.Mic, "Live stats" to AsIcons.Chart, "Wrapped" to AsIcons.Sparkles,
                 "Car mode" to AsIcons.Car, "Party" to AsIcons.Playlist, "Sync" to AsIcons.Cloud,
-                "Voice" to AsIcons.Mic, "Weekly picks" to AsIcons.Sparkles
+                "Ask Tarab" to AsIcons.Sparkles, "Weekly picks" to AsIcons.Sparkles
             )
             itemsIndexed(tools, key = { _, t -> "tool" + t.first }) { i, (label, icon) ->
                 Surface(
@@ -189,7 +189,7 @@ private fun ForYouContent(app: AsMusicApp, onSearch: (String) -> Unit) {
             4 -> CarModeDialog(app) { tool = 0 }
             5 -> PartyDialog(app) { tool = 0 }
             6 -> SyncDialog(app) { tool = 0 }
-            7 -> VoiceDialog(app) { tool = 0 }
+            7 -> AskScreen(app) { tool = 0 }
             8 -> WeeklyPicksDialog(app) { tool = 0 }
         }
 

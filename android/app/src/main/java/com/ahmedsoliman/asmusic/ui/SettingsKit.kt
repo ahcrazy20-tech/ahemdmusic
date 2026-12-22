@@ -204,7 +204,7 @@ private val keepArrangement = Arrangement.Center
 /** Find a setting by name; tapping a result opens its page. */
 private val settingsIndex = listOf(
     "Equalizer presets" to "sound", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",
-    "Crossfade and gapless" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
+    "Crossfade and gapless" to "sound", "Smart mix" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
     "Language / اللغة" to "look", "Themes and colours" to "look", "Interface size, text size, density" to "look", "App icon" to "look",
     "Animated background" to "look", "Dark, light, AMOLED" to "look",
     "Wi-Fi only downloads" to "downloads", "Night downloads" to "downloads", "Battery saver" to "downloads",

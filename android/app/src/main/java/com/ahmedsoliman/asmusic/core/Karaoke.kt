@@ -7,17 +7,14 @@ import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.nio.ByteBuffer
-import kotlin.math.PI
-import kotlin.math.exp
 
 /**
  * Karaoke: removes the lead vocal while the song plays.
  *
- * Most studio mixes put the singer dead centre (same in both speakers), so
- * subtracting right from left cancels the voice. That also cancels the bass and
- * kick, which sit in the centre too, so the low end of the original is added back
- * through a low-pass filter. Works on any stereo track, local or streamed; mono
- * recordings and songs with wide reverb on the voice keep some vocal.
+ * Most studio mixes put the singer dead centre (same in both speakers). [CenterCut]
+ * finds that shared part frequency by frequency and takes it out, leaving the bass and
+ * the stereo instruments. Works on any stereo track, local or streamed, with nothing to
+ * download; mono recordings and songs with wide reverb on the voice keep some vocal.
  */
 object Karaoke {
     private val _on = MutableStateFlow(false)
@@ -25,11 +22,15 @@ object Karaoke {
 
     @androidx.annotation.OptIn(UnstableApi::class)
     val processor = VocalRemover()
+    /** The second player used while two songs blend needs its own. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    val tailProcessor = VocalRemover()
 
     @androidx.annotation.OptIn(UnstableApi::class)
     fun set(enabled: Boolean) {
         _on.value = enabled
         processor.enabled = enabled
+        tailProcessor.enabled = enabled
     }
 
     fun toggle() = set(!_on.value)
@@ -40,17 +41,17 @@ class VocalRemover : BaseAudioProcessor() {
 
     @Volatile var enabled = false
 
-    private var alpha = 0.03f
-    private var lowL = 0f
-    private var lowR = 0f
+    private var cut: CenterCut? = null
+    private var wasOn = false
+    private var rate = 44_100
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         // Only plain 16-bit stereo is touched; everything else passes straight through.
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount != 2) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
-        val rate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
-        alpha = (1.0 - exp(-2.0 * PI * 160.0 / rate)).toFloat()   // ~160 Hz low-pass
+        cut = null                     // built for the new sample rate when first needed
+        rate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
         return inputAudioFormat
     }
 
@@ -58,31 +59,29 @@ class VocalRemover : BaseAudioProcessor() {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val out = replaceOutputBuffer(size)
-        if (!enabled) {
+        val on = enabled
+        if (!on) {
             out.put(inputBuffer)
         } else {
+            val c = cut ?: CenterCut(rate).also { cut = it }
+            if (!wasOn) c.reset()
             while (inputBuffer.remaining() >= 4) {
-                val l = inputBuffer.short.toFloat()
-                val r = inputBuffer.short.toFloat()
-                lowL += alpha * (l - lowL)
-                lowR += alpha * (r - lowR)
-                val side = (l - r) * 0.5f
-                // keep each channel's own bass so it isn't cancelled with the voice
-                val outL = (side + lowL * 0.9f).coerceIn(-32768f, 32767f)
-                val outR = (-side + lowR * 0.9f).coerceIn(-32768f, 32767f)
-                out.putShort(outL.toInt().toShort())
-                out.putShort(outR.toInt().toShort())
+                c.push(inputBuffer.short.toFloat(), inputBuffer.short.toFloat())
+                // the voice was often the loudest part: a little make-up level
+                out.putShort((c.left * 1.2f).coerceIn(-32768f, 32767f).toInt().toShort())
+                out.putShort((c.right * 1.2f).coerceIn(-32768f, 32767f).toInt().toShort())
             }
             while (inputBuffer.hasRemaining()) out.put(inputBuffer.get())
         }
+        wasOn = on
         out.flip()
     }
 
     override fun onFlush() {
-        lowL = 0f; lowR = 0f
+        cut?.reset()
     }
 
     override fun onReset() {
-        lowL = 0f; lowR = 0f
+        cut?.reset()
     }
 }

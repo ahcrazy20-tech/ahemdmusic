@@ -34,7 +34,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: ArtistRanker, AutoKeep, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
+Pure-Kotlin logic only: ArtistRanker, AskRules, AutoKeep, CenterCut, MixPlan, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -72,6 +72,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 ### core/ – playback, library, network
 - `PlayerController.kt` (1.1k lines) playback brain, see above. Many UIs depend on it.
 - (PR #20 branch `y3a3ke`, parallel to #18) `PlaybackRules.kt` pure player decisions (crossfade, sleep timer, queue/repeat/radio, ticker) and `ReportText.kt` crash-report redaction, both tested.
+- **Blend** (`PlayerController` "blend" section + pure `MixPlan.kt`): local songs really overlap. A second ExoPlayer (`tail`) takes over the ending of the current song and the main player (which owns the session) moves on. Prefs `crossfade` (fixed) / `smart_mix` (start point read from the last 30 s, `AudioEdit.levels`). Online songs still just fade.
 - `PlaybackService.kt` media session + Android Auto tree. `CarTiles` (folder art), `AutoCheck` (why app hidden in car), `CarBluetooth` (autoplay on car BT).
 - `Library.kt` songs/playlists/favourites/play counts/trash; files `library.json`, `playlists.json`, `Trash/`.
 - `Models.kt` `Song`, `Playlist`, `SearchResult` (ids derived from file name).
@@ -83,7 +84,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `Catalog.kt` Deezer/iTunes keyless catalogue (tags, top songs, releases).
 - `TitleCleaner` (pure, YouTube title → title/artist), `TitleDoctor` (junk + artist spelling unify), `TitleParse` (feat./& split), `TagFixer` ("Fix all tags", undo `tag_undo.json`), `AutoTag` (post-download iTunes tags), `Intel` (multi-source artist identity, `intel_artists.json`), `Verify` (verified badge), `Albums` (tag-read albums, `albums.json`).
 - `Artwork.kt` covers (disk+memory cache; `onLoaded` redraws widget).
-- `Lyrics.kt` LRCLIB + `.lrc` sidecar; `Karaoke.kt` vocal remover.
+- `Lyrics.kt` LRCLIB + `.lrc` sidecar; `Karaoke.kt` vocal remover on `CenterCut.kt` (pure FFT centre removal, tested).
 - `ReplayGain`, `OutputEq` (pure; car>BT>wired>speaker preset), `AudioEdit` (non-destructive trim/volume, prefs `asmusic_edits`), `Ringtone`, `Preview` (25 s preview player).
 - `Dedupe`, `LibraryHealth`, `AudioFingerprint` (`fingerprints.json`) – duplicates/broken files.
 - `Backup.kt` metadata/settings JSON via file picker; `SongBackup.kt` copies audio + `tarab-library.json` to a user folder, restore after reinstall (prefs `asmusic_song_backup`); `Sync.kt` playlists/favs via one cloud file `tarab-sync.json`; `M3u.kt` import/export; `Bulk.kt` paste link → queue all.
@@ -96,7 +97,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `ForYou.kt` taste model + suggestions (`foryou.json`); `WeeklyPicks` (`weekly.json`); `PlayHistory` (`history.json`); `LiveStats`; `Wrapped`.
 - `ArtistDiscovery` (Deezer/Last.fm/map/AI, `artist_graph.json` 7 days, `discover_artists.json`); `ArtistRanker` (pure); `ArabArtists` (built-in EN/AR names + region/style: **extend here to add singers**); `ArtistPlaylists` (one synced playlist per singer).
 - `Dismissed.kt` deleted/"not interested" songs and artists, never suggested again.
-- `AiCore.kt` LLM provider/model failover (Gemini etc., prefs `asmusic_ai`); `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN commands).
+- `AiCore.kt` LLM provider/model failover (Gemini etc., prefs `asmusic_ai`); `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN play commands). **`AskTarab.kt`** = the one chat (state + actions); `AskRules.kt` (pure, tested) spots timer/download/playlist/question, the rest goes to `VoiceAssistant`. UI `ui/AskScreen.kt`; `ui/TastePage.kt` = Your taste.
 - `AutoKeep` (pure rule) + `AutoKeepStore` (prefs `asmusic_autokeep`).
 
 ### ui/ – Compose screens
@@ -114,7 +115,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 
 ## Prefs keys (SharedPreferences `asmusic`, in `Prefs.kt`)
 Language: `lang` (ar|en). Look: `accent`, `theme_mode` (DARK…), `dynamic_color`, `cover_colors`, `ui_scale` (0.85), `text_scale` (0.92), `night_only`, `saver`, `anim_bg`, `sort`.
-Sound: `eq`, `bt_eq`, `car_eq`, `wired_eq`, `eq_before`, `loudness` (0–10 dB), `spatial`, `crossfade` (s), `gapless` (on), `replay_gain` (on), `resume_after_call` (on).
+Sound: `eq`, `bt_eq`, `car_eq`, `wired_eq`, `eq_before`, `loudness` (0–10 dB), `spatial`, `crossfade` (s), `smart_mix` (off), `gapless` (on), `replay_gain` (on), `resume_after_call` (on).
 Downloads: `quality` (4; 0 = best), `chunks` (0 = auto), `wifi_only`, `auto_tag` (on), `skip_existing` (on; off switch for dup guard), `auto_keep` (OFF; user wants stream/download separate), `auto_keep_plays` (3).
 Service: `release_idle` (on), `stop_on_swipe` (off). Servers: `custom_server`, `cobalt_url`, `cobalt_key`. Other: `audd_token`, `search_history`.
 Other pref files: `asmusic_boot` (crash_times/safe mode), `asmusic_session`, `asmusic_servers`, `asmusic_follow`, `asmusic_ai`, `asmusic_discover`, `asmusic_intel`, `asmusic_dismissed`, `asmusic_edits`, `asmusic_dj`, `asmusic_car`, `asmusic_sync`, `asmusic_backup`, `asmusic_song_backup`, `asmusic_verify`, `asmusic_update`, `asmusic_icon`, `asmusic_artist_pl`, `asmusic_autokeep`, `asmusic_durs`.

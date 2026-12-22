@@ -504,14 +504,20 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             }
 
-            Text("Crossfade / fade between tracks", style = MaterialTheme.typography.bodyMedium)
+            val smartMix by app.prefs.smartMix.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Smart mix", "Matches the overlap to each song's ending", Modifier.weight(1f))
+                Switch(checked = smartMix, onCheckedChange = { app.prefs.setSmartMix(it) })
+            }
+            if (!smartMix) Text("Crossfade: songs overlap", style = MaterialTheme.typography.bodyMedium)
+            if (!smartMix)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(0 to "Off", 2 to "2s", 4 to "4s", 6 to "6s", 10 to "10s").forEach { (v, label) ->
+                listOf(0 to "Off", 2 to "2 s", 4 to "4 s", 6 to "6 s", 10 to "10 s").forEach { (v, label) ->
                     FilterChip(
                         selected = crossfade == v,
                         onClick = { app.prefs.setCrossfade(v) },
