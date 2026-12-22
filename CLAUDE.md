@@ -34,7 +34,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: ArtistRanker, AskRules, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
+Pure-Kotlin logic only: AiModels, ArtistRanker, AskRules, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -98,7 +98,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `ForYou.kt` taste model + suggestions (`foryou.json`); `WeeklyPicks` (`weekly.json`); `PlayHistory` (`history.json`); `LiveStats`; `Wrapped`.
 - `ArtistDiscovery` (Deezer/Last.fm/map/AI, `artist_graph.json` 7 days, `discover_artists.json`); `ArtistRanker` (pure); `ArabArtists` (built-in EN/AR names + region/style: **extend here to add singers**); `ArtistPlaylists` (one synced playlist per singer).
 - `Dismissed.kt` deleted/"not interested" songs and artists, never suggested again.
-- `AiCore.kt` LLM provider/model failover (Gemini etc., prefs `asmusic_ai`); `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN play commands). **`AskTarab.kt`** = the one chat (state + actions); `AskRules.kt` (pure, tested) spots timer/download/playlist/question, the rest goes to `VoiceAssistant`. UI `ui/AskScreen.kt`; `ui/TastePage.kt` = Your taste.
+- `AiCore.kt` LLM provider/model failover (Gemini etc., prefs `asmusic_ai`; asks each key for its live model list); `AiModels.kt` (pure, tested) order of free Gemini models, overridable by `geminiModels` in `backend-registry.json`; `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN play commands). **`AskTarab.kt`** = the one chat (state + actions); `AskRules.kt` (pure, tested) spots timer/download/playlist/question, the rest goes to `VoiceAssistant`. UI `ui/AskScreen.kt`; `ui/TastePage.kt` = Your taste.
 - `AutoKeep` (pure rule) + `AutoKeepStore` (prefs `asmusic_autokeep`).
 
 ### ui/ – Compose screens

@@ -1265,3 +1265,27 @@ Couldn't find this song, waiting for the next one|ملقتش الأغنية دي
 Similar singers|مطربين شبهه
 Singles|أغاني منفردة
 Try again in a moment.|جرّب تاني بعد شوية.
+On-device only|على الموبايل بس
+No key, nothing sent anywhere. Suggestions are computed from your own library.|من غير مفتاح ومفيش حاجة بتتبعت. الاقتراحات من مكتبتك انت.
+APInex · many models|APInex · موديلات كتير
+One key (sk-apx…) → 20+ cloud models including free tiers. Models rotate automatically.|مفتاح واحد (sk-apx…) لأكتر من 20 موديل منهم المجاني، وبيبدّل بينهم لوحده.
+Your own free Google AI Studio key, called directly.|مفتاحك المجاني من Google AI Studio، على طول.
+Model: automatic, the newest free one|الموديل: تلقائي، أحدث مجاني
+Automatic (the newest free one)|تلقائي (أحدث موديل مجاني)
+Gemini model|موديل Gemini
+On-device engine: no key needed.|على الموبايل: مش محتاج مفتاح.
+✓ Working|✓ شغال
+✗ The key was refused. Copy it again, or make a new one.|✗ المفتاح مرفوض. انسخه تاني أو اعمل واحد جديد.
+✗ The key is right, but its free allowance is used up for now. Try later.|✗ المفتاح سليم، بس الحد المجاني خلص دلوقتي. جرّب بعدين.
+✗ No answer. Check the internet and try again.|✗ مفيش رد. اتأكد من النت وجرّب تاني.
+✗ The service didn't answer properly ({}). Try later.|✗ الخدمة مردتش صح ({}). جرّب بعدين.
+Works ✓|شغال ✓
+Key rejected|المفتاح مرفوض
+Key rejected: {}|المفتاح مرفوض: {}
+Failed ({})|فشل ({})
+Failed ({}) {}|فشل ({}) {}
+No connection|مفيش اتصال
+Paste a key first|حط المفتاح الأول
+Last.fm API key|مفتاح Last.fm
+Discogs token|مفتاح Discogs
+TheAudioDB key|مفتاح TheAudioDB

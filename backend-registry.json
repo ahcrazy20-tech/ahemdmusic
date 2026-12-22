@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-09-09",
+  "updated": "2026-12-22",
   "notes": "Remote config for AS Music. The app overlays these values on top of its bundled defaults, so you can fix dead mirrors, change engines or refresh AI model lists WITHOUT rebuilding the IPA. Everything is optional: delete a key to fall back to the built-in default, or delete this whole file to freeze the bundled behaviour. Fetching happens at most once per 24h.",
   "preferredGeminiModel": "gemini-3.5-flash",
   "geminiFallbacks": [
@@ -10,6 +10,14 @@
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
     "gemini-2.5-flash"
+  ],
+  "geminiModels": [
+    "gemini-helium",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite"
   ],
   "pipedEnabled": true,
   "pipedMirrors": [

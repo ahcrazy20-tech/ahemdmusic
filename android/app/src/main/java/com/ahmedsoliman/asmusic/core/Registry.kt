@@ -71,6 +71,10 @@ object Registry {
         if (!invidiousEnabled) emptyList() else (bundledInvidious + (invidiousOverride ?: emptyList())).distinct()
     fun cobalt(): List<String> = (bundledCobalt + cobaltOverride).distinct()
 
+    @Volatile private var geminiOverride: List<String>? = null
+    /** Free Gemini models, best first, when the remote file names them (`geminiModels`). */
+    fun geminiModels(): List<String>? = geminiOverride
+
     /** Call from a background thread. Silent no-op when offline or rate-limited. */
     fun refreshIfStale(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -87,6 +91,9 @@ object Registry {
         j.optJSONArray("invidiousInstances")?.let { invidiousOverride = it.toStringList() }
         j.optJSONArray("cobaltInstances")?.let { cobaltOverride = it.toStringList().take(8) }
         j.optJSONArray("extractServers")?.let { extractOverride = it.toStringList().take(8) }
+        j.optJSONArray("geminiModels")?.let { a ->
+            geminiOverride = (0 until a.length()).map { a.optString(it) }.filter { it.startsWith("gemini-") }.ifEmpty { null }
+        }
         if (j.has("pipedEnabled")) pipedEnabled = j.optBoolean("pipedEnabled", true)
         if (j.has("invidiousEnabled")) invidiousEnabled = j.optBoolean("invidiousEnabled", true)
         true
