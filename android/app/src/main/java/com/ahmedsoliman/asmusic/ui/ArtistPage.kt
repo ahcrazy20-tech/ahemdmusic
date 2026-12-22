@@ -66,6 +66,8 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
     var top by remember(name) { mutableStateOf<List<Catalog.Track>?>(null) }
     var albums by remember(name) { mutableStateOf<List<Catalog.Release>?>(null) }
     var note by remember { mutableStateOf("") }
+    var similar by remember(name) { mutableStateOf<List<Catalog.Artist>>(emptyList()) }
+    var allTop by remember(name) { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val followed by app.follow.followed.collectAsState()
@@ -80,7 +82,8 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
             artist = a
             if (a != null) {
                 top = Catalog.topTracks(a, 40)
-                albums = Catalog.releases(a, 20)
+                albums = Catalog.releases(a, 40)
+                similar = Catalog.related(a, 12)
             } else { top = emptyList(); albums = emptyList() }
         }
     }
@@ -153,10 +156,10 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                     }
 
                     item { Text("Top songs", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 6.dp)) }
-                    val t = top?.filterNot { owned.has(it.title, it.artist) }?.take(12)
+                    val t = top?.filterNot { owned.has(it.title, it.artist) }
                     if (t == null) items(5) { SkeletonRow() }
                     else if (t.isEmpty()) item { FancyEmpty(AsIcons.Search, "No catalogue info", "Couldn't find $name online.") }
-                    else items(t.size) { i ->
+                    else items(if (allTop) t.size else minOf(t.size, 8)) { i ->
                         val tr = t[i]
                         val have = owned.has(tr.title, tr.artist)
                         Row(
@@ -176,24 +179,28 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                         }
                     }
 
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Albums", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                            if (!albums.isNullOrEmpty()) androidx.compose.material3.TextButton(onClick = { showAlbums = true }) { Text("Download") }
-                        }
+                    if (!allTop && t != null && t.size > 8) item {
+                        androidx.compose.material3.TextButton(onClick = { allTop = true }, modifier = Modifier.padding(start = 12.dp)) { Text("Show all") }
                     }
-                    item {
-                        val a = albums
-                        if (a == null) LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), userScrollEnabled = false) { items(3) { SkeletonCard(140.dp) } }
-                        else LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(a, key = { it.id }) { rel ->
-                                Column(Modifier.width(140.dp).bounceClick { showAlbums = true }) {
-                                    SongArt(Song(id = "album:${rel.id}", title = rel.title, artist = name, path = "", artworkUrl = rel.cover), size = 140, rounded = 20)
-                                    RawText(rel.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-                                    Text("${rel.type.replaceFirstChar { it.uppercase() }} · ${rel.date.take(4)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    val a = albums
+                    if (a == null) item {
+                        LazyRow(Modifier.padding(top = 22.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), userScrollEnabled = false) { items(3) { SkeletonCard(140.dp) } }
+                    } else {
+                        val (singles, full) = a.partition { it.type == "single" }
+                        listOf("Albums" to full, "Singles" to singles).forEach { (title, list) ->
+                            if (list.isNotEmpty()) item {
+                                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                    if (title == "Albums") androidx.compose.material3.TextButton(onClick = { showAlbums = true }) { Text("Download") }
                                 }
+                                AlbumRow(list.map { Catalog.Album(it, artist?.name ?: name) }, showArtist = false)
                             }
                         }
+                    }
+                    if (similar.isNotEmpty()) item {
+                        Text("Similar singers", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
+                        ArtistRow(similar)
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }

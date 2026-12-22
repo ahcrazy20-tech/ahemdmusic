@@ -249,7 +249,6 @@ Refresh suggestions|جدد الاقتراحات
 Identify|اعرف الأغنية
 Live stats|إحصائيات
 Wrapped|حصاد السنة
-Party|حفلة
 Sync|مزامنة
 Voice|صوت
 Weekly picks|اختيارات الأسبوع
@@ -774,20 +773,12 @@ Listen along|اسمع معاهم
 Finding {} missing songs…|بدوّر على {} أغنية ناقصة…
 Save playlist|احفظ القايمة
 Save + download {}|احفظ + حمّل {}
-Party mode|وضع الحفلة
-Host|صاحب الحفلة
-Guest|ضيف
 Start playing something first.|شغّل حاجة الأول.
-Guests scan to get your queue ({} songs).|الضيوف يمسحوا الكود وياخدوا دورك ({} أغنية).
-Paste a guest's request|حط طلب ضيف
 No Tarab link in that text|مفيش لينك طرب في الكلام ده
-Add request|ضيف الطلب
 Find a song and send the link to the host.|دوّر على أغنية وابعت اللينك لصاحب الحفلة.
 Nothing found|مفيش نتايج
 Request|اطلب
 Sending: {}|ببعت: {}
-Send request|ابعت الطلب
-No server needed, so requests travel as links instead of live.|من غير سيرفر، فالطلبات بتتبعت كلينكات.
 Done|تمام
 Add to playlist|ضيف لقايمة
 Make a list and add this song|اعمل قايمة وضيف الأغنية
@@ -1240,3 +1231,37 @@ Feelings|مشاعر
 Calm|هادي
 Drive time|وقت السواقة
 Everyday|كل يوم
+Listen together|السماع مع بعض
+Friends hear the same song at the same second, each on their own phone. Everyone needs Tarab and internet.|صحابك يسمعوا نفس الأغنية في نفس الثانية، كل واحد على موبايله. لازم الكل يكون عنده طرب ونت.
+Your name|اسمك
+Join the room|ادخل الأوضة
+Start a room|افتح أوضة
+Then play any song, and your friends hear it.|وبعدها شغّل أي أغنية وصحابك هيسمعوها.
+Play any song, and your friends hear it.|شغّل أي أغنية وصحابك هيسمعوها.
+Paste the invite you got|الصق الدعوة اللي جاتلك
+No room link in that text|مفيش لينك أوضة في الكلام ده
+Only the song's name and time are sent, locked with a key that is in the invite, through the free ntfy.sh service.|اللي بيتبعت اسم الأغنية ووقتها بس، ومقفول بمفتاح جوه الدعوة، عن طريق خدمة ntfy.sh المجانية.
+Connecting to the room…|بوصّل بالأوضة…
+Listen with me on Tarab. Copy this message, open Tarab, Listen together, and paste it:|اسمع معايا على طرب. انسخ الرسالة دي، افتح طرب، السماع مع بعض، والصقها:
+Invite friends|اعزم صحابك
+In the room|في الأوضة
+Requests|الطلبات
+No|لأ
+End the room|اقفل الأوضة
+Waiting for the host to play something…|مستنيين صاحب الأوضة يشغّل حاجة…
+You paused. Press play to catch up with the room.|انت وقّفت. دوس تشغيل علشان تلحق الأوضة.
+Ask the host for a song|اطلب أغنية من صاحب الأوضة
+Ask|اطلب
+Request sent|الطلب اتبعت
+Couldn't send it, try again|متبعتش، جرّب تاني
+Leave the room|اخرج من الأوضة
+The host closed the room|صاحب الأوضة قفلها
+You left the room by playing something else|خرجت من الأوضة لأنك شغّلت حاجة تانية
+The free relay is busy or today's limit is used up. Trying again in a minute.|الخدمة المجانية زحمة أو حد النهارده خلص. هجرّب تاني بعد دقيقة.
+No connection to the room, trying again…|مفيش اتصال بالأوضة، بجرّب تاني…
+Stop casting to listen with the room|اقفل البث على التلفزيون علشان تسمع مع الأوضة
+The host paused|صاحب الأوضة وقّف
+Couldn't find this song, waiting for the next one|ملقتش الأغنية دي، مستني اللي بعدها
+Similar singers|مطربين شبهه
+Singles|أغاني منفردة
+Try again in a moment.|جرّب تاني بعد شوية.

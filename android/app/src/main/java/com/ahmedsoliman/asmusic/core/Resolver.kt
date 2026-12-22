@@ -295,8 +295,13 @@ object Resolver {
     }
 
     /** Warm the cache in the background so the next tap plays instantly. */
+    /** True when [vid] would start at once: its link is known and still fresh. */
+    fun hasLink(vid: String): Boolean =
+        linkCache[vid]?.let { System.currentTimeMillis() - it.first < CACHE_TTL_MS } == true
+
     fun prefetch(vid: String) {
-        if (vid.isBlank() || linkCache.containsKey(vid) || inflight.containsKey(vid)) return
+        // an expired link used to count as "already there", so nothing was fetched again
+        if (vid.isBlank() || hasLink(vid) || inflight.containsKey(vid)) return
         val task = java.util.concurrent.FutureTask<Resolved?> {
             try {
                 Race.first(streamLanes(vid, full = false), budgetMs = 20_000)?.value

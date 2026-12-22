@@ -34,7 +34,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: ArtistRanker, AskRules, AutoKeep, CenterCut, MixPlan, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
+Pure-Kotlin logic only: ArtistRanker, AskRules, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -72,7 +72,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 ### core/ – playback, library, network
 - `PlayerController.kt` (1.1k lines) playback brain, see above. Many UIs depend on it.
 - (PR #20 branch `y3a3ke`, parallel to #18) `PlaybackRules.kt` pure player decisions (crossfade, sleep timer, queue/repeat/radio, ticker) and `ReportText.kt` crash-report redaction, both tested.
-- **Blend** (`PlayerController` "blend" section + pure `MixPlan.kt`): local songs really overlap. A second ExoPlayer (`tail`) takes over the ending of the current song and the main player (which owns the session) moves on. Prefs `crossfade` (fixed) / `smart_mix` (start point read from the last 30 s, `AudioEdit.levels`). Online songs still just fade.
+- **Blend** (`PlayerController` "blend" section + pure `MixPlan.kt`): local songs really overlap. A second ExoPlayer (`tail`) takes over the ending of the current song and the main player (which owns the session) moves on. Prefs `crossfade` (fixed) / `smart_mix` (start point read from the last 30 s, `AudioEdit.levels`). Online songs overlap too when the next link is ready (`nextOnline`, `Resolver.hasLink`; the tail carries the old song until the new one is heard); never Quran/radio/podcasts, otherwise they fade.
 - `PlaybackService.kt` media session + Android Auto tree. `CarTiles` (folder art), `AutoCheck` (why app hidden in car), `CarBluetooth` (autoplay on car BT).
 - `Library.kt` songs/playlists/favourites/play counts/trash; files `library.json`, `playlists.json`, `Trash/`.
 - `Models.kt` `Song`, `Playlist`, `SearchResult` (ids derived from file name).
@@ -91,6 +91,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `CrashLog.kt` `files/crash.log`, `last_crash.txt`, `CrashLog.note()` = app log, watchdog, `handler(where)` for coroutines.
 - `Updater.kt` reads tarab-latest `update.json` (prefs `asmusic_update`). `AppIcons` launcher aliases.
 - `ShareKit` share sheet; `ShareLinks` `tarab://list?...` playlist/party links + QR.
+- **Listen together**: `RoomRules.kt` (pure, tested: AES-GCM messages, relay clock, guest/host decisions) + `Room.kt` (host/guest loops over the public ntfy.sh relay, prefs `asmusic_room`, links `tarab://room?c=CODE`), UI `ui/RoomScreen.kt`. Host sends only on change (relay allows ~250 notes/day).
 - `Content.kt` radio, Quran, podcasts. `Recognizer.kt` + `NotificationAccess` "what song is this" (AudD token pref).
 ### core/ – discovery & smart
 - `Follow.kt` followed artists, new releases (prefs `asmusic_follow`); `ReleaseWorker` WorkManager 2×/day.
@@ -106,7 +107,8 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `LibraryScreen` (Songs/Artists/Genres/Albums views, song menu `MenuRow`), `DiscoverScreen` (+ `ForYouPanel`, state in `DiscoverStore`), `PlaylistsScreen` (+ AI DJ card), `DownloadsScreen`, `BrowserScreen` (in-app web audio grabber), `MoreScreen`.
 - `PlayerScreen.kt` `NowPlaying` full player, lyrics editor, cover accent.
 - `SettingsScreen.kt` (1.3k lines) one composable, sections by `page ==` "sound", "look", "downloads", "library", "servers", "advanced", "stats", "car", "ai", "about". `SettingsKit.kt` = row widgets + settings **search index** (map of label → page; add new settings there too). `ServersPage`, `SizeSettings`, `ThemePresets`, `AccuracyKeys` sub-sections.
-- Dialogs: `AlbumsDialog`, `ArtistPage` / `ArtistExplorer` (open via `ArtistPageStore.open` / `ArtistExplorerStore.open` flows), `AudioEditDialog`, `CarModeDialog`, `ContentDialogs` (`FullSheet`, radio, Quran), `DismissedDialog`, `IdentifyDialog`, `KaraokeDialog`, `LiveStatsDialog`, `RingtoneDialog`, `ShareDialogs` (share/party/QR), `SmartDialogs` (voice, weekly picks, now radio), `SyncDialog`, `TagFixerDialog`, `ToolDialogs` (import Spotify/text list, health, taste), `UpdateDialog`, `VerifyDialog`, `WrappedDialog`.
+- `AlbumPage.kt` album page (open via `AlbumPageStore.open`; `listen` streams the album) + `AlbumRow`/`ArtistRow`, also used above the songs in search results.
+- Dialogs: `AlbumsDialog`, `ArtistPage` / `ArtistExplorer` (open via `ArtistPageStore.open` / `ArtistExplorerStore.open` flows), `AudioEditDialog`, `CarModeDialog`, `ContentDialogs` (`FullSheet`, radio, Quran), `DismissedDialog`, `IdentifyDialog`, `KaraokeDialog`, `LiveStatsDialog`, `RingtoneDialog`, `ShareDialogs` (share/QR), `SmartDialogs` (voice, weekly picks, now radio), `SyncDialog`, `TagFixerDialog`, `ToolDialogs` (import Spotify/text list, health, taste), `UpdateDialog`, `VerifyDialog`, `WrappedDialog`.
 - Look: `Theme.kt` (`AsTheme` palettes), `Design.kt` (`Tk` tokens, `glass()`), `Icons.kt` (`AsIcons`, hand-rolled, no icons-extended), `Common.kt` (`SongArt` etc.), `Aurora.kt`, `Splash.kt`.
 - Long jobs keep state in `*Store` objects so closing a dialog doesn't stop them.
 

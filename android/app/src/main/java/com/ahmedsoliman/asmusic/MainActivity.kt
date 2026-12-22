@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent?.dataString ?: return
         if (!data.startsWith("tarab://")) return
+        com.ahmedsoliman.asmusic.core.Room.codeIn(data)?.let { com.ahmedsoliman.asmusic.core.Room.invite.value = it; return }
         com.ahmedsoliman.asmusic.core.ShareLinks.decode(data)?.let { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = it }
     }
 

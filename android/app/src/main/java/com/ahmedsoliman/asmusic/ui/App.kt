@@ -77,6 +77,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
     pendingShare?.let { sh ->
         SharedLinkDialog(app, sh) { com.ahmedsoliman.asmusic.core.ShareLinks.pending.value = null }
     }
+    val roomInvite by com.ahmedsoliman.asmusic.core.Room.invite.collectAsState()
+    roomInvite?.let { code -> RoomScreen(app, code) { com.ahmedsoliman.asmusic.core.Room.invite.value = null } }
     // a Spotify link (or a song list) shared to Tarab from another app
     val sharedImport by com.ahmedsoliman.asmusic.core.SpotifyImport.pendingText.collectAsState()
     sharedImport?.let { t ->
@@ -333,6 +335,9 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
     if (explorerOpen) ArtistExplorer(app) { ArtistExplorerStore.open.value = false }
     val artistOpen by ArtistPageStore.open.collectAsState()
     artistOpen?.let { n -> ArtistPage(app, n) { ArtistPageStore.open.value = null } }
+
+    val albumOpen by AlbumPageStore.open.collectAsState()
+    albumOpen?.let { a -> AlbumPage(app, a) { AlbumPageStore.open.value = null } }
 
     if (showUpNext) {
         val streamQ by app.player.streamQueue.collectAsState()
