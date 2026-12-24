@@ -26,4 +26,10 @@ class LibraryFindTest {
         assertNull(f("تملي"  + " حماقي"))
         assertNull(f(""))
     }
+
+    @Test fun `two singers with a song of that name are both found`() {
+        val l = listOf("Habibi" to "Tamer Hosny", "Habibi" to "Amr Diab", "Habibi Ya Eini" to "Maya Yazbek")
+        org.junit.Assert.assertEquals(2, LibraryFind.findAll("habibi", l, { it.first }, { it.second }).size)
+        org.junit.Assert.assertEquals(1, LibraryFind.findAll("habibi amr diab", l, { it.first }, { it.second }).size)
+    }
 }

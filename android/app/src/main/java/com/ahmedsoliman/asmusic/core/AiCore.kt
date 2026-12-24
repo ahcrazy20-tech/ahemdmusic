@@ -123,7 +123,8 @@ class AiCore(ctx: Context) {
 
     private data class Attempt(val provider: AiProvider, val model: String, val key: String)
 
-    private fun buildChain(): List<Attempt> {
+    /** [strong] = a question worth one of the few answers of the strong models; otherwise those come last. */
+    private fun buildChain(strong: Boolean = false): List<Attempt> {
         val out = ArrayList<Attempt>()
         fun push(pr: AiProvider) {
             when (pr) {
@@ -167,16 +168,31 @@ class AiCore(ctx: Context) {
             // the fastest first
             listOf(AiProvider.GROQ, AiProvider.GEMINI, AiProvider.APINEX).filter { it != _provider.value }.forEach { push(it) }
         }
+        if (!strong) out.sortBy { it.provider == AiProvider.GEMINI && AiModels.scarce(it.model, _geminiModel.value) }   // stable
         return out.take(8) // same hard cap as iOS
     }
 
     /** Returns the model reply, or null when everything failed (caller falls back on-device). */
-    fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700): String? =
-        ask(chosen(buildChain()), system, user, temperature, maxTokens, gapMs = 12_000, budgetMs = 65_000).text
+    fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700, strong: Boolean = false): String? =
+        ask(chosen(buildChain(strong)), system, user, temperature, maxTokens, gapMs = 12_000, budgetMs = 65_000).text
 
     /** For someone waiting on a short command: gives up in seconds, because there are word rules to fall back on. */
     fun quick(system: String, user: String, maxTokens: Int): String? =
         ask(chosen(buildChain()), system, user, 0.1, maxTokens, gapMs = 3_500, budgetMs = 10_000).text
+
+    /** One yes/no or pick-one round with Google's decision model ([Decide]). null = couldn't ask, or no clear answer. */
+    fun decide(body: String): Decide.Verdict? {
+        val key = _geminiKey.value
+        if (key.isBlank() || !isConfigured() || (_provider.value != AiProvider.GEMINI && !_autoFailover.value)) return null
+        if ((resting[Decide.MODEL] ?: 0) > System.currentTimeMillis()) return null
+        val (status, raw) = Net.postFull("$GEMINI/decisions", body, timeoutMs = 2_500, headers = mapOf("x-goog-api-key" to key))
+        val v = if (status in 200..299) raw?.let { Decide.read(it) } else null
+        if (v == null) {
+            CrashLog.note("ai: ${Decide.MODEL} gave no answer ($status)")
+            resting[Decide.MODEL] = System.currentTimeMillis() + AiModels.restMs(status)
+        }
+        return v
+    }
 
     private fun chosen(chain: List<Attempt>) = if (_autoFailover.value) chain else chain.take(1)
 

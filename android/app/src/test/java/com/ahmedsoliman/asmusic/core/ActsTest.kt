@@ -96,4 +96,9 @@ class ActsTest {
         assertNull(Acts.fromJson("sure, done!"))
         assertTrue(Acts.needsYes(Act("delete_song")) && !Acts.needsYes(Act("pause")))
     }
+
+    @Test fun `the AI may ask back with full requests to choose from`() {
+        val a = Acts.fromJson("""{"actions":[{"do":"clarify","value":"تقصد إيه؟","options":["شغل حبيبي","حمل حبيبي",""]}]}""")!!.single()
+        assertEquals(listOf("شغل حبيبي", "حمل حبيبي"), a.options)
+    }
 }

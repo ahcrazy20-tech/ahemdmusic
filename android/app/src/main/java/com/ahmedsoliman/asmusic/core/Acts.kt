@@ -12,7 +12,9 @@ object Acts {
 
     data class Act(
         val name: String, val song: String = "", val artist: String = "", val list: String = "",
-        val value: String = "", val on: Boolean = true, val n: Double? = null
+        val value: String = "", val on: Boolean = true, val n: Double? = null,
+        /** Only for "clarify": the requests they may have meant. */
+        val options: List<String> = emptyList()
     )
 
     /** What the AI may ask for: name → how to use it. Anything else it makes up is dropped. */
@@ -43,7 +45,9 @@ object Acts {
         "theme" to "value dark|light|amoled|system", "language" to "value ar|en",
         "text_size" to "value up|down", "interface_size" to "value up|down",
         "open" to "value = one of the pages below",
-        "undo" to "take back the last change", "ask" to "they asked a question or just chat: nothing to do in the app"
+        "undo" to "take back the last change",
+        "clarify" to "only if you truly can't tell which of two things they want: value = a short question in their language, options = 2 or 3 full requests to choose from",
+        "ask" to "they asked a question or just chat: nothing to do in the app"
     )
 
     /** On/off switches [AppControl] can flip (n = seconds or dB for the ones that say so). */
@@ -256,7 +260,7 @@ object Acts {
     // ----------------------------------------------------------------- the AI
 
     /** The rules given to the AI together with [lists], the names of the person's playlists. */
-    fun prompt(lists: List<String>): String = buildString {
+    fun prompt(lists: List<String>, singers: List<String> = emptyList()): String = buildString {
         append("You control a music app for its owner. Turn what they say (Egyptian or other Arabic, or English, often speech recognition ")
         append("with mistakes) into actions, in the order they should happen. Reply with ONLY JSON: ")
         append("{\"actions\":[{\"do\":\"name\",\"song\":\"\",\"artist\":\"\",\"list\":\"\",\"value\":\"\",\"on\":true,\"n\":0}]}. Leave out empty fields. ")
@@ -265,7 +269,9 @@ object Acts {
         KNOWN.forEach { (k, v) -> append(k); if (v.isNotEmpty()) append(": ").append(v); append('\n') }
         append("Settings: ").append(SETTINGS.joinToString(", ")).append('\n')
         append("Pages: ").append(PAGES.keys.joinToString(", ")).append('\n')
-        if (lists.isNotEmpty()) append("Their playlists: ").append(lists.take(30).joinToString(" | ") { it.take(40) })
+        if (lists.isNotEmpty()) append("Their playlists: ").append(lists.take(30).joinToString(" | ") { it.take(40) }).append('\n')
+        if (singers.isNotEmpty()) append("Singers they listen to (a name that only sounds like one of these was misheard: use this one): ")
+            .append(singers.take(40).joinToString(" | ") { it.take(30) })
     }
 
     /** The AI's plan; unknown actions are dropped. null = it didn't answer in the agreed form. */
@@ -279,7 +285,8 @@ object Acts {
             fun s(k: String) = if (a.isNull(k)) "" else a.optString(k).trim().take(120)
             Act(
                 name, s("song"), s("artist"), s("list"), s("value"),
-                on = a.optBoolean("on", true), n = if (a.has("n") && !a.isNull("n")) a.optDouble("n").takeIf { !it.isNaN() } else null
+                on = a.optBoolean("on", true), n = if (a.has("n") && !a.isNull("n")) a.optDouble("n").takeIf { !it.isNaN() } else null,
+                options = a.optJSONArray("options")?.let { o -> (0 until o.length()).map { o.optString(it).trim().take(80) }.filter { it.isNotEmpty() } }.orEmpty().take(3)
             )
         }.take(8)
     }.getOrNull()

@@ -1373,7 +1373,7 @@ Yes, delete|أيوه، امسح
 No, leave it|لأ، سيبها
 Undo|رجّعها
 End the conversation|اقفل المحادثة
-I'm listening. Say "that's all" to finish|بسمعك. قول "خلاص" لما تخلص
+I'm listening. Tap when you finish, or say "that's all" to close|بسمعك. دوس هنا لما تخلص كلامك، أو قول "خلاص" عشان أقفل
 Tap to interrupt|دوس عشان تقاطعني
 Turn up the bass and repeat this song|علّي البيز وكرر الأغنية دي
 Control the whole app: play, download, playlists, sound, settings. You can ask for several things at once.|اتحكم في البرنامج كله: تشغيل وتحميل وقوايم وصوت وإعدادات. وممكن تطلب كذا حاجة مرة واحدة.
@@ -1398,3 +1398,11 @@ The newest I could find to play: "{}" ({})|أحدث أغنية لقيتها شغ
 You already have the newest: "{}"|عندك أحدث أغنية بالفعل: "{}"
 Downloading it|بحمّلها
 The newest is "{}" ({}), but I couldn't find it on the servers yet|أحدث أغنية هي "{}" ({})، بس لسه ملقتهاش على السيرفرات
+OK, say it again in other words|ماشي، قولها تاني بكلام مختلف
+You have more than one song with this name. Which one?|عندك أكتر من أغنية بالاسم ده. أنهي واحدة؟
+Which one do you mean?|تقصد أنهي واحدة؟
+Did you mean "{}"?|تقصد "{}"؟
+Did you mean "{}" or "{}"?|تقصد "{}" ولا "{}"؟
+I missed that. Say it again|ماسمعتش كويس. قولها تاني
+Hear me with Google's speech model|اسمعني بموديل الصوت بتاع جوجل
+Understands Egyptian Arabic and the names in your library better. Needs a Gemini key. What you say, with names from your library, goes to Google (or Groq), and Google may use it to improve its services. Off = the phone's own speech service.|بيفهم المصري وأسامي مكتبتك أحسن. محتاج مفتاح جمناي. كلامك ومعاه أسامي من مكتبتك بيروح لجوجل (أو جروك)، وجوجل ممكن تستخدمه لتحسين خدماتها. لو قفلته هيسمعك بخدمة الموبايل نفسه.

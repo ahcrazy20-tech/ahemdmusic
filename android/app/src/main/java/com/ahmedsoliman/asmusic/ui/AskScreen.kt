@@ -72,6 +72,7 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
     val heard by Talk.heard.collectAsState()
     val talkNote by Talk.note.collectAsState()
     val waiting by AskTarab.waiting.collectAsState()
+    val options by AskTarab.options.collectAsState()
     val canUndo by AskTarab.canUndo.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -160,7 +161,13 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                             .glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
-                items(IDEAS) { idea ->
+                if (options.isNotEmpty()) items(options) { o ->
+                    RawText(
+                        o.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.bounceClick(enabled = busy == null) { send(o.label) }.glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+                else items(IDEAS) { idea ->
                     Text(
                         idea, style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.bounceClick(enabled = busy == null) { send(com.ahmedsoliman.asmusic.core.tr(idea)) }
@@ -199,6 +206,7 @@ private val IDEAS = listOf(
 fun TalkCard(app: AsMusicApp, onTalk: () -> Unit, onOpenApp: () -> Unit, onClose: () -> Unit) {
     val chat by AskTarab.chat.collectAsState()
     val waiting by AskTarab.waiting.collectAsState()
+    val options by AskTarab.options.collectAsState()
     val state by Talk.state.collectAsState()
     val heard by Talk.heard.collectAsState()
     val note by Talk.note.collectAsState()
@@ -231,7 +239,15 @@ fun TalkCard(app: AsMusicApp, onTalk: () -> Unit, onOpenApp: () -> Unit, onClose
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
             if (state != Talk.State.OFF) TalkBar(state, heard)
-            else Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (options.isNotEmpty() && state == Talk.State.OFF) Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { o ->
+                    RawText(
+                        o.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.bounceClick { AskTarab.ask(app, o.label) }.glass(CircleShape).padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+            if (state == Talk.State.OFF) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (if (waiting.isNotEmpty()) listOf("Yes, delete", "No, leave it") else listOf("Speak again")).forEach { a ->
                     Text(
                         a, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
@@ -257,7 +273,7 @@ private fun TalkBar(state: Talk.State, heard: String) {
         Column(Modifier.weight(1f)) {
             Text(
                 when (state) {
-                    Talk.State.LISTENING -> "I'm listening. Say \"that's all\" to finish"
+                    Talk.State.LISTENING -> "I'm listening. Tap when you finish, or say \"that's all\" to close"
                     Talk.State.THINKING -> "Thinking…"
                     else -> "Tap to interrupt"
                 },

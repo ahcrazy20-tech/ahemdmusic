@@ -67,6 +67,11 @@ class Prefs(ctx: Context) {
     val textScale: StateFlow<Float> = _textScale
     fun setTextScale(v: Float) { _textScale.value = v; p.edit().putFloat("text_scale", v).apply() }
 
+    private val _cloudEars = MutableStateFlow(p.getBoolean("cloud_ears", true))
+    /** Talking to Tarab is heard by Google's speech model (needs the Gemini key), not by the phone's own service. */
+    val cloudEars: StateFlow<Boolean> = _cloudEars
+    fun setCloudEars(v: Boolean) { _cloudEars.value = v; p.edit().putBoolean("cloud_ears", v).apply() }
+
     private val _nightOnly = MutableStateFlow(p.getBoolean("night_only", false))
     /** Downloads wait for the night window (1–7 AM). */
     val nightOnly: StateFlow<Boolean> = _nightOnly

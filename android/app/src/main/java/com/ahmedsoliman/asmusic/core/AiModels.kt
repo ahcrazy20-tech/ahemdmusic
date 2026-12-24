@@ -59,6 +59,12 @@ object AiModels {
     }
 
     /**
+     * Google gives its strong models about 20 free answers a day and the small ones 500, so
+     * the strong ones are kept for real questions. A model the person picked is never moved.
+     */
+    fun scarce(model: String, picked: String): Boolean = model.startsWith("gemini-") && "flash-lite" !in model && model != picked
+
+    /**
      * How little a model may think. Song lists and short answers need no long reasoning,
      * and thinking is paid from the same allowance as the answer: a tight one came back empty.
      */
