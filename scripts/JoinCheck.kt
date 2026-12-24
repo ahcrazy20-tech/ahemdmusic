@@ -6,6 +6,7 @@ import java.io.File
 import java.net.URL
 
 fun get(u: String) = URL(u).openConnection().apply {
+    connectTimeout = 10_000; readTimeout = 10_000
     setRequestProperty("User-Agent", System.getenv("JOIN_UA") ?: "Mozilla/5.0")
 }.getInputStream().use { it.readBytes() }
 

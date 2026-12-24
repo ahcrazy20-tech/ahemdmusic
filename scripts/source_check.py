@@ -5,7 +5,7 @@ Answers three questions: does "This phone" (the same request NewPipe Extractor m
 get a whole song or only the first MiB, how much of SoundCloud still has the plain mp3
 the app needs, and what cnv.cx's "320" file really is.
 """
-import concurrent.futures as cf, json, os, re, subprocess, urllib.parse, urllib.request
+import concurrent.futures as cf, json, os, re, subprocess, sys, urllib.parse, urllib.request
 from server_check import req, jget, UA
 
 VUA = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)"
@@ -62,7 +62,12 @@ def assemble(name, url, headers):
     def get(x):
         r = urllib.request.Request(urllib.parse.urljoin(url, x), headers={"User-Agent": UA, **headers})
         return urllib.request.urlopen(r, timeout=20).read()
-    with cf.ThreadPoolExecutor(4) as ex: parts = list(ex.map(get, seg))
+    def again(x):
+        for i in range(3):      # the test machine loses its network now and then
+            try: return get(x)
+            except OSError:
+                if i == 2: raise
+    with cf.ThreadPoolExecutor(4) as ex: parts = list(ex.map(again, seg))
     print(f"{name} first bytes {parts[0][:24].hex()} / {parts[1][:24].hex()}")
     fn = name.replace(" ", "_") + ".bin"
     open(fn, "wb").write(b"".join(parts))
@@ -137,6 +142,9 @@ def safe(f, *a):
 
 
 if __name__ == "__main__":
+    only = sys.argv[1:]
     with cf.ThreadPoolExecutor(5) as ex:
-        for v in ("dQw4w9WgXcQ", "kJQP7kiw5Fk"): ex.submit(safe, youtube, v)
-        for g in (soundcloud, archive, cnvcx): ex.submit(safe, g)
+        for v in ("dQw4w9WgXcQ", "kJQP7kiw5Fk"):
+            if not only or "youtube" in only: ex.submit(safe, youtube, v)
+        for g in (soundcloud, archive, cnvcx):
+            if not only or g.__name__ in only: ex.submit(safe, g)
