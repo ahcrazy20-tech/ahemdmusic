@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.Lyrics
+import com.ahmedsoliman.asmusic.core.PlaybackRules
 import com.ahmedsoliman.asmusic.core.RepeatMode
 import com.ahmedsoliman.asmusic.core.Song
 import com.ahmedsoliman.asmusic.core.formatTime
@@ -93,7 +94,7 @@ internal fun rememberArtAccent(song: Song): Color {
 /**
  * The full-screen player. Blurred, slowly moving cover behind everything, colours
  * taken from the artwork, a live visualizer, and gestures: swipe the cover sideways
- * to skip, drag down to close, tap it for synced lyrics.
+ * to skip, drag down to close, tap it for synced lyrics, double tap a side to jump 10 s.
  */
 @Composable
 fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
@@ -120,7 +121,13 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
     var showEdit by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var pickPlaylist by remember { mutableStateOf(false) }
+    var showSpeed by remember { mutableStateOf(false) }
+    // which side was double tapped (-1, 1; 0 = nothing to show) and how many times
+    var jump by remember { mutableStateOf(0) }
+    var jumps by remember { mutableStateOf(0) }
+    LaunchedEffect(jumps) { if (jumps > 0) { kotlinx.coroutines.delay(700); jump = 0 } }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    if (showSpeed) SpeedSheet(app, speed) { showSpeed = false }
     if (showMore) PlayerMoreSheet(app, s, streaming, onDismiss = { showMore = false }, onPlaylist = { showMore = false; pickPlaylist = true }, onClosePlayer = onClose)
     if (pickPlaylist) PlaylistPickerSheet(app, s) { pickPlaylist = false }
     if (showKaraoke) KaraokeDialog(app) { showKaraoke = false }
@@ -249,9 +256,28 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                                         }
                                     }
                                 }
-                                .clickable { showLyrics = true }
+                                .pointerInput(Unit) {
+                                    // tap = lyrics, two taps on a side = 10 seconds that way
+                                    detectTapGestures(
+                                        onDoubleTap = { o ->
+                                            val ahead = o.x > size.width / 2
+                                            app.player.jumpBy(if (ahead) PlaybackRules.JUMP_MS else -PlaybackRules.JUMP_MS)
+                                            jump = if (ahead) 1 else -1; jumps++
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                        },
+                                        onTap = { showLyrics = true }
+                                    )
+                                }
                         ) {
                             SongArt(song = s, size = side.value.toInt(), rounded = 30)
+                            if (jump != 0) RawText(
+                                if (jump > 0) "+10" else "−10",
+                                color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black,
+                                modifier = Modifier
+                                    .align(if (jump > 0) androidx.compose.ui.AbsoluteAlignment.CenterRight else androidx.compose.ui.AbsoluteAlignment.CenterLeft)
+                                    .padding(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
                         }
                     } else {
                         LyricsPane(app, s, position, duration, accent) { showLyrics = false }
@@ -371,13 +397,52 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PillAction(null, "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}×", false) { app.player.cycleSpeed() }
+                PillAction(null, "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}×", false) { showSpeed = true }
                 PillAction(AsIcons.Mic, "Karaoke", karaokeOn, accent) { showKaraoke = true }
                 PillAction(AsIcons.Info, "Lyrics", showLyrics, accent) { showLyrics = !showLyrics }
                 if (!streaming) PillAction(AsIcons.Tune, "Edit", false) { showEdit = true }
                 PillAction(AsIcons.Playlist, "Queue", false) { onQueue() }
             }
+            NextUpLine(app, s, shuffle, repeat, streaming, onQueue)
             Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+/** "Next: …" under the buttons; opens the queue. */
+@Composable
+private fun NextUpLine(app: AsMusicApp, s: Song, shuffle: Boolean, repeat: RepeatMode, streaming: Boolean, onQueue: () -> Unit) {
+    val local by app.player.queue.collectAsState()
+    val online by app.player.streamQueue.collectAsState()
+    val radio by app.player.radioMode.collectAsState()
+    val next = remember(s.id, shuffle, repeat, streaming, local, online, radio) { runCatching { app.player.nextUp() }.getOrNull() } ?: return
+    Row(
+        Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).clickable(onClick = onQueue).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Next:", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelMedium)
+        RawText(
+            if (next.second.isBlank() || next.second.startsWith("Unknown")) next.first else "${next.first} · ${next.second}",
+            color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+    }
+}
+
+/** Pick any speed directly instead of tapping through all of them. */
+@Composable
+private fun SpeedSheet(app: AsMusicApp, speed: Float, onDismiss: () -> Unit) {
+    TarabSheet(onDismiss) {
+        SheetTitle("Playback speed")
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(0.5f, 0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f).forEach { v ->
+                SheetChip(if (v == 1f) "Normal" else "$v×", on = v == speed) { app.player.setSpeed(v); onDismiss() }
+            }
         }
     }
 }
@@ -609,6 +674,8 @@ private fun PlayerMoreSheet(
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var sleepOpen by remember { mutableStateOf(false) }
+    var eqOpen by remember { mutableStateOf(false) }
+    val eq by app.prefs.eq.collectAsState()
     TarabSheet(onDismiss) {
         SheetSongHeader(s, if (streaming) "${s.artist}  ·  Streaming" else s.artist)
         SheetQuickRow {
@@ -634,6 +701,19 @@ private fun PlayerMoreSheet(
         if (!s.artist.startsWith("Unknown")) SheetItem(AsIcons.Person, "Go to artist", s.artist) {
             ArtistPageStore.open.value = s.artist; onDismiss(); onClosePlayer()
         }
+        SheetItem(AsIcons.Equalizer, "Equalizer", eq.label) { eqOpen = !eqOpen }
+        // stays open while you try them, the sound changes at once
+        androidx.compose.animation.AnimatedVisibility(eqOpen) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(start = 58.dp, end = 8.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.ahmedsoliman.asmusic.core.EqPreset.entries.forEach { p ->
+                    SheetChip(p.label, on = p == eq) { app.prefs.setEq(p); app.player.applyAudioSettings() }
+                }
+            }
+        }
         SheetItem(
             AsIcons.History, "Sleep timer",
             when {
@@ -649,20 +729,20 @@ private fun PlayerMoreSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(15, 30, 45, 60).forEach { m ->
-                    SleepChip("$m min") { app.player.startSleepTimer(m); onDismiss() }
+                    SheetChip("$m min") { app.player.startSleepTimer(m); onDismiss() }
                 }
-                SleepChip("End of song") { app.player.sleepAtEndOfTrack(); onDismiss() }
-                if (sleepLeft > 0) SleepChip("Turn off", MaterialTheme.colorScheme.error) { app.player.cancelSleepTimer(); onDismiss() }
+                SheetChip("End of song") { app.player.sleepAtEndOfTrack(); onDismiss() }
+                if (sleepLeft > 0) SheetChip("Turn off", MaterialTheme.colorScheme.error) { app.player.cancelSleepTimer(); onDismiss() }
             }
         }
     }
 }
 
 @Composable
-private fun SleepChip(label: String, color: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) {
+private fun SheetChip(label: String, color: Color = MaterialTheme.colorScheme.primary, on: Boolean = false, onClick: () -> Unit) {
     Text(
-        label, color = color, style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f))
+        label, color = if (on) MaterialTheme.colorScheme.onPrimary else color, style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) color else color.copy(alpha = 0.14f))
             .bounceClick(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
     )
 }

@@ -1439,3 +1439,12 @@ Pick a folder for the copy here first|اختار هنا فولدر للنسخة 
 What Tarab remembers about you|اللي طرب فاكره عنك
 Nothing yet. Tell it, for example: remember that when I say the Plateau I mean Amr Diab|لسه مفيش. قوله مثلًا: افتكر إن لما أقول الهضبة أقصد عمرو دياب
 It is sent to your AI service with your requests. Tap one to forget it|بيتبعت لخدمة الذكاء مع طلباتك. دوس على أي حاجة عشان ينساها
+More options|خيارات أكتر
+Fewer options|خيارات أقل
+Most used|الأكتر استخدامًا
+Best download quality|أعلى جودة تحميل
+Bigger files. Off = 128k, the fastest|ملفات أكبر. مقفول = 128k وده الأسرع
+Next:|اللي بعدها:
+Playback speed|سرعة التشغيل
+Equalizer|الإيكولايزر
+For each output|لكل سماعة لوحدها

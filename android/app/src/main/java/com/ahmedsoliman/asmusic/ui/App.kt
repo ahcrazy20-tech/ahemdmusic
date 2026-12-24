@@ -378,6 +378,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
         } else {
             localQ.indexOfFirst { it.id == playingNow?.id }.takeIf { it >= 0 } ?: app.player.currentQueueIndex()
         }
+        // open on the song that is playing, not at the top of a long list
+        val queueAt = androidx.compose.foundation.lazy.rememberLazyListState((nowIndex - 1).coerceAtLeast(0))
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showUpNext = false },
             title = { Text(if (isStreaming) "Up next · online" else "Up next · ${localQ.size} in queue") },
@@ -399,7 +401,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
                     }
                     if (!isStreaming) {
                         // The local queue: jump, remove, or move a track up.
-                        androidx.compose.foundation.lazy.LazyColumn {
+                        androidx.compose.foundation.lazy.LazyColumn(state = queueAt) {
                             itemsIndexed(localQ) { i, song ->
                                 Row(
                                     modifier = Modifier
@@ -439,7 +441,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
                                 }
                             }
                         }
-                    } else androidx.compose.foundation.lazy.LazyColumn {
+                    } else androidx.compose.foundation.lazy.LazyColumn(state = queueAt) {
                         itemsIndexed(queue) { i, r ->
                             Row(
                                 modifier = Modifier

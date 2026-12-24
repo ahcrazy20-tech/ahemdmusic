@@ -145,10 +145,12 @@ fun SettingsScreen(app: AsMusicApp) {
     var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // the rarely used half of a page stays folded, unless a search led here
+    var more by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val settingsScroll = rememberScrollState()
     val askedPage by com.ahmedsoliman.asmusic.core.AppNav.settings.collectAsState()
     androidx.compose.runtime.LaunchedEffect(askedPage) {
-        askedPage?.let { page = it.ifEmpty { null }; com.ahmedsoliman.asmusic.core.AppNav.settings.value = null }
+        askedPage?.let { page = it.ifEmpty { null }; more = false; com.ahmedsoliman.asmusic.core.AppNav.settings.value = null }
     }
     androidx.compose.runtime.LaunchedEffect(page) { settingsScroll.scrollTo(0) }
     var showCar by remember { mutableStateOf(false) }
@@ -180,12 +182,13 @@ fun SettingsScreen(app: AsMusicApp) {
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
             )
-            SettingsSearch { page = it }
+            SettingsSearch { more = true; page = it }
+            QuickSettings(app) { more = false; page = it }
             SettingsHome(
                 songCount = songs.size,
                 aiLabel = aiProvider.displayName,
                 themeLabel = com.ahmedsoliman.asmusic.ui.ThemeMode.from(themeMode).label,
-                onOpen = { page = it }
+                onOpen = { more = false; page = it }
             )
         } else {
             Row(
@@ -340,92 +343,6 @@ fun SettingsScreen(app: AsMusicApp) {
         }
         }
 
-        if (page == "sound") {
-        SectionHeader("Audio & playback")
-        Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Equalizer preset", style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                EqPreset.entries.forEach { p ->
-                    FilterChip(
-                        selected = eq == p,
-                        onClick = {
-                            app.prefs.setEq(p)
-                            app.player.applyAudioSettings()
-                        },
-                        label = { Text(p.label) }
-                    )
-                }
-            }
-
-            val btEq by app.prefs.btEq.collectAsState()
-            Text("Bluetooth headphones preset (applied automatically while connected)", style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(selected = btEq.isBlank(), onClick = { app.prefs.setBtEq(""); app.refreshOutputEq() }, label = { Text("Off") })
-                listOf(EqPreset.BT_BUDS, EqPreset.BT_OVER_EAR, EqPreset.BASS, EqPreset.VOCAL, EqPreset.LOUDNESS).forEach { p ->
-                    FilterChip(selected = btEq == p.name, onClick = { app.prefs.setBtEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
-                }
-            }
-
-            val carEq by app.prefs.carEq.collectAsState()
-            Text("Car preset (your car's Bluetooth, set in Car mode)", style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(selected = carEq.isBlank(), onClick = { app.prefs.setCarEq(""); app.refreshOutputEq() }, label = { Text("Same as Bluetooth") })
-                listOf(EqPreset.BASS, EqPreset.LOUDNESS, EqPreset.ARABIC, EqPreset.VOCAL, EqPreset.HIPHOP, EqPreset.FLAT).forEach { p ->
-                    FilterChip(selected = carEq == p.name, onClick = { app.prefs.setCarEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
-                }
-            }
-
-            val wiredEq by app.prefs.wiredEq.collectAsState()
-            Text("Wired / USB-C headphones preset", style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(selected = wiredEq.isBlank(), onClick = { app.prefs.setWiredEq(""); app.refreshOutputEq() }, label = { Text("Off") })
-                listOf(EqPreset.BASS, EqPreset.VOCAL, EqPreset.ARABIC, EqPreset.TREBLE, EqPreset.LOUDNESS, EqPreset.FLAT).forEach { p ->
-                    FilterChip(selected = wiredEq == p.name, onClick = { app.prefs.setWiredEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
-                }
-            }
-
-            Text("Loudness boost: +$loudness dB", style = MaterialTheme.typography.bodyMedium)
-            Slider(
-                value = loudness.toFloat(),
-                onValueChange = {
-                    app.prefs.setLoudness(it.toInt())
-                    app.player.applyAudioSettings()
-                },
-                valueRange = 0f..10f,
-                steps = 9
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SettingText("Spatial widener", "Wider stereo on headphones", Modifier.weight(1f))
-                Switch(
-                    checked = spatial,
-                    onCheckedChange = {
-                        app.prefs.setSpatial(it)
-                        app.player.applyAudioSettings()
-                    }
-                )
-            }
-        }
-        }
-
         if (page == "look") {
         SectionHeader("Language / اللغة")
         val lang by app.prefs.lang.collectAsState()
@@ -498,6 +415,31 @@ fun SettingsScreen(app: AsMusicApp) {
                 SettingText("Colours from the cover", "Accent follows the playing cover", Modifier.weight(1f))
                 Switch(checked = coverColors, onCheckedChange = { app.prefs.setCoverColors(it) })
             }
+        }
+        }
+
+        if (page == "sound") {
+        SectionHeader("Audio & playback")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Equalizer preset", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EqPreset.entries.forEach { p ->
+                    FilterChip(
+                        selected = eq == p,
+                        onClick = {
+                            app.prefs.setEq(p)
+                            app.player.applyAudioSettings()
+                        },
+                        label = { Text(p.label) }
+                    )
+                }
+            }
+
 
             Text("Sleep timer", style = MaterialTheme.typography.bodyMedium)
             Row(
@@ -525,16 +467,101 @@ fun SettingsScreen(app: AsMusicApp) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
-        }
-        }
 
-        if (page == "sound") {
-        SectionHeader("Sound engine")
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Volume levelling (ReplayGain)", "Even out loud and quiet songs", Modifier.weight(1f))
                 Switch(checked = replayGain, onCheckedChange = { app.prefs.setReplayGain(it) })
             }
+            val smartMix by app.prefs.smartMix.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Smart mix", "Matches the overlap to each song's ending", Modifier.weight(1f))
+                Switch(checked = smartMix, onCheckedChange = { app.prefs.setSmartMix(it) })
+            }
+            if (!smartMix) Text("Crossfade: songs overlap", style = MaterialTheme.typography.bodyMedium)
+            if (!smartMix)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(0 to "Off", 2 to "2 s", 4 to "4 s", 6 to "6 s", 10 to "10 s").forEach { (v, label) ->
+                    FilterChip(
+                        selected = crossfade == v,
+                        onClick = { app.prefs.setCrossfade(v) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+        MoreOptions(more) { more = !more }
+        if (more) {
+        SectionHeader("For each output")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val btEq by app.prefs.btEq.collectAsState()
+            Text("Bluetooth headphones preset (applied automatically while connected)", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = btEq.isBlank(), onClick = { app.prefs.setBtEq(""); app.refreshOutputEq() }, label = { Text("Off") })
+                listOf(EqPreset.BT_BUDS, EqPreset.BT_OVER_EAR, EqPreset.BASS, EqPreset.VOCAL, EqPreset.LOUDNESS).forEach { p ->
+                    FilterChip(selected = btEq == p.name, onClick = { app.prefs.setBtEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
+                }
+            }
+
+            val carEq by app.prefs.carEq.collectAsState()
+            Text("Car preset (your car's Bluetooth, set in Car mode)", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = carEq.isBlank(), onClick = { app.prefs.setCarEq(""); app.refreshOutputEq() }, label = { Text("Same as Bluetooth") })
+                listOf(EqPreset.BASS, EqPreset.LOUDNESS, EqPreset.ARABIC, EqPreset.VOCAL, EqPreset.HIPHOP, EqPreset.FLAT).forEach { p ->
+                    FilterChip(selected = carEq == p.name, onClick = { app.prefs.setCarEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
+                }
+            }
+
+            val wiredEq by app.prefs.wiredEq.collectAsState()
+            Text("Wired / USB-C headphones preset", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = wiredEq.isBlank(), onClick = { app.prefs.setWiredEq(""); app.refreshOutputEq() }, label = { Text("Off") })
+                listOf(EqPreset.BASS, EqPreset.VOCAL, EqPreset.ARABIC, EqPreset.TREBLE, EqPreset.LOUDNESS, EqPreset.FLAT).forEach { p ->
+                    FilterChip(selected = wiredEq == p.name, onClick = { app.prefs.setWiredEq(p.name); app.refreshOutputEq() }, label = { Text(p.label) })
+                }
+            }
+
+            Text("Loudness boost: +$loudness dB", style = MaterialTheme.typography.bodyMedium)
+            Slider(
+                value = loudness.toFloat(),
+                onValueChange = {
+                    app.prefs.setLoudness(it.toInt())
+                    app.player.applyAudioSettings()
+                },
+                valueRange = 0f..10f,
+                steps = 9
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingText("Spatial widener", "Wider stereo on headphones", Modifier.weight(1f))
+                Switch(
+                    checked = spatial,
+                    onCheckedChange = {
+                        app.prefs.setSpatial(it)
+                        app.player.applyAudioSettings()
+                    }
+                )
+            }
+        }
+        SectionHeader("Sound engine")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Gapless · trim silence", "Remove silence between tracks", Modifier.weight(1f))
                 Switch(checked = gapless, onCheckedChange = {
@@ -573,69 +600,30 @@ fun SettingsScreen(app: AsMusicApp) {
                     )
                 }
             }
-
-            val smartMix by app.prefs.smartMix.collectAsState()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingText("Smart mix", "Matches the overlap to each song's ending", Modifier.weight(1f))
-                Switch(checked = smartMix, onCheckedChange = { app.prefs.setSmartMix(it) })
-            }
-            if (!smartMix) Text("Crossfade: songs overlap", style = MaterialTheme.typography.bodyMedium)
-            if (!smartMix)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0 to "Off", 2 to "2 s", 4 to "4 s", 6 to "6 s", 10 to "10 s").forEach { (v, label) ->
-                    FilterChip(
-                        selected = crossfade == v,
-                        onClick = { app.prefs.setCrossfade(v) },
-                        label = { Text(label) }
-                    )
-                }
-            }
+        }
+        SectionHeader("Audio editor")
+        MenuRowPadded("Level volume across the library") { showLevel = true }
         }
         }
 
         if (page == "downloads") {
-        SectionHeader("Downloads behaviour")
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader("Downloads")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Audio quality", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(4 to "Standard 128k (fastest)", 0 to "Best available").forEach { (v, label) ->
+                    FilterChip(
+                        selected = quality == v,
+                        onClick = { app.prefs.setQuality(v) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
             val wifiOnly by app.prefs.wifiOnly.collectAsState()
-            val nightOnly by app.prefs.nightOnly.collectAsState()
-            val saver by app.prefs.saver.collectAsState()
-            val autoTag by app.prefs.autoTag.collectAsState()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingText("Night downloads only", "Downloads wait for 1–7 AM", Modifier.weight(1f))
-                Switch(checked = nightOnly, onCheckedChange = { app.prefs.setNightOnly(it) })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingText("Battery saver", "Fewer download streams, no animated background", Modifier.weight(1f))
-                Switch(checked = saver, onCheckedChange = { app.prefs.setSaver(it) })
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Wi-Fi only", "Wait for Wi-Fi to download", Modifier.weight(1f))
                 Switch(checked = wifiOnly, onCheckedChange = { app.prefs.setWifiOnly(it) })
-            }
-            run {
-                val autoKeep by app.prefs.autoKeep.collectAsState()
-                val keepPlays by app.prefs.autoKeepPlays.collectAsState()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingText(
-                        "Keep what I keep playing",
-                        "A song you stream online $keepPlays times in a month is downloaded by itself, so it plays offline",
-                        Modifier.weight(1f)
-                    )
-                    Switch(checked = autoKeep, onCheckedChange = { app.prefs.setAutoKeep(it) })
-                }
-                if (autoKeep) Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(2, 3, 5).forEach { n ->
-                        FilterChip(selected = keepPlays == n, onClick = { app.prefs.setAutoKeepPlays(n) }, label = { Text("After $n plays") })
-                    }
-                }
             }
             run {
                 val skipExisting by app.prefs.skipExisting.collectAsState()
@@ -644,15 +632,11 @@ fun SettingsScreen(app: AsMusicApp) {
                     Switch(checked = skipExisting, onCheckedChange = { app.prefs.setSkipExisting(it) })
                 }
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingText("Auto-tag finished downloads", "Add album, year and genre", Modifier.weight(1f))
-                Switch(checked = autoTag, onCheckedChange = { app.prefs.setAutoTag(it) })
-            }
-
+        }
+        SectionHeader("Followed artists")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             var artist by remember { mutableStateOf("") }
             var followNote by remember { mutableStateOf("") }
-            Text("Followed artists", style = MaterialTheme.typography.bodyMedium)
             Text(
                 app.follow.artists().joinToString(", ").ifBlank { "None yet" },
                 style = MaterialTheme.typography.bodySmall,
@@ -689,9 +673,77 @@ fun SettingsScreen(app: AsMusicApp) {
                 SettingText("Auto-download new songs", "Download new songs when you open Tarab", Modifier.weight(1f))
                 Switch(checked = autoDl, onCheckedChange = { autoDl = it; app.follow.autoDownload = it })
             }
-            var showFixer by remember { mutableStateOf(false) }
-            TextButton(onClick = { showFixer = true }) { Text("Fix artist names for all songs…") }
-            if (showFixer) TagFixerDialog(app) { showFixer = false }
+        }
+        MoreOptions(more) { more = !more }
+        if (more) {
+        SectionHeader("Downloads behaviour")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val nightOnly by app.prefs.nightOnly.collectAsState()
+            val saver by app.prefs.saver.collectAsState()
+            val autoTag by app.prefs.autoTag.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Night downloads only", "Downloads wait for 1–7 AM", Modifier.weight(1f))
+                Switch(checked = nightOnly, onCheckedChange = { app.prefs.setNightOnly(it) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Battery saver", "Fewer download streams, no animated background", Modifier.weight(1f))
+                Switch(checked = saver, onCheckedChange = { app.prefs.setSaver(it) })
+            }
+            run {
+                val autoKeep by app.prefs.autoKeep.collectAsState()
+                val keepPlays by app.prefs.autoKeepPlays.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingText(
+                        "Keep what I keep playing",
+                        "A song you stream online $keepPlays times in a month is downloaded by itself, so it plays offline",
+                        Modifier.weight(1f)
+                    )
+                    Switch(checked = autoKeep, onCheckedChange = { app.prefs.setAutoKeep(it) })
+                }
+                if (autoKeep) Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(2, 3, 5).forEach { n ->
+                        FilterChip(selected = keepPlays == n, onClick = { app.prefs.setAutoKeepPlays(n) }, label = { Text("After $n plays") })
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Auto-tag finished downloads", "Add album, year and genre", Modifier.weight(1f))
+                Switch(checked = autoTag, onCheckedChange = { app.prefs.setAutoTag(it) })
+            }
+        }
+        SectionHeader("Download speed")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Parallel streams per track", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(0 to "Auto", 2 to "2", 4 to "4", 6 to "6", 8 to "8").forEach { (v, label) ->
+                    FilterChip(
+                        selected = chunks == v,
+                        onClick = { app.prefs.setChunks(v) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            Text(
+                "Auto: 6 parts on fast Wi-Fi, 4 on other Wi-Fi, 3 on mobile data.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text("Measured backends", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                BackendHealth.summary(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         }
         }
 
@@ -732,6 +784,13 @@ fun SettingsScreen(app: AsMusicApp) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
 
+        SectionHeader("Library tools")
+        MenuRowPadded("Duplicate finder & cleaner") { showDupes = true }
+        MenuRowPadded("Recently deleted (${app.library.trashed().size})") { showTrash = true }
+        MenuRowPadded("Rescan music folder (${songs.size} songs)") { app.library.rescan() }
+        MenuRowPadded("Fix artist names") { showFixAll = true }
+        MoreOptions(more) { more = !more }
+        if (more) {
         SectionHeader("Playlists & settings backup")
         MenuRowPadded("Back up to Google Drive") {
             runCatching { com.ahmedsoliman.asmusic.core.Backup.shareToDrive(ctx, app.library, app.prefs, app.ai) }
@@ -766,57 +825,19 @@ fun SettingsScreen(app: AsMusicApp) {
             else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
-        }
-
-        if (page == "library") {
-        SectionHeader("Library tools")
-        MenuRowPadded("Rescan music folder (${songs.size} songs)") { app.library.rescan() }
+        SectionHeader("Devices")
+        MenuRowPadded("Tarab Sync") { showSync = true }
+        SectionHeader("Accuracy")
         MenuRowPadded("Clean up song names with AI") { showDoctor = true }
-        MenuRowPadded("Duplicate finder & cleaner") { showDupes = true }
-        MenuRowPadded("Recently deleted (${app.library.trashed().size})") { showTrash = true }
-        }
-
-        if (page == "downloads") {
-        SectionHeader("Download speed")
-        Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Parallel streams per track", style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0 to "Auto", 2 to "2", 4 to "4", 6 to "6", 8 to "8").forEach { (v, label) ->
-                    FilterChip(
-                        selected = chunks == v,
-                        onClick = { app.prefs.setChunks(v) },
-                        label = { Text(label) }
-                    )
-                }
+        MenuRowPadded("Verify song info") { showVerify = true }
+            MenuRowPadded("Re-verify the whole library") {
+                com.ahmedsoliman.asmusic.core.Verify.reset(); VerifyStore.start(app); showVerify = true
             }
-            Text(
-                "Auto: 6 parts on fast Wi-Fi, 4 on other Wi-Fi, 3 on mobile data.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Text("Audio quality", style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(4 to "Standard 128k (fastest)", 0 to "Best available").forEach { (v, label) ->
-                    FilterChip(
-                        selected = quality == v,
-                        onClick = { app.prefs.setQuality(v) },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Text("Measured backends", style = MaterialTheme.typography.bodyMedium)
-            Text(
-                BackendHealth.summary(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        AccuracyKeysSection(app)
+        SectionHeader("Suggestions")
+        MenuRowPadded("Not interested list (${com.ahmedsoliman.asmusic.core.Dismissed.all().size}) - show songs again") { showDismissed = true }
+        SectionHeader("Recognise music")
+        MenuRowPadded("What song is this?") { showListen = true }
         }
         }
 
@@ -881,11 +902,6 @@ fun SettingsScreen(app: AsMusicApp) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        }
-
-        if (page == "library") {
-        SectionHeader("Recognise music")
-        MenuRowPadded("What song is this?") { showListen = true }
         }
 
         if (page == "stats") {
@@ -1076,30 +1092,9 @@ fun SettingsScreen(app: AsMusicApp) {
             SectionHeader("Car mode")
             MenuRowPadded("Open car mode") { showCar = true }
         }
-        if (page == "library") {
-            SectionHeader("Artists")
-            MenuRowPadded("Fix artist names") { showFixAll = true }
-        }
         if (page == "stats") {
             MenuRowPadded("Live stats") { showStats = true }
             MenuRowPadded("Tarab Wrapped") { showWrapped = true }
-        }
-        if (page == "sound") {
-            SectionHeader("Audio editor")
-            MenuRowPadded("Level volume across the library") { showLevel = true }
-        }
-        if (page == "library") {
-            SectionHeader("Suggestions")
-            MenuRowPadded("Not interested list (${com.ahmedsoliman.asmusic.core.Dismissed.all().size}) - show songs again") { showDismissed = true }
-            SectionHeader("Accuracy")
-            MenuRowPadded("Verify song info") { showVerify = true }
-            MenuRowPadded("Re-verify the whole library") {
-                com.ahmedsoliman.asmusic.core.Verify.reset(); VerifyStore.start(app); showVerify = true
-            }
-            MenuRowPadded("Fix artist names (all sources)") { showFixAll = true }
-            AccuracyKeysSection(app)
-            SectionHeader("Devices")
-            MenuRowPadded("Tarab Sync") { showSync = true }
         }
         Column(Modifier.height(32.dp)) {}
     }
