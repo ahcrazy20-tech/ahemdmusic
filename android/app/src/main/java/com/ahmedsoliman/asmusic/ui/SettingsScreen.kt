@@ -311,6 +311,16 @@ fun SettingsScreen(app: AsMusicApp) {
                 )
                 Switch(checked = cloudEars, onCheckedChange = { app.prefs.setCloudEars(it) })
             }
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.ahmedsoliman.asmusic.core.AskTarab.load(app) }
+            val notes by com.ahmedsoliman.asmusic.core.AskMemory.notes.collectAsState()
+            SettingText(
+                "What Tarab remembers about you",
+                if (notes.isEmpty()) "Nothing yet. Tell it, for example: remember that when I say the Plateau I mean Amr Diab" else "It is sent to your AI service with your requests. Tap one to forget it",
+                Modifier.fillMaxWidth()
+            )
+            notes.forEach { n ->
+                TextButton(onClick = { com.ahmedsoliman.asmusic.core.AskMemory.forget(n) }) { RawText("✕  $n") }
+            }
 
             Button(
                 onClick = {

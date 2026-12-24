@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -19,7 +20,8 @@ import kotlinx.coroutines.withContext
  */
 object AskTarab {
 
-    data class Msg(val mine: Boolean, val text: String, val songs: List<SearchResult> = emptyList(), val local: List<Song> = emptyList())
+    data class Msg(val mine: Boolean, val text: String, val songs: List<SearchResult> = emptyList(), val local: List<Song> = emptyList(),
+        val localIds: List<String> = local.map { it.id }, val at: Long = System.currentTimeMillis())
 
     /** A deletion waiting for "yes": the question is the last thing said. */
     private val _waiting = MutableStateFlow<List<Acts.Act>>(emptyList())
@@ -43,13 +45,28 @@ object AskTarab {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("ask tarab"))
 
-    private fun say(m: Msg) { _chat.value = (_chat.value + m).takeLast(60) }
-    fun clear() { _chat.value = emptyList(); _waiting.value = emptyList(); _options.value = emptyList() }
+    private fun say(m: Msg) {
+        // two answers can end at the same time: a download that finished and a request
+        _chat.update { (it + m).takeLast(60) }
+        AskMemory.save(_chat.value)
+    }
+
+    /** Brings back the conversation of last time. */
+    fun load(app: AsMusicApp) {
+        if (loaded) return
+        loaded = true
+        val old = AskMemory.load(app).map { m -> m.copy(local = m.localIds.mapNotNull { app.library.song(it) }) }
+        if (_chat.value.isEmpty()) _chat.value = old
+    }
+    private var loaded = false
+
+    fun clear() { _chat.value = emptyList(); _waiting.value = emptyList(); _options.value = emptyList(); AskMemory.save(emptyList()) }
 
     /** [onReply] gets the answer as shown, for reading it aloud. False = still busy with the last one. */
     fun ask(app: AsMusicApp, text: String, onReply: (Msg) -> Unit = {}): Boolean {
         val q = text.trim()
         if (q.isEmpty() || _busy.value != null) return false
+        load(app)
         say(Msg(true, q))
         _busy.value = "Thinking…"
         scope.launch {
@@ -89,7 +106,13 @@ object AskTarab {
                 null -> null        // a new request
             }
             // asked once is enough: from here on no second question
+            if (o?.act?.name == "nothing") return Msg(false, "OK, I left it as it is")
             if (o != null) return if (o.act != null) perform(app, listOf(o.act), q, asked = true) else single(app, o.label, asked = true)
+        }
+        // it leans on the conversation or on their lists: the words alone would be misread
+        if (app.ai.isConfigured() && Agent.needsContext(q)) {
+            Acts.local(q)?.takeIf { settled(app, it) }?.let { return perform(app, listOf(it), q) }
+            return agent(app, q)
         }
         // several plain requests in one sentence: no AI needed
         Acts.several(q)?.let { (first, rest) ->
@@ -103,25 +126,28 @@ object AskTarab {
         return single(app, q)
     }
 
+    /** A plain order about a playlist that is really there. */
+    private fun settled(app: AsMusicApp, a: Acts.Act) = a.list.isBlank() || AppControl.findList(app.library, a.list) != null
+
     /** [ai] = false: the AI was already asked and didn't answer, so the words alone decide. */
     private suspend fun single(app: AsMusicApp, q: String, ai: Boolean = true, asked: Boolean = false): Msg {
         val now = app.player.current.value
         fun mixed(how: AskRules.How = AskRules.How()) = ai && !how.check && app.ai.isConfigured() && Acts.split(q).size > 1
-        Acts.local(q)?.let { return if (mixed()) plan(app, q, asked) else perform(app, listOf(it), q, asked = asked) }
+        Acts.local(q)?.let { return if (mixed()) agent(app, q, asked) else perform(app, listOf(it), q, asked = asked) }
         return when (val a = AskRules.parse(q)) {
             Ask.WhatIsThis ->
                 if (now == null) Msg(false, "Nothing playing")
                 else Msg(false, "This is \"${now.title}\" by ${now.artist}")
             // more than one request in it: only the AI can tell them apart
-            is Ask.SaveCurrent -> if (mixed(a.how)) plan(app, q) else saveCurrent(app, a.how)
-            is Ask.Download -> if (mixed(a.how)) plan(app, q) else download(app, a.query, a.how)
-            is Ask.MakePlaylist -> if (mixed()) plan(app, q) else makePlaylist(app, a.request)
+            is Ask.SaveCurrent -> if (mixed(a.how)) agent(app, q) else saveCurrent(app, a.how)
+            is Ask.Download -> if (mixed(a.how)) agent(app, q) else download(app, a.query, a.how)
+            is Ask.MakePlaylist -> if (ai && app.ai.isConfigured()) agent(app, q, asked) else makePlaylist(app, a.request)
             Ask.MyTaste -> {
                 _busy.value = "Reading your taste…"
                 Msg(false, withContext(Dispatchers.IO) { AiBrain.tasteSummary(app.ai) })
             }
-            Ask.Similar -> if (mixed()) plan(app, q) else similar(app)
-            is Ask.Question -> question(app, a.text)
+            Ask.Similar -> if (mixed()) agent(app, q) else similar(app)
+            is Ask.Question -> if (ai && app.ai.isConfigured() && Agent.wantsDoing(q)) agent(app, q, asked) else question(app, a.text)
             else -> {
                 val local = CommandWords.parse(q)
                 // a song they own needs no AI and no internet
@@ -137,7 +163,7 @@ object AskTarab {
                 } else if (search && ai && !mixed() && withContext(Dispatchers.IO) { singer(app, local.query) }) {
                     // only a singer's name: that needs no AI either
                     perform(app, listOf(Acts.Act("play", artist = local.query)), q, asked = asked)
-                } else if (ai) (if (mixed()) null else decide(app, q)) ?: plan(app, q, asked)
+                } else if (ai) (if (mixed()) null else decide(app, q)) ?: agent(app, q, asked)
                 else { _busy.value = "Searching…"; command(app, local) }
             }
         }
@@ -159,20 +185,61 @@ object AskTarab {
         return if (act.name == "ask") question(app, q) else perform(app, listOf(act), q)
     }
 
-    /** The AI turns the sentence into actions; without it (or when it is slow) the words decide. */
-    private suspend fun plan(app: AsMusicApp, q: String, asked: Boolean = false): Msg {
-        val now = app.player.current.value
-        if (app.ai.isConfigured()) {
-            val reply = withContext(Dispatchers.IO) {
-                app.ai.quick(
-                    Acts.prompt(app.library.playlists.value.map { it.name }, Ears.singers(app)),
-                    (if (now != null) "Playing now: ${now.title} by ${now.artist}\n" else "") + history(4) + "\nUser: " + q, maxTokens = 500
-                )
+    /**
+     * The AI works out what was meant, looks things up when it has to, and acts; see [Agent].
+     * Without an answer from it the words decide, unless they need the conversation.
+     */
+    private suspend fun agent(app: AsMusicApp, q: String, asked: Boolean = false): Msg {
+        if (!app.ai.isConfigured()) return single(app, q, ai = false, asked = asked)
+        val seen = ArrayList<String>()
+        var nudged = false
+        for (round in 1..Agent.ROUNDS) {
+            _busy.value = if (round == 1) "Thinking…" else "Looking around in your music…"
+            val now = situation(app)
+            val r = withContext(Dispatchers.IO) { app.ai.reason(Agent.system(), Agent.user(now, seen, q)) }?.let { Agent.read(it) } ?: break
+            CrashLog.note("ask: round $round, ${r.acts.joinToString { it.name }.ifEmpty { "words" }}${if (r.sure) "" else ", unsure"}")
+            val acts = r.acts.filter { Agent.allowed(it, q) }
+            val looks = acts.filter { it.name in Agent.LOOKS }
+            if (looks.isNotEmpty() && round < Agent.ROUNDS) {
+                for (l in looks.take(4)) {
+                    val asks = listOf(l.artist, l.song, l.list, l.value).filter { it.isNotBlank() }.joinToString(", ")
+                    seen.add("${l.name}($asks) = " + withContext(Dispatchers.IO) { AgentTools.look(app, l) })
+                }
+                continue
             }
-            val acts = reply?.let { Acts.fromJson(it) }
-            if (!acts.isNullOrEmpty()) return if (acts.all { it.name == "ask" }) question(app, q) else perform(app, acts.filter { it.name != "ask" }, q, asked = asked)
+            val doing = acts.filter { it.name !in Agent.LOOKS }
+            val real = doing.filter { it.name != "ask" }
+            if (!r.sure && r.say.isNotBlank() && real.none { it.name == "clarify" }) return Msg(false, r.say)
+            if (real.isNotEmpty()) return perform(app, real, r.meant.ifBlank { q }, asked = asked)
+            if (doing.isNotEmpty()) return question(app, r.meant.ifBlank { q }, seen)
+            if (r.acts.isNotEmpty() && r.say.isBlank()) return Msg(false, "I didn't get what you want. Say it again in other words")
+            if (r.say.isNotBlank()) {
+                // words instead of deeds: once more, with a reminder
+                if (r.sure && !nudged && Agent.wantsDoing(q)) { nudged = true; seen.add("You only answered in words. They want it done: send the actions, or clarify."); continue }
+                return Msg(false, r.say)
+            }
+            break
         }
+        if (Agent.needsContext(q)) return Msg(false, "The AI didn't answer. Try again in a moment.")
         return single(app, q, ai = false, asked = asked)
+    }
+
+    /** What the AI has to know to understand the next sentence. */
+    private fun situation(app: AsMusicApp): Agent.Now {
+        val lib = app.library
+        val now = app.player.current.value
+        val lists = lib.playlists.value
+        val last = AskMemory.lastList?.let { lib.playlist(it) }
+        val shown = _chat.value.lastOrNull { !it.mine && (it.local.isNotEmpty() || it.songs.isNotEmpty()) }
+        return Agent.Now(
+            playing = now?.let { "${it.title.take(80)} by ${it.artist}" }.orEmpty(),
+            // the newest are the ones being talked about
+            lists = (listOfNotNull(last) + lists.asReversed()).distinctBy { it.id }.take(20).map { "${AskMemory.ref(it)} \"${it.name.take(40)}\" (${it.songIds.size} songs)" },
+            lastList = last?.let { AskMemory.ref(it) }.orEmpty(),
+            singers = Ears.singers(app).take(25),
+            shown = shown?.let { m -> m.local.map { "${AskMemory.ref(it)} ${it.title.take(50)}" } + m.songs.map { "${AskMemory.ref(it)} ${it.title.take(50)}" } }.orEmpty(),
+            notes = AskMemory.notes.value, talk = history(12)
+        )
     }
 
     private suspend fun command(app: AsMusicApp, c: CommandWords.Command): Msg =
@@ -181,6 +248,7 @@ object AskTarab {
     /** Carries out [acts] in order. Deletions wait for a yes unless [sure]. */
     private suspend fun perform(app: AsMusicApp, acts: List<Acts.Act>, q: String, sure: Boolean = false, keepUndo: Boolean = false, asked: Boolean = false): Msg {
         val undos = ArrayList<() -> Unit>()
+        _busy.value = "Doing it…"
         if (keepUndo) undos.addAll(undo)
         val later = ArrayList<Acts.Act>()
         val questions = ArrayList<String>()
@@ -252,7 +320,20 @@ object AskTarab {
                 if (it) saveCurrent(app, how) else download(app, what, how)
             }
             "play_latest", "download_latest", "latest_info" -> latest(app, a)
-            "playlist_make" -> makePlaylist(app, a.value.ifBlank { q })
+            "playlist_make" -> buildList(app, a, q)
+            "playlist_grow" -> grow(app, a)
+            "play_songs" -> playExact(app, a.refs)
+            "download_songs" -> {
+                val away = a.refs.mapNotNull { AskMemory.online(it) }
+                val pl = if (a.list.isBlank()) null else AppControl.findList(app.library, a.list) ?: app.library.createPlaylist(a.list)
+                pl?.let { AskMemory.lastList = it.id }
+                val here = withContext(Dispatchers.IO) { a.refs.mapNotNull { AskMemory.song(app.library, it) } + away.mapNotNull { app.downloads.ownedCopy(it.title, it.artist) } }
+                if (pl != null) here.forEach { app.library.addToPlaylist(it, pl) }
+                val need = withContext(Dispatchers.IO) { away.filter { app.downloads.ownedCopy(it.title, it.artist) == null } }
+                fetch(app, need, pl?.id)
+                if (need.isEmpty()) Msg(false, "They are all in your library already")
+                else Msg(false, tr("Downloading ${need.size} songs") + if (here.isEmpty()) "" else "\n" + tr("${here.size} are in your library already"))
+            }
             "similar" -> similar(app)
             else -> Msg(false, "I didn't catch that")
         }
@@ -310,11 +391,90 @@ object AskTarab {
     private fun merge(a: Msg?, b: Msg): Msg =
         if (a == null) b else Msg(false, tr(a.text) + "\n" + tr(b.text), (a.songs + b.songs).take(6), (a.local + b.local).take(6))
 
-    private suspend fun makePlaylist(app: AsMusicApp, request: String): Msg {
+    /** Songs by their short names, in the order given. */
+    private fun playExact(app: AsMusicApp, refs: List<String>): Msg {
+        val here = refs.mapNotNull { AskMemory.song(app.library, it) }
+        val away = refs.mapNotNull { AskMemory.online(it) }
+        if (here.isEmpty() && away.isEmpty()) return Msg(false, "I didn't catch that")
+        if (away.isEmpty()) {
+            app.player.play(here, 0)
+            return Msg(false, if (here.size == 1) "Playing \"${here[0].title}\" from your library" else "Playing ${here.size} songs", local = if (here.size == 1) emptyList() else here.take(6))
+        }
+        if (here.isEmpty() && away.all { it.vid.isNotBlank() || it.directUrl != null }) app.player.playOnline(away, 0)
+        else com.ahmedsoliman.asmusic.ui.AlbumPageStore.listen(
+            app, refs.mapNotNull { r -> AskMemory.song(app.library, r)?.let { Catalog.Track(it.title, it.artist) } ?: AskMemory.online(r)?.let { Catalog.Track(it.title, it.artist, cover = it.thumbnail, durationSec = it.durationSec) } }, 0
+        )
+        return Msg(false, if (refs.size == 1) "Playing \"${away[0].title}\"" else "Playing ${refs.size} songs")
+    }
+
+    /** A playlist from the singers and the mood that were asked for, out of the songs on the phone. */
+    private suspend fun buildList(app: AsMusicApp, a: Acts.Act, q: String): Msg {
+        val singers = ListPick.singers(a.artist)
+        if (singers.isEmpty()) return makePlaylist(app, a.value.ifBlank { q }, a.list)
+        _busy.value = "Choosing from your library…"
+        val want = (a.n?.toInt() ?: 20).coerceIn(3, 60)
+        val songs = withContext(Dispatchers.IO) { AgentTools.pick(app, singers, a.value, want) }
+        val name = a.list.takeUnless { Regex("P\\d+").matches(it) }.orEmpty().ifBlank { (listOf(a.value) + singers).filter { it.isNotBlank() }.joinToString(" · ").take(40) }
+        val more = Option(tr("Yes, download more for it"), Acts.Act("playlist_grow", artist = singers.joinToString("، "), n = (want - songs.size).coerceIn(5, 15).toDouble()))
+        val pl = listFor(app, name)
+        app.library.setPlaylistSongs(pl, songs.map { it.id })
+        AskMemory.lastList = pl.id
+        undo = listOf({ app.library.deletePlaylist(pl) }); _canUndo.value = true
+        if (songs.size >= want * 2 / 3) return Msg(false, "\"${pl.name}\" created with ${songs.size} songs", local = songs.take(6))
+        _options.value = listOf(more, Option(tr("No, that's enough"), Acts.Act("nothing"), asSaid = true))
+        return Msg(false, tr("\"${pl.name}\" created with ${songs.size} songs") + "\n" + tr("Shall I download well-known songs of theirs that you don't have?"), local = songs.take(6))
+    }
+
+    /** A new playlist; a name that is taken gets a number, so there are never two alike. */
+    private fun listFor(app: AsMusicApp, name: String): Playlist {
+        var n = name
+        var i = 2
+        while (AppControl.sameName(app.library, n).any { it.songIds.isNotEmpty() }) n = "$name ${i++}"
+        return AppControl.sameName(app.library, n).firstOrNull() ?: app.library.createPlaylist(n)
+    }
+
+    /** Well-known songs that aren't on the phone, downloaded into the playlist. */
+    private suspend fun grow(app: AsMusicApp, a: Acts.Act): Msg {
+        val lib = app.library
+        val pl = (if (a.list.isBlank()) AskMemory.lastList?.let { lib.playlist(it) } else AppControl.findList(lib, a.list)) ?: return Msg(false, "Which playlist?")
+        AskMemory.lastList = pl.id
+        _busy.value = "Looking for tracks you don't own…"
+        val want = (a.n?.toInt() ?: 10).coerceIn(1, 30)
+        val need = withContext(Dispatchers.IO) {
+            // nobody named: the singers the list is made of
+            val singers = ListPick.singers(a.artist).ifEmpty {
+                lib.songsOf(pl).filter { !DupMatch.isWeakArtist(it.artist) }.groupBy { it.artist }.entries.sortedByDescending { it.value.size }.take(4).map { it.key }
+            }
+            val missing = singers.map { s -> AgentTools.top(s, 25).filter { app.downloads.ownedCopy(it.title, it.artist) == null } }
+            with(AgentTools) { ListPick.turns(missing, want) { DupMatch.normalize(it.title) }.map { it.asResult() } }
+        }
+        if (need.isEmpty()) return Msg(false, "All the well-known songs for \"${pl.name}\" are on your phone already")
+        fetch(app, need, pl.id)
+        return Msg(false, "Downloading ${need.size} songs you don't have into \"${pl.name}\"", songs = need.take(5))
+    }
+
+    /** Finds each song on the servers and downloads it, in the background; says so at the end if some weren't there. */
+    fun fetch(app: AsMusicApp, songs: List<SearchResult>, listId: String?) {
+        if (songs.isEmpty()) return
+        scope.launch {
+            val lost = withContext(Dispatchers.IO) {
+                songs.filter { s ->
+                    val r = if (s.vid.isNotBlank() || s.directUrl != null) s
+                    else runCatching { Catalog.toPlayable(Catalog.Track(s.title, s.artist, cover = s.thumbnail, durationSec = s.durationSec), 12) }.getOrNull()
+                    if (r != null) app.downloads.enqueue(r, playlistId = listId)
+                    r == null
+                }
+            }
+            if (lost.isNotEmpty()) say(Msg(false, tr("I couldn't find these on the servers:") + "\n" + lost.take(8).joinToString("\n") { it.title }))
+        }
+    }
+
+    private suspend fun makePlaylist(app: AsMusicApp, request: String, name: String = ""): Msg {
         val r = withContext(Dispatchers.IO) {
-            AiPlaylist.build(request, app.library, app.ai, app.downloads, fillGaps = false) { _busy.value = it }
+            AiPlaylist.build(request, app.library, app.ai, app.downloads, fillGaps = false, wanted = name) { _busy.value = it }
         }
         val made = app.library.playlists.value.lastOrNull { it.name == r.name }
+        if (made != null) { AskMemory.lastList = made.id; undo = listOf({ app.library.deletePlaylist(made) }); _canUndo.value = true }
         return Msg(false, r.note, local = made?.let { app.library.songsOf(it).take(6) }.orEmpty())
     }
 
@@ -370,11 +530,16 @@ object AskTarab {
         return Msg(false, "You already have \"${mine.title}\". Say \"download it anyway\" for a second copy", local = listOf(mine))
     }
 
-    /** The last few lines, so "and what about his old songs?" makes sense. */
-    private fun history(lines: Int) =
-        _chat.value.dropLast(1).takeLast(lines).joinToString("\n") { (if (it.mine) "User: " else "Tarab: ") + it.text.take(300) }
+    /** The last lines of today, each with the songs it showed; the one being answered is left out. */
+    private fun history(lines: Int): List<String> {
+        val since = System.currentTimeMillis() - 12 * 3_600_000L
+        return _chat.value.dropLast(1).filter { it.at > since }.takeLast(lines).map { m ->
+            val songs = m.local.map { it.title } + m.songs.map { it.title }
+            (if (m.mine) "Them: " else "You: ") + m.text.replace("\n", " / ").take(200) + if (songs.isEmpty()) "" else " [showed ${songs.size} songs]"
+        }
+    }
 
-    private suspend fun question(app: AsMusicApp, q: String): Msg {
+    private suspend fun question(app: AsMusicApp, q: String, seen: List<String> = emptyList()): Msg {
         if (!app.ai.isConfigured()) {
             // no AI key: a search is still more useful than "I can't"
             _busy.value = "Searching…"
@@ -394,10 +559,11 @@ object AskTarab {
             }.orEmpty()
             app.ai.chat(
                 system = "You are Tarab, a friendly music expert inside a music app. Answer in the user's own language and dialect " +
-                    "(Egyptian Arabic for Arabic), in at most 4 short sentences, plain text. Trust the catalogue facts over your memory. If you are not sure of a fact, say so. " +
+                    "(Egyptian Arabic for Arabic), in at most 4 short sentences, plain text. You cannot do anything in the app in this answer, so never promise to make, play or download something. Trust the catalogue facts over your memory. If you are not sure of a fact, say so. " +
                     "If songs would help, end with one line per song in the form ♪ Title - Artist (real songs only, at most 5).",
                 user = (if (now != null) "Playing now: ${now.title} by ${now.artist}\n" else "") +
-                    facts + TasteStore.digest().take(500) + "\n" + history(6) + "\nUser: " + q,
+                    facts + (if (seen.isEmpty()) "" else "Looked up: " + seen.joinToString("\n") + "\n") + TasteStore.digest().take(500) + "\n" +
+                    (if (AskMemory.notes.value.isEmpty()) "" else "Remember: " + AskMemory.notes.value.joinToString("; ") + "\n") + history(8).joinToString("\n") + "\nThem: " + q,
                 temperature = 0.6, maxTokens = 500, strong = true
             )
         }?.trim()

@@ -45,7 +45,7 @@ object HearRules {
     /** What was said, "" = nothing, null = not an answer. */
     fun fromGemini(raw: String): String? = runCatching {
         val o = JSONObject(raw)
-        val steps = o.optJSONArray("steps") ?: return if (o.has("output_text")) tidy(o.optString("output_text")) else null
+        val steps = o.optJSONArray("steps") ?: return if (o.has("output_text")) words(o.optString("output_text")) else null
         val all = StringBuilder()
         for (i in 0 until steps.length()) {
             val s = steps.optJSONObject(i) ?: continue
@@ -53,16 +53,20 @@ object HearRules {
             val c = s.optJSONArray("content") ?: continue
             for (k in 0 until c.length()) c.optJSONObject(k)?.takeIf { it.optString("type") == "text" }?.let { all.append(it.optString("text")).append(' ') }
         }
-        tidy(all.toString())
+        words(all.toString())
     }.getOrNull()
 
     fun fromWhisper(raw: String): String? = runCatching {
         val o = JSONObject(raw)
-        if (!o.has("text")) null else tidy(o.getString("text")).let { if (MADE_UP.containsMatchIn(AskRules.fold(it))) "" else it }
+        if (!o.has("text")) null else words(o.getString("text")).let { if (MADE_UP.containsMatchIn(AskRules.fold(it))) "" else it }
     }.getOrNull()
 
     // Whisper learned from video subtitles and writes these when it hears only noise
     private val MADE_UP = Regex("^(?:ترجمه نانسي|نانسي قنقر|اشتركوا في القناه|لا تنسوا الاشتراك|شكرا (?:ل|علي ال)?مشاهد|thanks? (?:you )?for watching)")
+
+    // a description of the sound, not something said
+    private val SOUND = Regex("[\\[(]?(?:صوت )?(?:موسيقي|تصفيق|ضحك|صمت|ضوضاء|music|applause|silence|noise)(?: .{0,12})?[\\])]?[.]?")
+    private fun words(s: String) = tidy(s).let { if (SOUND.matches(AskRules.fold(it))) "" else it }
 
     private fun tidy(s: String) = s.replace(Regex("[\\u200e\\u200f\\u202a-\\u202e]"), "").replace(Regex("\\s+"), " ").trim()
 

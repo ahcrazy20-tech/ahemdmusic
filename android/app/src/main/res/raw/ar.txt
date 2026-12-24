@@ -1406,3 +1406,36 @@ Did you mean "{}" or "{}"?|تقصد "{}" ولا "{}"؟
 I missed that. Say it again|ماسمعتش كويس. قولها تاني
 Hear me with Google's speech model|اسمعني بموديل الصوت بتاع جوجل
 Understands Egyptian Arabic and the names in your library better. Needs a Gemini key. What you say, with names from your library, goes to Google (or Groq), and Google may use it to improve its services. Off = the phone's own speech service.|بيفهم المصري وأسامي مكتبتك أحسن. محتاج مفتاح جمناي. كلامك ومعاه أسامي من مكتبتك بيروح لجوجل (أو جروك)، وجوجل ممكن تستخدمه لتحسين خدماتها. لو قفلته هيسمعك بخدمة الموبايل نفسه.
+New conversation|محادثة جديدة
+Doing it…|بنفّذ…
+Looking around in your music…|ببص في مزيكتك…
+I didn't get what you want. Say it again in other words|مافهمتش تقصد إيه. قولها تاني بكلام مختلف
+You already have a playlist called "{}"|عندك قايمة باسم "{}" بالفعل
+There are no two playlists with the same name|مفيش قايمتين بنفس الاسم
+There is only one "{}" now, with {} songs|بقت قايمة واحدة بس باسم "{}" وفيها {} أغنية
+Removed {} songs from "{}"|شلت {} أغنية من "{}"
+Added {} songs to "{}"|ضفت {} أغنية لـ "{}"
+Downloading {} more into it|وبحمّل {} كمان جواها
+{} are in your library already|{} موجودين في مكتبتك بالفعل
+They are all in your library already|كلهم موجودين في مكتبتك بالفعل
+Downloading {} songs you don't have into "{}"|بحمّل {} أغنية مش عندك وهحطهم في "{}"
+All the well-known songs for "{}" are on your phone already|كل الأغاني المشهورة اللي تنفع لـ "{}" عندك بالفعل
+Which playlist?|أنهي قايمة؟
+Shall I download well-known songs of theirs that you don't have?|أحمّل لك أغاني مشهورة ليهم مش عندك؟
+Yes, download more for it|أيوه، حمّل كمان
+No, that's enough|لأ، كفاية كده
+I couldn't find these on the servers:|ملقتش الأغاني دي على السيرفرات:
+Playing {} songs|بشغّل {} أغنية
+Playing {} songs for about {} min|بشغّل {} أغنية تكفي حوالي {} دقيقة
+I'll remember that|هفتكر ده
+I already know that|عارف ده بالفعل
+Forgotten|نسيته
+I had nothing like that in mind|مكنتش فاكر حاجة زي دي
+There are no extra copies|مفيش نسخ مكررة
+Moved {} extra copies to Recently deleted|نقلت {} نسخة مكررة للمحذوف مؤخرًا
+Move {} extra copies of your songs to Recently deleted?|أنقل {} نسخة مكررة من أغانيك للمحذوف مؤخرًا؟
+Saving a copy now|بحفظ نسخة دلوقتي
+Pick a folder for the copy here first|اختار هنا فولدر للنسخة الأول
+What Tarab remembers about you|اللي طرب فاكره عنك
+Nothing yet. Tell it, for example: remember that when I say the Plateau I mean Amr Diab|لسه مفيش. قوله مثلًا: افتكر إن لما أقول الهضبة أقصد عمرو دياب
+It is sent to your AI service with your requests. Tap one to forget it|بيتبعت لخدمة الذكاء مع طلباتك. دوس على أي حاجة عشان ينساها

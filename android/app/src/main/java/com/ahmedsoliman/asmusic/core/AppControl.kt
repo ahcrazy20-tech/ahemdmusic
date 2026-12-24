@@ -24,6 +24,7 @@ object AppControl {
         val p = app.player
         val lib = app.library
         val now = p.current.value
+        if (a.list.isNotBlank() && a.name != "playlist_delete") findList(lib, a.list)?.let { AskMemory.lastList = it.id }
         return when (a.name) {
             "pause" -> { p.pause(); Step("Paused") }
             "resume" -> if (now == null) Step("Nothing playing") else { p.resume(); Step("Playing") }
@@ -67,20 +68,30 @@ object AppControl {
             "playlist_create" -> {
                 val name = a.list.ifBlank { a.value }
                 if (name.isBlank()) return Step("What should the playlist be called?")
+                // the same name twice only leads to confusion
+                sameName(lib, name).firstOrNull()?.let { AskMemory.lastList = it.id; return Step("You already have a playlist called \"${it.name}\"") }
                 val pl = lib.createPlaylist(name)
+                AskMemory.lastList = pl.id
                 Step("Made the playlist \"${pl.name}\"", undo = { lib.deletePlaylist(pl) })
             }
             "playlist_add" -> {
+                if (a.refs.isNotEmpty()) return addAll(app, a)
                 val s = target(app, a) ?: return notOwned(app, a)
                 // a list that doesn't exist yet is made, which is what was meant
-                val old = findList(lib, a.list)
+                val old = if (a.list.isBlank()) last(lib) else findList(lib, a.list)
                 if (old != null && s.id in old.songIds) return Step("\"${s.title}\" is already in \"${old.name}\"")
                 if (old == null && a.list.isBlank()) return Step("What should the playlist be called?")
                 val pl = old ?: lib.createPlaylist(a.list)
+                AskMemory.lastList = pl.id
                 lib.addToPlaylist(s, pl)
                 Step("Added \"${s.title}\" to \"${pl.name}\"", undo = { if (old == null) lib.deletePlaylist(pl) else lib.removeFromPlaylist(s.id, pl) })
             }
             "playlist_remove" -> withList(lib, a.list) { pl ->
+                if (a.refs.size > 1) {
+                    val gone = a.refs.mapNotNull { AskMemory.song(lib, it)?.id }.toSet()
+                    lib.setPlaylistSongs(pl, pl.songIds - gone)
+                    return Step("Removed ${pl.songIds.count { it in gone }} songs from \"${pl.name}\"", undo = { lib.setPlaylistSongs(pl, pl.songIds) })
+                }
                 val s = target(app, a)
                 if (s == null || s.id !in pl.songIds) Step("That song isn't in \"${pl.name}\"")
                 else { lib.removeFromPlaylist(s.id, pl); Step("Removed \"${s.title}\" from \"${pl.name}\"", undo = { lib.setPlaylistSongs(pl, pl.songIds) }) }
@@ -90,9 +101,23 @@ object AppControl {
                 else { lib.renamePlaylist(pl, a.value); Step("Renamed to \"${a.value}\"", undo = { lib.renamePlaylist(pl, pl.name) }) }
             }
             "playlist_delete" -> withList(lib, a.list) { pl ->
+                if (sameName(lib, pl.name).size > 1) return merge(lib, pl.name)
                 lib.deletePlaylist(pl)
                 Step("Deleted the playlist \"${pl.name}\"", undo = { lib.setPlaylistSongs(lib.createPlaylist(pl.name), pl.songIds) })
             }
+            "playlist_merge" -> merge(lib, a.list)
+            "remember" -> if (AskMemory.remember(a.value)) Step("I'll remember that", undo = { AskMemory.forget(a.value) }) else Step("I already know that")
+            "forget" -> AskMemory.forget(a.value)?.let { gone -> Step("Forgotten", undo = { AskMemory.remember(gone) }) } ?: Step("I had nothing like that in mind")
+            "play_minutes" -> {
+                val m = (a.n ?: 30.0).roundToInt().coerceIn(5, 600)
+                val set = withContext(Dispatchers.IO) { TripMix.build(lib, m) }
+                if (set.isEmpty()) Step("Your library is empty") else { p.play(set, 0); Step("Playing ${set.size} songs for about $m min") }
+            }
+            "duplicates_remove" -> {
+                val n = withContext(Dispatchers.IO) { Dedupe.removeDuplicates(lib) }
+                Step(if (n == 0) "There are no extra copies" else "Moved $n extra copies to Recently deleted")
+            }
+            "backup" -> if (SongBackup.backupAsync(app, lib, app.prefs, app.ai)) Step("Saving a copy now") else { AppNav.go.value = "settings:library"; Step("Pick a folder for the copy here first") }
             "delete_song" -> delete(app, target(app, a) ?: return notOwned(app, a))
 
             "downloads_pause" -> { app.downloads.pauseAll(); Step("Downloads paused", undo = { app.downloads.resumeAll() }) }
@@ -152,7 +177,10 @@ object AppControl {
 
     /** What to ask before a deletion, or null when there is nothing to delete. */
     fun question(app: AsMusicApp, a: Act): String? = when (a.name) {
-        "playlist_delete" -> findList(app.library, a.list)?.let { "Delete the playlist \"${it.name}\"?" }
+        // an empty list or one of two with the same name: nothing is lost, and undo brings it back
+        "playlist_delete" -> findList(app.library, a.list)?.takeIf { it.songIds.isNotEmpty() && sameName(app.library, it.name).size < 2 }
+            ?.let { "Delete the playlist \"${it.name}\"?" }
+        "duplicates_remove" -> Dedupe.groups(app.library).sumOf { it.size - 1 }.takeIf { it > 0 }?.let { "Move $it extra copies of your songs to Recently deleted?" }
         "delete_song" -> target(app, a)?.let { "Delete \"${it.title}\" from your phone?" }
         else -> null
     }
@@ -163,15 +191,55 @@ object AppControl {
 
     /** The library song an action is about: the one named, or the one playing. */
     private fun target(app: AsMusicApp, a: Act): Song? {
+        a.refs.firstOrNull()?.let { return AskMemory.song(app.library, it) }
         if (a.song.isNotBlank()) return VoiceAssistant.owned(app, "${a.artist} ${a.song}")
         val now = app.player.current.value ?: return null
         return app.library.song(now.id) ?: app.downloads.ownedCopy(now.title, now.artist)
     }
 
     private fun notOwned(app: AsMusicApp, a: Act) =
-        Step(if (a.song.isBlank() && app.player.current.value == null) "Nothing playing" else "That song is not in your library yet. Download it first")
+        Step(if (a.song.isBlank() && a.refs.isEmpty() && app.player.current.value == null) "Nothing playing" else "That song is not in your library yet. Download it first")
+
+    private fun last(lib: Library): Playlist? = AskMemory.lastList?.let { lib.playlist(it) }
+
+    fun sameName(lib: Library, name: String): List<Playlist> = DupMatch.normalize(name).let { n -> lib.playlists.value.filter { DupMatch.normalize(it.name) == n } }
+
+    /** Joins playlists of one name; without a name, every name that is there twice. */
+    private fun merge(lib: Library, said: String): Step {
+        val groups = if (said.isNotBlank()) listOf(findList(lib, said)?.let { sameName(lib, it.name) }.orEmpty())
+        else lib.playlists.value.groupBy { DupMatch.normalize(it.name) }.values.toList()
+        val done = groups.mapNotNull { ListPick.merge(it) }
+        if (done.isEmpty()) return Step("There are no two playlists with the same name")
+        val before = done.map { (keep, _) -> lib.playlist(keep.id)!! }
+        done.forEach { (keep, gone) -> lib.setPlaylistSongs(keep, keep.songIds); gone.forEach { lib.deletePlaylist(it) } }
+        AskMemory.lastList = done.first().first.id
+        return Step("There is only one \"${done.first().first.name}\" now, with ${done.first().first.songIds.size} songs", undo = {
+            before.forEach { lib.setPlaylistSongs(it, it.songIds) }
+            done.forEach { (_, gone) -> gone.forEach { lib.setPlaylistSongs(lib.createPlaylist(it.name), it.songIds) } }
+        })
+    }
+
+    /** Several songs into a playlist; the ones not on the phone are downloaded into it by [AskTarab]. */
+    private fun addAll(app: AsMusicApp, a: Act): Step? {
+        val lib = app.library
+        val here = a.refs.mapNotNull { AskMemory.song(lib, it) }
+        val away = a.refs.mapNotNull { AskMemory.online(it) }
+        if (here.isEmpty() && away.isEmpty()) return notOwned(app, a)
+        val old = if (a.list.isBlank()) last(lib) else findList(lib, a.list)
+        if (old == null && a.list.isBlank()) return Step("What should the playlist be called?")
+        val pl = old ?: lib.createPlaylist(a.list)
+        AskMemory.lastList = pl.id
+        val fresh = here.filter { it.id !in pl.songIds }
+        lib.setPlaylistSongs(pl, pl.songIds + fresh.map { it.id })
+        AskTarab.fetch(app, away, pl.id)
+        return Step(
+            tr("Added ${fresh.size} songs to \"${pl.name}\"") + if (away.isEmpty()) "" else "\n" + tr("Downloading ${away.size} more into it"),
+            undo = { if (old == null) lib.deletePlaylist(pl) else lib.setPlaylistSongs(pl, pl.songIds) }
+        )
+    }
 
     fun findList(lib: Library, said: String): Playlist? {
+        AskMemory.list(lib, said)?.let { return it }
         val q = DupMatch.normalize(said)
         if (q.isEmpty()) return null
         val all = lib.playlists.value.map { it to DupMatch.normalize(it.name) }
@@ -181,7 +249,7 @@ object AppControl {
     }
 
     private inline fun withList(lib: Library, name: String, then: (Playlist) -> Step): Step =
-        findList(lib, name)?.let(then) ?: Step("You have no playlist called \"$name\"")
+        (if (name.isBlank()) last(lib) else findList(lib, name))?.let { AskMemory.lastList = it.id; then(it) } ?: Step("You have no playlist called \"$name\"")
 
     private fun volume(app: AsMusicApp, a: Act): Step {
         val cast = app.player.cast
@@ -206,11 +274,12 @@ object AppControl {
 
     private suspend fun queue(app: AsMusicApp, a: Act): Step {
         val p = app.player
-        val q = "${a.artist} ${a.song}".trim()
+        val exact = a.refs.firstOrNull()
+        val q = exact?.let { r -> AskMemory.song(app.library, r)?.let { "${it.artist} ${it.title}" } ?: AskMemory.online(r)?.let { "${it.artist} ${it.title}" } } ?: "${a.artist} ${a.song}".trim()
         if (q.isBlank()) return Step("Which song?")
         val next = a.name == "queue_next"
         val busy = p.current.value != null
-        val mine = withContext(Dispatchers.IO) { VoiceAssistant.owned(app, q) }
+        val mine = exact?.let { AskMemory.song(app.library, it) } ?: withContext(Dispatchers.IO) { VoiceAssistant.owned(app, q) }
         if (mine != null && !(busy && p.streaming.value)) {
             if (next || !busy) p.playNext(mine) else p.addToQueue(mine)
             return Step(if (next) "\"${mine.title}\" plays next" else "\"${mine.title}\" is in the queue")

@@ -211,7 +211,7 @@ private val settingsIndex = listOf(
     "Download quality" to "downloads", "Skip songs I already have" to "downloads", "Followed artists" to "downloads",
     "Backup and restore" to "library", "Back up downloaded songs" to "library", "Restore songs after reinstall" to "library", "Daily auto-backup folder" to "library", "Verify song info" to "library",
     "Fix artist names" to "library", "Last.fm, Discogs, TheAudioDB keys" to "library", "Duplicates" to "library",
-    "Tarab Sync" to "library", "Gemini / AI keys" to "ai", "Groq key (gsk_…)" to "ai", "AI model and provider" to "ai", "Hear me with Google's speech model" to "ai",
+    "Tarab Sync" to "library", "Gemini / AI keys" to "ai", "Groq key (gsk_…)" to "ai", "AI model and provider" to "ai", "Hear me with Google's speech model" to "ai", "What Tarab remembers about you" to "ai",
     "Car mode and Bluetooth" to "car", "Android Auto" to "car", "Listening stats" to "stats",
     "App log and safe mode" to "advanced", "Custom download server" to "advanced",
     "Servers status, test, remove dead" to "servers", "Add Piped / Invidious / cobalt server" to "servers", "Updates and version" to "about"

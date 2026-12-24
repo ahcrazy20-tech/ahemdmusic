@@ -50,6 +50,7 @@ import com.ahmedsoliman.asmusic.core.Talk
 /** "Ask Tarab": say or type anything about music, in Arabic or English. */
 @Composable
 fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
+    LaunchedEffect(Unit) { AskTarab.load(app) }
     val chat by AskTarab.chat.collectAsState()
     val busy by AskTarab.busy.collectAsState()
     var text by remember { mutableStateOf("") }
@@ -159,6 +160,12 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                         "Put a talk button on the home screen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.bounceClick { com.ahmedsoliman.asmusic.widget.TalkWidget.add(ctx); offerButton = false }
                             .glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+                if (chat.isNotEmpty() && busy == null && waiting.isEmpty() && options.isEmpty()) item(key = "new") {
+                    Text(
+                        "New conversation", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.bounceClick { AskTarab.clear() }.glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
                 if (options.isNotEmpty()) items(options) { o ->
