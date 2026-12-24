@@ -47,13 +47,20 @@ def youtube(vid):
             if not u: continue
             _, _, p = req(u[1], headers={"User-Agent": VUA})
             seg = [x for x in p.decode("utf8", "replace").splitlines() if x and x[0] != "#"]
-            if seg: print(f"  HLS {re.search(r'itag/(\d+)', u[1])}: {len(seg)} parts, last part http {fetch(urllib.parse.urljoin(u[1], seg[-1]), {'User-Agent': VUA})[0]}")
+            if seg: print(f"  HLS {re.search(r'itag/([0-9]+)', u[1])[1]}: {len(seg)} parts, last part http {fetch(urllib.parse.urljoin(u[1], seg[-1]), {'User-Agent': VUA})[0]}")
 
 
 def soundcloud():
-    _, _, h = req("https://soundcloud.com/")
+    c, _, h = req("https://soundcloud.com/")
     cid = None
-    for s in reversed(re.findall(r'src="(https://[a-z0-9\-.]*sndcdn\.com/assets/[^"]+\.js)"', h.decode("utf8", "replace"))):
+    page = h.decode("utf8", "replace")
+    old = re.findall(r'src="(https://[a-z0-9\-.]*sndcdn\.com/assets/[^"]+\.js)"', page)   # what the app looks for
+    every = re.findall(r'(?:src|href)="([^"]+\.js[^"]*)"', page)
+    print(f"SC page: http {c}, {len(page)} chars, {len(old)} scripts the app knows, {len(every)} in all, e.g. {every[-2:]}")
+    m = re.search(r'client_?id"?\s*[:=]\s*"([a-zA-Z0-9]{20,60})"', page, re.I)
+    m2 = re.search(r'"hydratable":"apiClient","data":\{"id":"([a-zA-Z0-9]{20,60})"', page)
+    if m or m2: cid = (m or m2)[1]; print("SC: id is in the page itself, old pattern:", bool(m))
+    for s in [] if cid else [urllib.parse.urljoin("https://soundcloud.com/", x) for x in reversed(every)]:
         # bundles can be larger than server_check's read limit
         js = urllib.request.urlopen(urllib.request.Request(s, headers={"User-Agent": UA}), timeout=20).read().decode("utf8", "replace")
         m = re.search(r'client_id\s*[:=]\s*"([a-zA-Z0-9]{20,60})"', js)
