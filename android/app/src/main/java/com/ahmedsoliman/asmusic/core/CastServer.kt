@@ -230,6 +230,12 @@ object CastServer {
 
     private fun proxy(out: OutputStream, method: String, range: String?, key: String, r: SearchResult) {
         var res = resolve(key, r, fresh = false)
+        if (res?.hls == true) {
+            // a TV wants one file it can jump inside, not a list of pieces
+            val f = HlsDownload.cached(res.url)
+                ?: resolve(key, r, fresh = true)?.also { res = it }?.takeIf { it.hls }?.let { HlsDownload.cached(it.url) }
+            if (f != null) { serveFile(out, method, range, f.path); return }
+        }
         var conn: HttpURLConnection? = null
         var code = -1
         for (attempt in 0..1) {

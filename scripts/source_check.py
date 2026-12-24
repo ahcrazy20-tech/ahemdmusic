@@ -5,7 +5,7 @@ Answers three questions: does "This phone" (the same request NewPipe Extractor m
 get a whole song or only the first MiB, how much of SoundCloud still has the plain mp3
 the app needs, and what cnv.cx's "320" file really is.
 """
-import concurrent.futures as cf, json, re, subprocess, urllib.parse, urllib.request
+import concurrent.futures as cf, json, os, re, subprocess, urllib.parse, urllib.request
 from server_check import req, jget, UA
 
 VUA = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)"
@@ -69,6 +69,13 @@ def assemble(name, url, headers):
     r = subprocess.run(["ffmpeg", "-v", "error", "-stats", "-i", fn, "-f", "null", "-"], capture_output=True, text=True)
     q = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,profile,sample_rate,bit_rate:format=format_name", "-of", "csv", fn], capture_output=True, text=True)
     print(f"{name} joined {sum(map(len, parts))} bytes, {want:.0f}s expected = {sum(map(len, parts)) * 8 / 1000 / want:.0f}k; {q.stdout.split()} decoded: {r.stderr.strip()[-160:]!r}")
+    # the same song through the app's own code (scripts/JoinCheck.kt)
+    if os.path.exists("join.jar"):
+        j = subprocess.run(["java", "-jar", "join.jar", url, fn + ".m4a"], capture_output=True, text=True,
+                           env={**os.environ, "JOIN_UA": headers.get("User-Agent", UA)})
+        q = subprocess.run(["ffprobe", "-v", "warning", "-show_entries", "stream=codec_name,sample_rate,duration,bit_rate", "-of", "csv", fn + ".m4a"], capture_output=True, text=True)
+        d = subprocess.run(["ffmpeg", "-v", "warning", "-ss", "100", "-i", fn + ".m4a", "-f", "null", "-"], capture_output=True, text=True)
+        print(f"{name} APP {j.stdout.strip()} {j.stderr.strip()[-200:]} | {q.stdout.strip()} {q.stderr.strip()} | problems after a jump: {d.stderr.strip()[-200:]!r}")
 
 
 def soundcloud():
@@ -100,7 +107,7 @@ def soundcloud():
             t = next((t for x in full for t in x["media"]["transcodings"] if t.get("preset") == want and t["format"]["protocol"] == "hls"), None)
             if t and q in ("lofi", "tamer hosny"):
                 c, r = jget(f"{t['url']}?client_id={cid}")
-                print(f"SC {want}: http {c} {str((r or {}).get('url'))[:90]}")
+                print(f"SC {want}: {t['url'][-12:]} http {c} {str((r or {}).get('url'))[:90]}")
                 if r and r.get("url"): safe(assemble, f"SC {want} {q[:4]}", r["url"], {})
         print(f"SC {q}: {len(d)} songs, plain mp3 {sum(any(p == 'progressive' for p, _ in t) for t in tr)}, {kinds}")
 

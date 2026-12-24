@@ -53,10 +53,20 @@ object DeviceExtractor {
                         original = s.audioTrackType == null || s.audioTrackType == AudioTrackType.ORIGINAL
                     )
                 }
-        ) ?: return null
+        )
         // no title: the one from the search list is already cleaned up
-        return if (Net.probeForAudio(pick.url, null, 8000)) Resolver.Resolved(pick.url, pick.ext, StreamPick.DEVICE, null)
-        else null
+        if (pick != null && Net.probeForAudio(pick.url, null, 8000) && !Net.cutAfterFirstMegabyte(pick.url))
+            return Resolver.Resolved(pick.url, pick.ext, StreamPick.DEVICE, null)
+        return inPieces(runCatching { info.hlsUrl }.getOrNull())
+    }
+
+    /** The same sound as the m4a, in pieces YouTube does not cut off. */
+    private fun inPieces(master: String?): Resolver.Resolved? {
+        if (master.isNullOrBlank()) return null
+        val list = Net.getString(master, 8000)?.let { Hls.bestAudio(it, master) } ?: return null
+        if (Net.getString(list, 8000)?.let { Hls.parse(it, list) } == null) return null
+        CrashLog.note("this phone: the plain file is refused, using the song in pieces")
+        return Resolver.Resolved(list, "m4a", StreamPick.DEVICE, null, hls = true)
     }
 
     /** Songs only (no clips, reactions or hour-long mixes), from YouTube Music's catalogue. */

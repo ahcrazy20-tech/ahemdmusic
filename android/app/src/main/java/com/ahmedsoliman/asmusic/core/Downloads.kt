@@ -497,16 +497,10 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         }
 
         val startedAt = System.currentTimeMillis()
-        val bytes = ChunkedDownloader.download(
-            url = resolved.url,
-            target = target,
-            referer = resolved.referer,
-            threads = threads,
-            isCancelled = { taskId in cancelled }
-        ) { p ->
+        val onProgress = fun(p: ChunkedDownloader.Progress) {
             val nowMs = android.os.SystemClock.elapsedRealtime()
             val last = lastEmit[taskId] ?: 0L
-            if (nowMs - last < 600 && !(p.total > 0 && p.done >= p.total)) return@download
+            if (nowMs - last < 600 && !(p.total > 0 && p.done >= p.total)) return
             lastEmit[taskId] = nowMs
             update(taskId) {
                 it.copy(
@@ -517,6 +511,10 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
                 )
             }
         }
+
+        val stop = { taskId in cancelled }
+        val bytes = if (resolved.hls) HlsDownload.download(resolved.url, target, threads, stop, onProgress = onProgress)
+        else ChunkedDownloader.download(resolved.url, target, resolved.referer, threads, stop, onProgress)
 
         if (taskId in cancelled) return true
         if (bytes == null) {
