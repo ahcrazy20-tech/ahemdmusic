@@ -1,0 +1,83 @@
+package com.ahmedsoliman.asmusic.core
+
+import com.ahmedsoliman.asmusic.core.Acts.Act
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActsTest {
+    private fun l(s: String) = Acts.local(s)
+
+    @Test fun `sound and player`() {
+        assertEquals(Act("volume", value = "up"), l("علّي الصوت شوية"))
+        assertEquals(Act("volume", value = "down"), l("ممكن توطي الصوت؟"))
+        assertEquals(Act("volume", n = 40.0), l("خلي الصوت على ٤٠"))
+        assertEquals(Act("eq", value = "BASS"), l("زوّد البيز"))
+        assertEquals(Act("repeat", value = "one"), l("كرر الأغنية دي"))
+        assertEquals(Act("repeat", value = "off"), l("وقف التكرار"))
+        assertEquals(Act("seek", value = "by", n = 30.0), l("قدّم 30 ثانية"))
+        assertEquals(Act("seek", value = "by", n = -60.0), l("رجع دقيقة"))
+        assertEquals(Act("pause"), l("وقف"))
+        assertEquals(Act("next"), l("اللي بعدها"))
+        assertEquals(Act("sleep", n = 30.0), l("اقفل بعد نص ساعة"))
+        assertEquals(Act("karaoke"), l("شيل صوت المطرب"))
+    }
+
+    @Test fun `lists, favourites, singers`() {
+        assertEquals(Act("like"), l("ضيفها في المفضلة"))
+        assertEquals(Act("like", on = false), l("شيلها من المفضلة"))
+        assertEquals(Act("playlist_add", list = "السواقه"), l("ضيف الأغنية دي في قايمة السواقة"))
+        assertEquals(Act("play_playlist", list = "الجيم"), l("شغل قايمة الجيم"))
+        assertEquals(Act("playlist_delete", list = "الجيم"), l("امسح قايمة الجيم"))
+        assertEquals(Act("queue_next", song = "تملي معاك"), l("شغل تملي معاك بعد دي"))
+        assertEquals(Act("follow", artist = "شيرين"), l("تابع شيرين"))
+        assertEquals(Act("quran", value = "الكهف", artist = "المنشاوي"), l("شغل سورة الكهف بصوت المنشاوي"))
+    }
+
+    @Test fun `pages and settings`() {
+        assertEquals(Act("open", value = "settings"), l("افتح الإعدادات"))
+        assertEquals(Act("open", value = "downloads"), l("وديني على التحميلات"))
+        assertEquals(Act("theme", value = "dark"), l("خلي الوضع غامق"))
+        assertEquals(Act("language", value = "en"), l("خلي اللغة انجليزي"))
+        assertEquals(Act("undo"), l("رجّعها"))
+    }
+
+    @Test fun `songs and questions are not orders`() {
+        for (s in listOf("شغل عمرو دياب", "تملي معاك", "افتح قلبك", "حمل تملي معاك", "مين أحسن مطرب؟", "play stop crying your heart out", "وقف الزمن يا حبيبي شوية", "شغل حاجة هادية"))
+            assertNull(s, l(s))
+    }
+
+    @Test fun `several requests in one sentence`() {
+        val (first, rest) = Acts.several("شغل عمرو دياب، وعلّي البيز، واقفل بعد نص ساعة")!!
+        assertEquals("شغل عمرو دياب", first)
+        assertEquals(listOf(Act("eq", value = "BASS"), Act("sleep", n = 30.0)), rest)
+        assertEquals(listOf("شغل عمرو دياب وعلي الحجار"), Acts.split("شغل عمرو دياب وعلي الحجار"))
+        assertEquals(listOf(Act("repeat", value = "one")), Acts.several("turn up the bass and repeat this song")!!.second)
+        // one request with a condition, and one the words can't settle
+        assertNull(Acts.several("طيب حملها على في المكتبه بس شوف لو لو في اغنيه شبهها موجوده قول لي وما تحملهاش وراح شغلها من المكتبه"))
+        assertNull(Acts.several("شغل عمرو دياب وخلي الجو هادي كده"))
+    }
+
+    @Test fun `yes, no, goodbye`() {
+        assertEquals(true, Acts.answer("أيوه"))
+        assertEquals(true, Acts.answer("yes"))
+        assertEquals(false, Acts.answer("لا خلاص"))
+        assertEquals(true, Acts.answer("أيوه، امسح"))
+        assertEquals(false, Acts.answer("لأ، سيبها"))
+        assertNull(Acts.answer("تمام شغل عمرو دياب"))
+        assertNull(Acts.answer("شغل عمرو دياب"))
+        assertTrue(Acts.isBye("خلاص شكرا"))
+        assertFalse(Acts.isBye("شغل خلاص سماح"))
+    }
+
+    @Test fun `the plan of the AI is checked`() {
+        val got = Acts.fromJson(
+            "```json\n{\"actions\":[{\"do\":\"play\",\"artist\":\"عمرو دياب\"},{\"do\":\"format_phone\"},{\"do\":\"sleep\",\"n\":30},{\"do\":\"shuffle\",\"on\":false}]}\n```"
+        )
+        assertEquals(listOf(Act("play", artist = "عمرو دياب"), Act("sleep", n = 30.0), Act("shuffle", on = false)), got)
+        assertNull(Acts.fromJson("sure, done!"))
+        assertTrue(Acts.needsYes(Act("delete_song")) && !Acts.needsYes(Act("pause")))
+    }
+}

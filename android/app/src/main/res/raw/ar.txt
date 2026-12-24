@@ -1302,3 +1302,84 @@ Paste a key first|حط المفتاح الأول
 Last.fm API key|مفتاح Last.fm
 Discogs token|مفتاح Discogs
 TheAudioDB key|مفتاح TheAudioDB
+Playing the playlist "{}"|بشغّل قايمة "{}"
+"{}" is empty|"{}" فاضية
+From the start|من الأول
+Moved to {}|بقينا عند {}
+Repeat is off|التكرار اتقفل
+Repeating the whole list|بكرر القايمة كلها
+Repeating this song|بكرر الأغنية دي
+Speed: {}|السرعة: {}
+What should the playlist be called?|اسم القايمة إيه؟
+Made the playlist "{}"|عملت قايمة "{}"
+"{}" is already in "{}"|"{}" موجودة في "{}" بالفعل
+Added "{}" to "{}"|ضفت "{}" في "{}"
+That song isn't in "{}"|الأغنية دي مش في "{}"
+Removed "{}" from "{}"|شلت "{}" من "{}"
+Renamed to "{}"|بقى اسمها "{}"
+Deleted the playlist "{}"|مسحت قايمة "{}"
+You have no playlist called "{}"|معندكش قايمة اسمها "{}"
+Downloads paused|وقّفت التحميلات
+Downloads are going again|التحميلات كملت
+Finished downloads cleared from the list|شلت التحميلات اللي خلصت من القايمة
+Which singer?|أنهي مطرب؟
+Which song?|أنهي أغنية؟
+Not following {} any more|لغيت متابعة {}
+Opening {}|بفتح {}
+Here you go|اتفضل
+I don't know that page|معرفش الصفحة دي
+I don't know that sound preset|معرفش وضع الصوت ده
+I don't know that look|معرفش الشكل ده
+I don't know that setting|معرفش الإعداد ده
+Sound preset|وضع الصوت
+Changed the look|غيّرت الشكل
+Changed the language|غيّرت اللغة
+Text size changed|غيّرت حجم الخط
+Interface size changed|غيّرت حجم الواجهة
+That's as far as it goes|ده آخره
+Found no station for that|ملقتش محطة كده
+Delete the playlist "{}"?|أمسح قايمة "{}"؟
+Delete "{}" from your phone?|أمسح "{}" من موبايلك؟
+Deleted "{}". It stays in Recently deleted|مسحت "{}". هتلاقيها في المحذوفات
+That song is not in your library yet. Download it first|الأغنية دي لسه مش في مكتبتك. حمّلها الأول
+Changed the volume|غيّرت الصوت
+Volume: {}%|الصوت: {}%
+The phone didn't let me change the volume|الموبايل مرضيش أغيّر الصوت
+"{}" plays next|"{}" هتشتغل بعد دي
+"{}" is in the queue|"{}" بقت في الطابور
+"{}" is online, and what's playing is from your library. Download it first|"{}" أونلاين، واللي شغال من مكتبتك. حمّلها الأول
+"{}" is in your favourites|"{}" بقت في المفضلة
+"{}" is out of your favourites|شلت "{}" من المفضلة
+No connection to the Quran library|مش قادر أوصل لمكتبة القرآن
+I couldn't find that reciter|ملقتش القارئ ده
+I couldn't find that surah|ملقتش السورة دي
+Songs overlap (seconds)|تداخل الأغاني (ثواني)
+Extra loudness|علو زيادة
+No gap between songs|من غير سكوت بين الأغاني
+Same volume for all songs|نفس الصوت لكل الأغاني
+Surround sound|صوت محيطي
+Download on Wi-Fi only|التحميل على الواي فاي بس
+Download at night only|التحميل بالليل بس
+Moving background|خلفية متحركة
+Fix song info by itself|تظبيط بيانات الأغاني لوحده
+Keep songs I replay|حفظ الأغاني اللي بكررها
+Colors from the cover|ألوان من الغلاف
+Colors from the phone|ألوان من الموبايل
+On|شغال
+OK, I left it as it is|تمام، سبتها زي ما هي
+Put it back as it was|رجّعتها زي ما كانت
+There is nothing to take back|مفيش حاجة أرجّعها
+Yes, delete|أيوه، امسح
+No, leave it|لأ، سيبها
+Undo|رجّعها
+End the conversation|اقفل المحادثة
+I'm listening. Say "that's all" to finish|بسمعك. قول "خلاص" لما تخلص
+Tap to interrupt|دوس عشان تقاطعني
+Turn up the bass and repeat this song|علّي البيز وكرر الأغنية دي
+Control the whole app: play, download, playlists, sound, settings. You can ask for several things at once.|اتحكم في البرنامج كله: تشغيل وتحميل وقوايم وصوت وإعدادات. وممكن تطلب كذا حاجة مرة واحدة.
+This phone has no speech service|الموبايل ده مفيهوش خدمة كلام
+The microphone is busy. Try again|المايك مشغول. جرّب تاني
+Tarab needs the microphone permission for this|طرب محتاج إذن المايك عشان يسمعك
+Speech needs a connection. Check the internet|الكلام محتاج نت. اتأكد من الاتصال
+The phone couldn't hear you this time. Try again|الموبايل مسمعكش المرة دي. جرّب تاني
+Your phone has no Arabic voice, so I only write. You can add one in the phone's text-to-speech settings|موبايلك مفيهوش صوت عربي، فهرد كتابة بس. تقدر تضيفه من إعدادات تحويل النص لكلام في الموبايل

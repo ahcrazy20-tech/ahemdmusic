@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.AskTarab
 import com.ahmedsoliman.asmusic.core.SearchResult
+import com.ahmedsoliman.asmusic.core.Talk
 
 /** "Ask Tarab": say or type anything about music, in Arabic or English. */
 @Composable
@@ -62,6 +63,48 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
         res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { send(it) }
     }
 
+    // "open the settings": the chat steps aside for the page
+    val going by com.ahmedsoliman.asmusic.core.AppNav.go.collectAsState()
+    LaunchedEffect(going) { if (going != null) onClose() }
+
+    val talk by Talk.state.collectAsState()
+    val heard by Talk.heard.collectAsState()
+    val talkNote by Talk.note.collectAsState()
+    val waiting by AskTarab.waiting.collectAsState()
+    val canUndo by AskTarab.canUndo.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Talk.finish() } }
+    androidx.compose.runtime.DisposableEffect(talk != Talk.State.OFF) {
+        view.keepScreenOn = talk != Talk.State.OFF
+        onDispose { view.keepScreenOn = false }
+    }
+    // the microphone must not stay open behind another app
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { Talk.stop() }
+
+    fun dictate() {
+        runCatching {
+            mic.launch(
+                android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
+            )
+        }
+    }
+    val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { ok -> if (ok) Talk.start(app) else dictate() }
+    fun talkNow() {
+        val allowed = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        when {
+            !Talk.available(ctx) -> dictate()
+            allowed -> Talk.start(app)
+            else -> micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     FullSheet("Ask Tarab", onClose) {
         Column(Modifier.fillMaxSize().imePadding()) {
             LazyColumn(
@@ -73,7 +116,7 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                         GlowIcon(AsIcons.Sparkles)
                         Text("Ask for anything", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Play, download, make a playlist, stop after a while, or ask about a song.",
+                            "Control the whole app: play, download, playlists, sound, settings. You can ask for several things at once.",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
                         )
@@ -89,7 +132,25 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                     }
                 }
             }
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (talkNote.isNotEmpty()) Text(
+                talkNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+            if (talk != Talk.State.OFF) TalkBar(talk, heard)
+            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (waiting.isNotEmpty()) items(listOf("Yes, delete", "No, leave it")) { a ->
+                    Text(
+                        a, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.bounceClick(enabled = busy == null) { send(com.ahmedsoliman.asmusic.core.tr(a)) }
+                            .glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+                if (canUndo && busy == null && waiting.isEmpty()) item(key = "undo") {
+                    Text(
+                        "Undo", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.bounceClick { send(com.ahmedsoliman.asmusic.core.tr("Undo")) }.glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
                 items(IDEAS) { idea ->
                     Text(
                         idea, style = MaterialTheme.typography.labelLarge,
@@ -107,16 +168,10 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                     keyboardActions = KeyboardActions(onSend = { send(text) }),
                     modifier = Modifier.weight(1f)
                 )
-                if (text.isBlank()) IconButton(onClick = {
-                    runCatching {
-                        mic.launch(
-                            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
-                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
-                        )
-                    }
-                }) { Icon(AsIcons.Mic, contentDescription = "Speak", tint = MaterialTheme.colorScheme.primary) }
+                if (text.isBlank()) IconButton(onClick = { if (talk == Talk.State.OFF) talkNow() else Talk.stop() }) {
+                    if (talk == Talk.State.OFF) Icon(AsIcons.Mic, contentDescription = "Speak", tint = MaterialTheme.colorScheme.primary)
+                    else Icon(AsIcons.Close, contentDescription = "End the conversation", tint = MaterialTheme.colorScheme.primary)
+                }
                 else IconButton(onClick = { send(text) }, enabled = busy == null) {
                     Icon(AsIcons.Arrow, contentDescription = "Go", tint = MaterialTheme.colorScheme.primary)
                 }
@@ -127,8 +182,31 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
 
 private val IDEAS = listOf(
     "Play something calm", "Something like this song", "What's playing?", "Make a playlist for the road",
-    "Stop after half an hour", "What is my taste?", "Download this song"
+    "Stop after half an hour", "Turn up the bass and repeat this song", "What is my taste?", "Download this song"
 )
+
+/** What the conversation is doing, and the words as they are heard. Tap it to cut an answer short. */
+@Composable
+private fun TalkBar(state: Talk.State, heard: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).bounceClick { Talk.interrupt() }.glass(RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (state == Talk.State.THINKING) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        else Icon(if (state == Talk.State.LISTENING) AsIcons.Mic else AsIcons.Speaker, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                when (state) {
+                    Talk.State.LISTENING -> "I'm listening. Say \"that's all\" to finish"
+                    Talk.State.THINKING -> "Thinking…"
+                    else -> "Tap to interrupt"
+                },
+                style = MaterialTheme.typography.labelLarge
+            )
+            if (heard.isNotBlank()) RawText(heard, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
 
 @Composable
 private fun Bubble(app: AsMusicApp, m: AskTarab.Msg) {

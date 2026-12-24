@@ -1226,6 +1226,11 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         startPlaybackService()
     }
 
+    /** Pause whatever the state is, also while the phone is holding the sound back for a moment. */
+    fun pause() { pausedByInterruption = false; pauseOutput() }
+
+    fun resume() { if (!_isPlaying.value) toggle() }
+
     fun toggle() {
         pausedByInterruption = false
         if (casting) { cast?.toggle(); return }
@@ -1267,6 +1272,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         _position.value = ms
     }
 
+    fun setShuffle(on: Boolean) { if (_shuffle.value != on) toggleShuffle() }
+
     fun toggleShuffle() {
         _shuffle.value = !_shuffle.value
         player.shuffleModeEnabled = _shuffle.value
@@ -1285,12 +1292,16 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (casting) cast?.reload(_position.value, _isPlaying.value)
     }
 
-    fun cycleRepeat() {
-        _repeat.value = when (_repeat.value) {
+    fun cycleRepeat() = setRepeat(
+        when (_repeat.value) {
             RepeatMode.OFF -> RepeatMode.ALL
             RepeatMode.ALL -> RepeatMode.ONE
             RepeatMode.ONE -> RepeatMode.OFF
         }
+    )
+
+    fun setRepeat(mode: RepeatMode) {
+        _repeat.value = mode
         applyRepeatToPlayer()
         cast?.takeIf { casting }?.setRepeat(_repeat.value)
         com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
@@ -1320,9 +1331,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             2.0f -> 0.75f
             else -> 1.0f
         }
-        _speed.value = next
-        player.setPlaybackSpeed(next)
-        if (casting) cast?.setSpeed(next)
+        setSpeed(next)
+    }
+
+    fun setSpeed(v: Float) {
+        val to = v.coerceIn(0.5f, 2f)
+        _speed.value = to
+        player.setPlaybackSpeed(to)
+        if (casting) cast?.setSpeed(to)
     }
 
     /** Jump straight to a position in the current (local) queue. */
