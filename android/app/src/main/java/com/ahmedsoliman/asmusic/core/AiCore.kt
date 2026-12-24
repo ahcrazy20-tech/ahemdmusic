@@ -180,6 +180,10 @@ class AiCore(ctx: Context) {
     fun quick(system: String, user: String, maxTokens: Int): String? =
         ask(chosen(buildChain()), system, user, 0.1, maxTokens, gapMs = 3_500, budgetMs = 10_000).text
 
+    /** One round of [Agent]: an answer in JSON from a model that may think a little first. */
+    fun reason(system: String, user: String): String? =
+        ask(chosen(buildChain()), system, user, 0.1, 900, gapMs = 5_000, budgetMs = 16_000, reason = true).text
+
     /** One yes/no or pick-one round with Google's decision model ([Decide]). null = couldn't ask, or no clear answer. */
     fun decide(body: String): Decide.Verdict? {
         val key = _geminiKey.value
@@ -201,7 +205,7 @@ class AiCore(ctx: Context) {
      * more instead of failing, so after [gapMs] of silence the next one is asked as well and
      * the first answer wins. Waiting for each in turn used to spend all the time on two.
      */
-    private fun ask(chain: List<Attempt>, system: String, user: String, temp: Double, maxTokens: Int, gapMs: Long, budgetMs: Long): Outcome {
+    private fun ask(chain: List<Attempt>, system: String, user: String, temp: Double, maxTokens: Int, gapMs: Long, budgetMs: Long, reason: Boolean = false): Outcome {
         val began = System.currentTimeMillis()
         var last = Outcome(null, 0)
         var todo = chain
@@ -215,8 +219,8 @@ class AiCore(ctx: Context) {
                 val o = when {
                     a.provider in refused -> Outcome(null, 401, keyRejected = true)   // rotating models can't fix a bad key
                     a.provider == AiProvider.APINEX -> callApinex(a, system, user, temp, maxTokens, left.toInt())
-                    a.provider == AiProvider.GROQ -> callGroq(a, system, user, temp, maxTokens, left.toInt())
-                    a.provider == AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, left.toInt())
+                    a.provider == AiProvider.GROQ -> callGroq(a, system, user, temp, maxTokens, left.toInt(), reason)
+                    a.provider == AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, left.toInt(), reason)
                     else -> Outcome(null, 0)
                 }
                 if (o.keyRejected) refused.add(a.provider)
@@ -266,12 +270,13 @@ class AiCore(ctx: Context) {
     private fun callApinex(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome =
         callOpenAi("https://api.apinex.bond/v1", a, system, user, timeoutMs) { it.put("temperature", temp).put("max_tokens", maxTokens) }
 
-    private fun callGroq(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
+    private fun callGroq(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int, reason: Boolean): Outcome {
         // room for the model's own thinking on top of the answer
         fun JSONObject.basics() = put("max_completion_tokens", maxTokens + 1024)
         val r = callOpenAi(GROQ, a, system, user, timeoutMs) { o ->
             o.basics().put("temperature", temp)
-            AiModels.groqEffort(a.model)?.let { o.put("reasoning_effort", it) }
+            AiModels.groqEffort(a.model, reason)?.let { o.put("reasoning_effort", it) }
+            if (reason) o.put("response_format", JSONObject().put("type", "json_object"))
             if ("gpt-oss" in a.model) o.put("include_reasoning", false)
         }
         // a future model may refuse one of these options: ask once more without them
@@ -316,13 +321,14 @@ class AiCore(ctx: Context) {
         return Outcome(text?.ifBlank { null }, status, why = j.optJSONObject("error")?.optString("message")?.take(120)?.ifBlank { null })
     }
 
-    private fun callGemini(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
+    private fun callGemini(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int, reason: Boolean): Outcome {
         fun body(plain: Boolean): String {
             // room for the model's own thinking on top of the answer (see AiModels.thinking)
             val config = JSONObject().put("maxOutputTokens", maxTokens + 2048)
             if (!plain) {
                 config.put("temperature", temp)
-                AiModels.thinking(a.model)?.let { config.put("thinkingConfig", JSONObject().put("thinkingLevel", it)) }
+                if (reason) config.put("responseMimeType", "application/json")
+                AiModels.thinking(a.model, reason)?.let { config.put("thinkingConfig", JSONObject().put("thinkingLevel", it)) }
             }
             return JSONObject()
                 .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))

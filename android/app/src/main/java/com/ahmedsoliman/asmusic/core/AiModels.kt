@@ -31,8 +31,8 @@ object AiModels {
     }
 
     /** `reasoning_effort` for a Groq model: as little as it accepts, null = it has no such option. */
-    fun groqEffort(model: String): String? = when {
-        "gpt-oss" in model -> "low"
+    fun groqEffort(model: String, reason: Boolean = false): String? = when {
+        "gpt-oss" in model -> if (reason) "medium" else "low"
         "qwen3" in model -> "none"
         else -> null
     }
@@ -68,9 +68,9 @@ object AiModels {
      * How little a model may think. Song lists and short answers need no long reasoning,
      * and thinking is paid from the same allowance as the answer: a tight one came back empty.
      */
-    fun thinking(model: String): String? = when {
+    fun thinking(model: String, reason: Boolean = false): String? = when {
         model.startsWith("gemini-2") || model.startsWith("gemma") -> null
-        model == "gemini-helium" || "flash-lite" in model || model == "gemini-3.6-flash" -> "minimal"
+        model == "gemini-helium" || "flash-lite" in model || model == "gemini-3.6-flash" -> if (reason) "low" else "minimal"
         else -> "low"
     }
 

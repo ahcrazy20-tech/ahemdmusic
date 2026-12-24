@@ -107,7 +107,9 @@ object Smart {
 
         if (ai.isConfigured()) {
             onNote("Asking the DJ…")
-            val catalog = songs.take(120).mapIndexed { i, s -> "$i. ${s.artist} — ${s.title}" }
+            // the favourites of a big library, and some of everything else
+            val pool = if (songs.size <= 150) songs else songs.sortedByDescending { counts[it.id] ?: 0 }.let { it.take(80) + it.drop(80).shuffled().take(70) }
+            val catalog = pool.mapIndexed { i, s -> "$i. ${s.artist} — ${s.title}" }
                 .joinToString("\n")
             val reply = ai.chat(
                 system = "You are a music DJ. From the numbered library you are given, choose 15-25 tracks " +
@@ -121,7 +123,7 @@ object Smart {
             )
             val picked = reply?.let { r ->
                 Regex("\\d+").findAll(r).mapNotNull { it.value.toIntOrNull() }
-                    .filter { it in songs.indices }.distinct().map { songs[it] }.toList()
+                    .filter { it in pool.indices }.distinct().map { pool[it] }.toList()
             } ?: emptyList()
             if (picked.size >= 5) {
                 onNote("DJ set ready · ${picked.size} tracks")
@@ -168,13 +170,14 @@ object AiPlaylist {
         ai: AiCore,
         downloads: DownloadCenter?,
         fillGaps: Boolean,
+        wanted: String = "",
         onStage: (String) -> Unit
     ): Result {
         onStage("Choosing from your library…")
         val picks = Smart.dj(request, library, ai)
 
         onStage("Naming it…")
-        val name = (if (ai.isConfigured()) ai.chat(
+        val name = wanted.trim().take(40).ifBlank { null } ?: (if (ai.isConfigured()) ai.chat(
             system = "Reply with ONLY a playlist name, 2-4 words, no quotes, no emoji, no explanation.",
             user = "Playlist for: $request",
             temperature = 0.9,
@@ -188,7 +191,9 @@ object AiPlaylist {
         if (picks.isEmpty() && !fillGaps) {
             return Result(name, 0, 0, "Nothing in your library fits that — try \"hunt songs I don't have\"")
         }
-        val playlist = library.createPlaylist(name)
+        // never a second list with the same name: an empty one is filled, a full one gets a number beside it
+        val taken = AppControl.sameName(library, name)
+        val playlist = taken.firstOrNull { it.songIds.isEmpty() } ?: library.createPlaylist(if (taken.isEmpty()) name else "$name ${taken.size + 1}")
         picks.forEach { library.addToPlaylist(it, playlist) }
 
         var queued = 0
@@ -209,9 +214,9 @@ object AiPlaylist {
         }
 
         val note = buildString {
-            append("\"$name\" created with ${picks.size} songs")
+            append("\"${playlist.name}\" created with ${picks.size} songs")
             if (queued > 0) append(" · $queued more downloading into it")
         }
-        return Result(name, picks.size, queued, note)
+        return Result(playlist.name, picks.size, queued, note)
     }
 }

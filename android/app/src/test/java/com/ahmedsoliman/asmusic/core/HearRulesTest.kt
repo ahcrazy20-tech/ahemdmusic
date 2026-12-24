@@ -46,4 +46,10 @@ class HearRulesTest {
         assertEquals("أول", HearRules.bestGuess(listOf("أول", "تاني")) { false })
         assertEquals("", HearRules.bestGuess(emptyList()) { true })
     }
+
+    @Test fun `music in the room is not a request`() {
+        for (t in listOf("موسيقى", "[موسيقى]", "(موسيقى هادئة)", "Music."))
+            assertEquals(t, "", HearRules.fromGemini("""{"steps":[{"type":"model_output","content":[{"type":"text","text":"$t"}]}]}"""))
+        assertEquals("شغل موسيقى هادية", HearRules.fromWhisper("""{"text":"شغل موسيقى هادية"}"""))
+    }
 }

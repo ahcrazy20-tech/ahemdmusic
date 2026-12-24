@@ -82,7 +82,8 @@ object Talk {
         val t = ++turn
         _heard.value = ""
         _state.value = State.LISTENING
-        DjVoice.onDuck(0.08f)       // the microphone hears the music too
+        // silent, not just low: the singer's words were taken for a request
+        DjVoice.onDuck(0f)
         ears?.destroy(); ears = null
         if (Ears.ready(a)) hear(a, t) else phoneListen(a, t)
     }
@@ -98,6 +99,7 @@ object Talk {
             when (take) {
                 is Ears.Take.Sound -> {
                     _state.value = State.THINKING
+                    DjVoice.onDuck(0.2f)
                     val text = withContext(Dispatchers.IO) { Ears.understand(a, take.wav) }
                     if (t != turn) return@launch
                     if (text != null) return@launch understood(text)

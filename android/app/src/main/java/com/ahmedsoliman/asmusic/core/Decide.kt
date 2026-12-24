@@ -12,13 +12,14 @@ import org.json.JSONObject
 object Decide {
 
     const val MODEL = "gemini-decision-2"
-    private const val SURE = 0.8
+    private const val SURE = 0.85
 
     /** [act] null = not settled here. */
     data class Verdict(val act: Act?)
 
     private const val QUESTION = "question"
     private const val NAMED = "named"
+    private const val UNCLEAR = "unclear"
     private const val OTHER = "other"
 
     private val OPTIONS: Map<String, Pair<String, Act?>> = LinkedHashMap<String, Pair<String, Act?>>().apply {
@@ -46,7 +47,6 @@ object Decide {
         o("dark", "Dark look", Act("theme", value = "dark")); o("light", "Light look", Act("theme", value = "light"))
         o("arabic", "Change the app to Arabic", Act("language", value = "ar")); o("english", "Change the app to English", Act("language", value = "en"))
         o("text_up", "Bigger letters", Act("text_size", value = "up")); o("text_down", "Smaller letters", Act("text_size", value = "down"))
-        o("undo", "Take back the last change", Act("undo"))
         listOf(
             "crossfade" to "songs blend into each other", "smart_mix" to "smart mixing between songs", "gapless" to "no gap between songs",
             "same_volume" to "all songs equally loud", "surround" to "surround sound", "wifi_only" to "download on Wi-Fi only",
@@ -65,6 +65,7 @@ object Decide {
         ).forEach { (id, what) -> o("open_" + id.replace(':', '_'), "Open a page: $what", Act("open", value = id)) }
         o(QUESTION, "They ask something about music or a singer and want an answer in words, or just chat", Act("ask"))
         o(NAMED, "They name a song, a singer, a mood, a playlist, a station or a surah, to play, download, add or delete it", null)
+        o(UNCLEAR, "The words make no sense as something to ask a music app: misheard speech, song lyrics, other people talking", null)
         o(OTHER, "Anything else, unclear, or it needs an exact number or time", null)
     }
 
