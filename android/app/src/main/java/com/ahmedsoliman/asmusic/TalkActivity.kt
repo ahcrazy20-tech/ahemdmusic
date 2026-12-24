@@ -50,7 +50,7 @@ class TalkActivity : ComponentActivity() {
             LaunchedEffect(going) { if (going != null) openApp() }
             LanguageScope(lang) {
                 AsMusicTheme(accent, ThemeMode.from(mode), dynamic, null) {
-                    TalkCard(app, onTalk = { begin() }, onOpenApp = { openApp() }, onClose = { finish() })
+                    TalkCard(app, onTalk = { begin() }, onOpenApp = { openApp() }, onClose = { Talk.stop(); finish() })
                 }
             }
         }
