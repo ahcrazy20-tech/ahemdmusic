@@ -41,4 +41,11 @@ class AiModelsTest {
         assertEquals(listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "new/model-9"), got)
         assertEquals("none", AiModels.groqEffort("qwen/qwen3.8-27b"))
     }
+
+    @Test fun `strong Gemini models are kept for questions, unless picked`() {
+        assertTrue(AiModels.scarce("gemini-helium", AiModels.AUTO))
+        assertTrue(!AiModels.scarce("gemini-3.5-flash-lite", AiModels.AUTO))
+        assertTrue(!AiModels.scarce("gemini-helium", "gemini-helium"))
+        assertTrue(!AiModels.scarce("openai/gpt-oss-120b", AiModels.AUTO))
+    }
 }

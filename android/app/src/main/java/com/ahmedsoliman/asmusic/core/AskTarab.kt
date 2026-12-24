@@ -25,6 +25,11 @@ object AskTarab {
     private val _waiting = MutableStateFlow<List<Acts.Act>>(emptyList())
     val waiting: StateFlow<List<Acts.Act>> = _waiting
 
+    /** "Did you mean…?": [act] is done when it is chosen; without one the label is a request of its own. [asSaid] = also what "no" means. */
+    data class Option(val label: String, val act: Acts.Act? = null, val asSaid: Boolean = false)
+    private val _options = MutableStateFlow<List<Option>>(emptyList())
+    val options: StateFlow<List<Option>> = _options
+
     /** Takes back what the last request changed, newest change first. */
     private var undo: List<() -> Unit> = emptyList()
     private val _canUndo = MutableStateFlow(false)
@@ -39,7 +44,7 @@ object AskTarab {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("ask tarab"))
 
     private fun say(m: Msg) { _chat.value = (_chat.value + m).takeLast(60) }
-    fun clear() { _chat.value = emptyList(); _waiting.value = emptyList() }
+    fun clear() { _chat.value = emptyList(); _waiting.value = emptyList(); _options.value = emptyList() }
 
     /** [onReply] gets the answer as shown, for reading it aloud. False = still busy with the last one. */
     fun ask(app: AsMusicApp, text: String, onReply: (Msg) -> Unit = {}): Boolean {
@@ -74,6 +79,18 @@ object AskTarab {
                 null -> {}      // they moved on, and that is not a yes
             }
         }
+        if (_options.value.isNotEmpty()) {
+            val opts = _options.value
+            _options.value = emptyList()
+            val i = NameGuess.pick(q, opts.map { it.label })
+            val o = opts.getOrNull(i) ?: when (Acts.answer(q)) {
+                true -> opts.first()
+                false -> opts.firstOrNull { it.asSaid } ?: return Msg(false, "OK, say it again in other words")
+                null -> null        // a new request
+            }
+            // asked once is enough: from here on no second question
+            if (o != null) return if (o.act != null) perform(app, listOf(o.act), q, asked = true) else single(app, o.label, asked = true)
+        }
         // several plain requests in one sentence: no AI needed
         Acts.several(q)?.let { (first, rest) ->
             val head = Acts.local(first)
@@ -81,16 +98,16 @@ object AskTarab {
             val before = undo
             val m = single(app, first)
             // a question first ("delete it?") must be answered before anything else happens
-            return if (_waiting.value.isNotEmpty()) m else merge(m, perform(app, rest, q, keepUndo = undo !== before))
+            return if (_waiting.value.isNotEmpty() || _options.value.isNotEmpty()) m else merge(m, perform(app, rest, q, keepUndo = undo !== before))
         }
         return single(app, q)
     }
 
     /** [ai] = false: the AI was already asked and didn't answer, so the words alone decide. */
-    private suspend fun single(app: AsMusicApp, q: String, ai: Boolean = true): Msg {
+    private suspend fun single(app: AsMusicApp, q: String, ai: Boolean = true, asked: Boolean = false): Msg {
         val now = app.player.current.value
         fun mixed(how: AskRules.How = AskRules.How()) = ai && !how.check && app.ai.isConfigured() && Acts.split(q).size > 1
-        Acts.local(q)?.let { return if (mixed()) plan(app, q) else perform(app, listOf(it), q) }
+        Acts.local(q)?.let { return if (mixed()) plan(app, q, asked) else perform(app, listOf(it), q, asked = asked) }
         return when (val a = AskRules.parse(q)) {
             Ask.WhatIsThis ->
                 if (now == null) Msg(false, "Nothing playing")
@@ -108,43 +125,81 @@ object AskTarab {
             else -> {
                 val local = CommandWords.parse(q)
                 // a song they own needs no AI and no internet
-                val mine = if (local.kind == CommandWords.Kind.SEARCH) withContext(Dispatchers.IO) { VoiceAssistant.owned(app, local.query) } else null
-                if (mine != null) {
+                val search = local.kind == CommandWords.Kind.SEARCH
+                val fits = if (search) withContext(Dispatchers.IO) { VoiceAssistant.ownedAll(app, local.query) } else emptyList()
+                val mine = fits.firstOrNull()
+                if (fits.size > 1 && !asked) {
+                    _options.value = fits.take(3).map { Option("${it.title} · ${it.artist}", Acts.Act("play_owned", value = it.id)) }
+                    Msg(false, tr("You have more than one song with this name. Which one?") + "\n" + fits.take(3).joinToString("\n") { it.artist })
+                } else if (mine != null) {
                     VoiceAssistant.playOwned(app, mine)
                     Msg(false, "Playing \"${mine.title}\" from your library")
-                } else if (ai) plan(app, q)
+                } else if (search && ai && !mixed() && withContext(Dispatchers.IO) { singer(app, local.query) }) {
+                    // only a singer's name: that needs no AI either
+                    perform(app, listOf(Acts.Act("play", artist = local.query)), q, asked = asked)
+                } else if (ai) (if (mixed()) null else decide(app, q)) ?: plan(app, q, asked)
                 else { _busy.value = "Searching…"; command(app, local) }
             }
         }
     }
 
+    /** A singer they have, a well-known one, or one letter away from either. */
+    private fun singer(app: AsMusicApp, name: String): Boolean {
+        val mine = Ears.singers(app)
+        return NameGuess.known(name, mine) || NameGuess.near(name, mine, most = 1) != null
+    }
+
+    /** Google's decision model picks one of our plain actions. null = it needs the writing AI. */
+    private suspend fun decide(app: AsMusicApp, q: String): Msg? {
+        if (!Decide.worthAsking(q)) return null
+        val now = app.player.current.value
+        val act = withContext(Dispatchers.IO) {
+            app.ai.decide(Decide.body(q, now?.let { "${it.title} by ${it.artist}" }.orEmpty()))
+        }?.act ?: return null
+        return if (act.name == "ask") question(app, q) else perform(app, listOf(act), q)
+    }
+
     /** The AI turns the sentence into actions; without it (or when it is slow) the words decide. */
-    private suspend fun plan(app: AsMusicApp, q: String): Msg {
+    private suspend fun plan(app: AsMusicApp, q: String, asked: Boolean = false): Msg {
         val now = app.player.current.value
         if (app.ai.isConfigured()) {
             val reply = withContext(Dispatchers.IO) {
                 app.ai.quick(
-                    Acts.prompt(app.library.playlists.value.map { it.name }),
+                    Acts.prompt(app.library.playlists.value.map { it.name }, Ears.singers(app)),
                     (if (now != null) "Playing now: ${now.title} by ${now.artist}\n" else "") + history(4) + "\nUser: " + q, maxTokens = 500
                 )
             }
             val acts = reply?.let { Acts.fromJson(it) }
-            if (!acts.isNullOrEmpty()) return if (acts.all { it.name == "ask" }) question(app, q) else perform(app, acts.filter { it.name != "ask" }, q)
+            if (!acts.isNullOrEmpty()) return if (acts.all { it.name == "ask" }) question(app, q) else perform(app, acts.filter { it.name != "ask" }, q, asked = asked)
         }
-        return single(app, q, ai = false)
+        return single(app, q, ai = false, asked = asked)
     }
 
     private suspend fun command(app: AsMusicApp, c: CommandWords.Command): Msg =
         Msg(false, withContext(Dispatchers.IO) { VoiceAssistant.execute(app, c) { block -> scope.launch { block() } } })
 
     /** Carries out [acts] in order. Deletions wait for a yes unless [sure]. */
-    private suspend fun perform(app: AsMusicApp, acts: List<Acts.Act>, q: String, sure: Boolean = false, keepUndo: Boolean = false): Msg {
+    private suspend fun perform(app: AsMusicApp, acts: List<Acts.Act>, q: String, sure: Boolean = false, keepUndo: Boolean = false, asked: Boolean = false): Msg {
         val undos = ArrayList<() -> Unit>()
         if (keepUndo) undos.addAll(undo)
         val later = ArrayList<Acts.Act>()
         val questions = ArrayList<String>()
         var out: Msg? = null
-        for (a in acts) {
+        for (said in acts) {
+            if (said.name == "clarify") {
+                if (asked || said.options.size < 2 || acts.size > 1) continue
+                _options.value = said.options.map { Option(it) }
+                out = merge(out, Msg(false, said.value.ifBlank { tr("Which one do you mean?") } + "\n" + said.options.joinToString("\n")))
+                continue
+            }
+            val a = if (asked) said else when (val g = heardName(app, said)) {
+                null -> said
+                else -> if (g.fixed != null) said.copy(artist = g.fixed) else {
+                    _options.value = g.ask.map { Option(it, said.copy(artist = it)) } + Option(said.artist, said, asSaid = true)
+                    out = merge(out, Msg(false, if (g.ask.size > 1) "Did you mean \"${g.ask[0]}\" or \"${g.ask[1]}\"?" else "Did you mean \"${g.ask[0]}\"?"))
+                    continue
+                }
+            }
             if (a.name == "undo") {
                 val had = undo.isNotEmpty()
                 takeBack()
@@ -169,6 +224,13 @@ object AskTarab {
         return out ?: Msg(false, "I didn't catch that")
     }
 
+    /** A singer's name that was probably misheard, or null when it is fine. */
+    private suspend fun heardName(app: AsMusicApp, a: Acts.Act): NameGuess.Guess? =
+        if (a.artist.isBlank() || a.name !in ABOUT_SINGERS) null
+        else withContext(Dispatchers.IO) { NameGuess.near(a.artist, Ears.singers(app)) }
+
+    private val ABOUT_SINGERS = setOf("play", "download", "play_latest", "download_latest", "latest_info", "follow", "artist_page", "queue_next", "queue_add")
+
     /** The actions that find music. */
     private suspend fun music(app: AsMusicApp, a: Acts.Act, q: String): Msg {
         val what = "${a.artist} ${a.song}".trim()
@@ -181,6 +243,8 @@ object AskTarab {
                     query = what.ifBlank { a.value }, heard = q
                 ))
             }
+            "play_owned" -> app.library.song(a.value)?.let { VoiceAssistant.playOwned(app, it); Msg(false, "Playing \"${it.title}\" from your library") }
+                ?: Msg(false, "I didn't catch that")
             "download" -> {
                 val how = AskRules.How(check = a.value == "check", play = a.value == "check", anyway = a.value == "anyway")
                 val now = app.player.current.value
@@ -334,7 +398,7 @@ object AskTarab {
                     "If songs would help, end with one line per song in the form ♪ Title - Artist (real songs only, at most 5).",
                 user = (if (now != null) "Playing now: ${now.title} by ${now.artist}\n" else "") +
                     facts + TasteStore.digest().take(500) + "\n" + history(6) + "\nUser: " + q,
-                temperature = 0.6, maxTokens = 500
+                temperature = 0.6, maxTokens = 500, strong = true
             )
         }?.trim()
         if (reply.isNullOrBlank()) return Msg(false, "The AI didn't answer. Try again in a moment.")

@@ -18,6 +18,10 @@ object VoiceAssistant {
     fun owned(app: com.ahmedsoliman.asmusic.AsMusicApp, query: String): Song? =
         LibraryFind.find(query, app.library.songs.value, { it.title }, { it.artist })
 
+    /** Songs of that name by different singers, one each; a single one when there is nothing to choose. */
+    fun ownedAll(app: com.ahmedsoliman.asmusic.AsMusicApp, query: String): List<Song> =
+        LibraryFind.findAll(query, app.library.songs.value, { it.title }, { it.artist }).distinctBy { NameGuess.person(it.artist) }
+
     /**
      * Blocking when the AI is used (10 seconds at most). [context] = what is playing and the
      * last lines said, so "it" and "the other one" mean something.

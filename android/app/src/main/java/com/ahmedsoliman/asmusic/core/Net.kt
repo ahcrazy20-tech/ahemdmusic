@@ -109,16 +109,34 @@ object Net {
         referer: String? = null,
         headers: Map<String, String> = emptyMap(),
         onFail: (Throwable) -> Unit = {}
+    ): Pair<Int, String?> = post(url, body.toByteArray(Charsets.UTF_8), "application/json", timeoutMs, referer, headers, onFail)
+
+    /** A form with one file in it, the way speech services take sound. */
+    fun postForm(
+        url: String, fields: Map<String, String>, fileField: String, fileName: String, mime: String, file: ByteArray,
+        timeoutMs: Int, headers: Map<String, String> = emptyMap()
+    ): Pair<Int, String?> {
+        val edge = "----tarab" + System.nanoTime()
+        val out = java.io.ByteArrayOutputStream(file.size + 2048)
+        fun line(s: String) = out.write((s + "\r\n").toByteArray(Charsets.UTF_8))
+        fields.forEach { (k, v) -> line("--$edge"); line("Content-Disposition: form-data; name=\"$k\""); line(""); line(v) }
+        line("--$edge"); line("Content-Disposition: form-data; name=\"$fileField\"; filename=\"$fileName\""); line("Content-Type: $mime"); line("")
+        out.write(file); line(""); line("--$edge--")
+        return post(url, out.toByteArray(), "multipart/form-data; boundary=$edge", timeoutMs, null, headers) {}
+    }
+
+    private fun post(
+        url: String, body: ByteArray, type: String, timeoutMs: Int, referer: String?, headers: Map<String, String>, onFail: (Throwable) -> Unit
     ): Pair<Int, String?> {
         var c: HttpURLConnection? = null
         return try {
             c = open(url, timeoutMs, referer)
             c.requestMethod = "POST"
             c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Content-Type", type)
             c.setRequestProperty("Accept", "application/json, */*")
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            c.outputStream.use { it.write(body) }
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
             code to stream?.bufferedReader()?.use { it.readText() }

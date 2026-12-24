@@ -298,6 +298,19 @@ fun SettingsScreen(app: AsMusicApp) {
                 SettingText("Auto-failover", "Switches model when one fails.", Modifier.weight(1f))
                 Switch(checked = autoFailover, onCheckedChange = { app.ai.setAutoFailover(it) })
             }
+            val cloudEars by app.prefs.cloudEars.collectAsState()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingText(
+                    "Hear me with Google's speech model",
+                    "Understands Egyptian Arabic and the names in your library better. Needs a Gemini key. What you say, with names from your library, goes to Google (or Groq), and Google may use it to improve its services. Off = the phone's own speech service.",
+                    Modifier.weight(1f)
+                )
+                Switch(checked = cloudEars, onCheckedChange = { app.prefs.setCloudEars(it) })
+            }
 
             Button(
                 onClick = {

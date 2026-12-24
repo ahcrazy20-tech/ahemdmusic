@@ -11,14 +11,20 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.ahmedsoliman.asmusic.AsMusicApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
  * A spoken conversation with "Ask Tarab": listen, do it, say the answer, listen again,
- * until the person says "خلاص", stays quiet twice, or closes it. Uses the phone's own
- * speech service and voice, and turns the music down meanwhile. Main thread only.
+ * until the person says "خلاص", stays quiet twice, or closes it. Uses the phone's
+ * voice, turns the music down meanwhile, and hears with [Ears] (Google's speech model) or,
+ * without a key or connection, with the phone's own speech service. Main thread only.
  */
 object Talk {
 
@@ -42,8 +48,12 @@ object Talk {
     /** Grows with every start and stop, so a late callback of an old turn is ignored. */
     private var turn = 0
     private var lastWords = false
+    /** Tapped while talking: that was all, don't wait for the pause. */
+    @Volatile private var saidAll = false
+    @Volatile private var hearing = 0
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("talk"))
 
-    fun available(ctx: Context) = SpeechRecognizer.isRecognitionAvailable(ctx)
+    fun available(ctx: Context) = SpeechRecognizer.isRecognitionAvailable(ctx) || (ctx.applicationContext as? AsMusicApp)?.let { Ears.ready(it) } == true
 
     fun start(a: AsMusicApp) {
         if (_state.value != State.OFF) return
@@ -73,11 +83,56 @@ object Talk {
         _heard.value = ""
         _state.value = State.LISTENING
         DjVoice.onDuck(0.08f)       // the microphone hears the music too
-        ears?.destroy()
+        ears?.destroy(); ears = null
+        if (Ears.ready(a)) hear(a, t) else phoneListen(a, t)
+    }
+
+    private fun hear(a: AsMusicApp, t: Int) {
+        saidAll = false
+        hearing = t
+        scope.launch {
+            val take = withContext(Dispatchers.IO) {
+                Ears.record(cancelled = { hearing != t }, done = { saidAll }) { main.post { if (t == turn) _heard.value = "…" } }
+            }
+            if (t != turn) return@launch
+            when (take) {
+                is Ears.Take.Sound -> {
+                    _state.value = State.THINKING
+                    val text = withContext(Dispatchers.IO) { Ears.understand(a, take.wav) }
+                    if (t != turn) return@launch
+                    if (text != null) return@launch understood(text)
+                    // the sound can't be handed to the phone's service, so it has to be said once more
+                    if (!SpeechRecognizer.isRecognitionAvailable(a)) return@launch end("Speech needs a connection. Check the internet")
+                    _note.value = "I missed that. Say it again"
+                    listen()
+                }
+                Ears.Take.Silence -> failed(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                Ears.Take.Busy -> failed(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+                Ears.Take.Cancelled -> {}
+            }
+        }
+    }
+
+    private fun phoneListen(a: AsMusicApp, t: Int) {
         val e = runCatching { SpeechRecognizer.createSpeechRecognizer(a) }.getOrNull() ?: return end("This phone has no speech service")
         ears = e
         e.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(r: Bundle?) { if (t == turn) understood(words(r)) }
+            override fun onResults(r: Bundle?) {
+                if (t != turn) return
+                val guesses = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+                if (guesses.size < 2) return understood(words(r))
+                _state.value = State.THINKING
+                scope.launch {
+                    val best = withContext(Dispatchers.Default) {
+                        HearRules.bestGuess(guesses) { g ->
+                            Acts.local(g) != null || CommandWords.parse(g).let { c ->
+                                c.kind == CommandWords.Kind.SEARCH && (NameGuess.known(c.query, Ears.singers(a)) || VoiceAssistant.owned(a, c.query) != null)
+                            }
+                        }
+                    }
+                    if (t == turn) understood(best)
+                }
+            }
             override fun onPartialResults(r: Bundle?) { if (t == turn) words(r).takeIf { it.isNotBlank() }?.let { _heard.value = it } }
             override fun onError(code: Int) { if (t == turn) failed(code) }
             override fun onReadyForSpeech(p: Bundle?) {}
@@ -103,8 +158,10 @@ object Talk {
 
     private fun understood(text: String) {
         val a = app ?: return
+        _state.value = State.LISTENING
         if (text.isBlank()) return failed(SpeechRecognizer.ERROR_NO_MATCH)
         quiet = 0
+        _note.value = ""
         _heard.value = text
         if (Acts.isBye(text)) return end("")
         _state.value = State.THINKING
@@ -152,8 +209,9 @@ object Talk {
         if (lastWords) end("") else later { listen() }
     }
 
-    /** Tapping while it talks: stop talking and listen. */
+    /** Tapping while it talks: stop talking and listen. Tapping while listening: that was all. */
     fun interrupt() {
+        if (_state.value == State.LISTENING) saidAll = true
         if (_state.value != State.SPEAKING) return
         turn++
         voice?.stop()
@@ -173,6 +231,7 @@ object Talk {
 
     private fun end(why: String) {
         turn++
+        hearing = 0
         if (why.isNotEmpty()) _note.value = why
         _state.value = State.OFF
         _heard.value = ""

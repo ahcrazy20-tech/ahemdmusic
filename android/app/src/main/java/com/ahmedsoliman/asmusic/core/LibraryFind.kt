@@ -39,10 +39,14 @@ object LibraryFind {
      * singer's name, and they must cover at least half of the title, so a singer's name
      * alone is not a song.
      */
-    fun <T> find(query: String, items: List<T>, title: (T) -> String, artist: (T) -> String): T? {
+    fun <T> find(query: String, items: List<T>, title: (T) -> String, artist: (T) -> String): T? =
+        findAll(query, items, title, artist).firstOrNull()
+
+    /** Every song that fits [query] equally well: two singers may have a song of that name. */
+    fun <T> findAll(query: String, items: List<T>, title: (T) -> String, artist: (T) -> String): List<T> {
         val said = words(query)
-        if (said.isEmpty()) return null
-        var best: T? = null
+        if (said.isEmpty()) return emptyList()
+        val best = ArrayList<T>()
         var bestScore = 0.0
         for (it in items) {
             val name = words(artist(it))
@@ -52,8 +56,17 @@ object LibraryFind {
             if (!said.all { s -> all.any { w -> same(s, w) } }) continue
             val covered = song.count { w -> said.any { s -> same(s, w) } }.toDouble() / song.size
             // a title that is only the singer's name says nothing about the song
-            if (covered >= 0.5 && covered > bestScore) { best = it; bestScore = covered }
+            if (covered < 0.5 || covered < bestScore) continue
+            if (covered > bestScore) best.clear()
+            best.add(it); bestScore = covered
         }
         return best
+    }
+
+    /** Every word of [said] is in [text], in either alphabet. */
+    fun within(said: String, text: String): Boolean {
+        val s = words(said)
+        val t = words(text)
+        return s.isNotEmpty() && s.all { a -> t.any { same(a, it) } }
     }
 }
