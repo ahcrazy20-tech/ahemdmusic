@@ -1273,6 +1273,23 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         _position.value = ms
     }
 
+    /** Ten seconds (or [byMs]) forward or back inside the song. */
+    fun jumpBy(byMs: Long) = seekTo(PlaybackRules.jumpTo(_position.value, _duration.value, byMs))
+
+    /** Title and singer of the song that comes next, or null when none is known. Main thread. */
+    fun nextUp(): Pair<String, String>? {
+        if (_streaming.value) {
+            val q = _streamQueue.value
+            val i = PlaybackRules.streamUpNext(streamIndex, q.size, _repeat.value, _radioMode.value) ?: return null
+            return q.getOrNull(i)?.let { it.title to it.artist }
+        }
+        // the player knows its own shuffled order
+        if (casting || _repeat.value == RepeatMode.ONE) return null
+        val i = player.nextMediaItemIndex
+        if (i < 0 || i == player.currentMediaItemIndex) return null
+        return _queue.value.getOrNull(i)?.let { it.title to it.artist }
+    }
+
     fun setShuffle(on: Boolean) { if (_shuffle.value != on) toggleShuffle() }
 
     fun toggleShuffle() {

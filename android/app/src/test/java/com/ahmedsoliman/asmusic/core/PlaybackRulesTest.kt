@@ -186,4 +186,20 @@ class PlaybackRulesTest {
         assertEquals(1000L, PlaybackRules.downloadTickMs(working = true))
         assertEquals(5000L, PlaybackRules.downloadTickMs(working = false))
     }
+
+    @Test fun nextLineShowsOnlyAKnownDifferentSong() {
+        assertEquals(2, PlaybackRules.streamUpNext(1, 4, RepeatMode.OFF, radio = false))
+        assertEquals(0, PlaybackRules.streamUpNext(3, 4, RepeatMode.ALL, radio = false))
+        assertEquals(null, PlaybackRules.streamUpNext(3, 4, RepeatMode.OFF, radio = false))
+        assertEquals(null, PlaybackRules.streamUpNext(3, 4, RepeatMode.OFF, radio = true))   // still loading
+        assertEquals(null, PlaybackRules.streamUpNext(1, 4, RepeatMode.ONE, radio = false))
+        assertEquals(null, PlaybackRules.streamUpNext(0, 1, RepeatMode.ALL, radio = false))
+    }
+
+    @Test fun jumpingStaysInsideTheSong() {
+        assertEquals(40_000L, PlaybackRules.jumpTo(30_000, 200_000, 10_000))
+        assertEquals(0L, PlaybackRules.jumpTo(4_000, 200_000, -10_000))
+        assertEquals(199_000L, PlaybackRules.jumpTo(195_000, 200_000, 10_000))
+        assertEquals(15_000L, PlaybackRules.jumpTo(5_000, 0, 10_000))   // length not known yet
+    }
 }

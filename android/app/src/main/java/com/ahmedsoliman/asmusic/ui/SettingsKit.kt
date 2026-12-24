@@ -19,6 +19,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,6 +117,51 @@ fun NavRow(item: NavItem, last: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** Folds the options most people never touch, so a page opens with the few that matter. */
+@Composable
+fun MoreOptions(open: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .bounceClick(onClick = onToggle).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            if (open) "Fewer options" else "More options",
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold
+        )
+        Icon(
+            if (open) AsIcons.Up else AsIcons.Down, contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp).size(20.dp)
+        )
+    }
+}
+
+/** The switches people change most, right on the Settings home. */
+@Composable
+fun QuickSettings(app: com.ahmedsoliman.asmusic.AsMusicApp, onOpen: (String) -> Unit) {
+    val eq by app.prefs.eq.collectAsState()
+    val quality by app.prefs.quality.collectAsState()
+    val wifiOnly by app.prefs.wifiOnly.collectAsState()
+    val smartMix by app.prefs.smartMix.collectAsState()
+    SettingsCard("Most used") {
+        NavRow(NavItem("sound", "Equalizer", eq.label, AsIcons.Equalizer, Color(0xFF7C4DFF)), last = false) { onOpen("sound") }
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            QuickSwitch("Best download quality", "Bigger files. Off = 128k, the fastest", quality == 0) { app.prefs.setQuality(if (it) 0 else 4) }
+            QuickSwitch("Wi-Fi only", "Wait for Wi-Fi to download", wifiOnly) { app.prefs.setWifiOnly(it) }
+            QuickSwitch("Smart mix", "Matches the overlap to each song's ending", smartMix) { app.prefs.setSmartMix(it) }
+        }
+    }
+}
+
+@Composable
+private fun QuickSwitch(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SettingText(title, about, Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
+    }
+}
+
 /** The Settings home: a hero card and grouped pages. */
 @Composable
 fun SettingsHome(songCount: Int, aiLabel: String, themeLabel: String, onOpen: (String) -> Unit) {
@@ -203,7 +249,10 @@ private val keepArrangement = Arrangement.Center
 
 /** Find a setting by name; tapping a result opens its page. */
 private val settingsIndex = listOf(
-    "Equalizer presets" to "sound", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",
+    "Equalizer presets" to "sound", "Gapless · trim silence" to "sound", "Resume after a call" to "sound", "Step aside when idle" to "sound",
+    "Stop when swiped away" to "sound", "Volume levelling (ReplayGain)" to "sound", "Level volume across the library" to "sound",
+    "Keep what I keep playing" to "downloads", "Auto-tag finished downloads" to "downloads", "Parallel streams per track" to "downloads",
+    "Recently deleted" to "library", "What song is this?" to "library", "Clean up song names with AI" to "library", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",
     "Crossfade and gapless" to "sound", "Smart mix" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
     "Language / اللغة" to "look", "Themes and colours" to "look", "Interface size, text size, density" to "look", "App icon" to "look",
     "Animated background" to "look", "Dark, light, AMOLED" to "look",

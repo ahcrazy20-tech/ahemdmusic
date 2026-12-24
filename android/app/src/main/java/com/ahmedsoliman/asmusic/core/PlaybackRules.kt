@@ -61,6 +61,20 @@ object PlaybackRules {
         return if (radio && step > 0) Step.WaitForRadio(next) else Step.Stop
     }
 
+    /**
+     * The stream queue entry that plays when the current song ends by itself, for the
+     * player's "Next" line. Null = nothing known yet, or the same song again.
+     */
+    fun streamUpNext(index: Int, size: Int, repeat: RepeatMode, radio: Boolean): Int? =
+        (streamStep(index, 1, size, repeat, radio) as? Step.Play)?.index?.takeIf { it != index }
+
+    /** Where a jump of [byMs] lands. A jump past the end stops just before it, so it never skips the song. */
+    fun jumpTo(posMs: Long, durMs: Long, byMs: Long): Long {
+        val to = (posMs + byMs).coerceAtLeast(0)
+        return if (durMs > 0) to.coerceAtMost((durMs - 1000).coerceAtLeast(0)) else to
+    }
+    const val JUMP_MS = 10_000L
+
     /** Radio should fetch more songs once fewer than two are left after [next]. */
     fun shouldExtendRadio(next: Int, step: Int, size: Int): Boolean = step > 0 && next >= size - 2
 
