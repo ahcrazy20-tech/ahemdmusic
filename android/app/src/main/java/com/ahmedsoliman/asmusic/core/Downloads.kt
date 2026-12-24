@@ -103,6 +103,12 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         return idx
     }
 
+    /** The library song that would make a download of this one a second copy, or null. */
+    fun ownedCopy(title: String, artist: String): Song? {
+        val hit = runCatching { libraryIndex()?.find(DupMatch.Item("", title, artist)) }.getOrNull() ?: return null
+        return library.songs.value.firstOrNull { it.id == hit.item.id }
+    }
+
     private fun taskInfos() = _tasks.value.map {
         DownloadPolicy.TaskInfo(it.id, it.vid, it.title, it.artist, it.state, it.message, it.durationSec)
     }

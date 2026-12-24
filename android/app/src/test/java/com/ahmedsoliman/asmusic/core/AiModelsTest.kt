@@ -35,4 +35,10 @@ class AiModelsTest {
     @Test fun `a pasted key loses everything that is not part of it`() {
         assertEquals("AQ.Ab8_x-Y", AiModels.cleanKey("\u200F AQ.Ab8_\nx-Y\u202C "))
     }
+
+    @Test fun `Groq offers only its chat models, the strongest first`() {
+        val got = AiModels.groqChatModels(listOf("whisper-large-v3", "openai/gpt-oss-20b", "openai/gpt-oss-safeguard-20b", "new/model-9", "openai/gpt-oss-120b"))
+        assertEquals(listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "new/model-9"), got)
+        assertEquals("none", AiModels.groqEffort("qwen/qwen3.8-27b"))
+    }
 }

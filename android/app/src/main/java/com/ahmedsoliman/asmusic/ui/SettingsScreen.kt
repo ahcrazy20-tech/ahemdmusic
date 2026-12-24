@@ -138,6 +138,7 @@ fun SettingsScreen(app: AsMusicApp) {
             }
         }
     }
+    var showGroq by remember { mutableStateOf(false) }
     var showGemini by remember { mutableStateOf(false) }
     var keyStatus by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
@@ -204,6 +205,7 @@ fun SettingsScreen(app: AsMusicApp) {
             withContext(Dispatchers.IO) {
                 if (aiProvider == AiProvider.GEMINI) app.ai.refreshGeminiModels()
                 if (aiProvider == AiProvider.APINEX) app.ai.refreshApinexCatalog()
+                if (aiProvider == AiProvider.GROQ) app.ai.refreshGroqModels()
             }
         }
         SectionHeader("AI intelligence")
@@ -257,6 +259,24 @@ fun SettingsScreen(app: AsMusicApp) {
                     }
                     val uri = androidx.compose.ui.platform.LocalUriHandler.current
                     TextButton(onClick = { runCatching { uri.openUri(com.ahmedsoliman.asmusic.core.Intel.GEMINI_KEY_URL) } }) { Text("Get a free key") }
+                }
+
+                AiProvider.GROQ -> {
+                    val groqKey by app.ai.groqKey.collectAsState()
+                    val picked by app.ai.groqModel.collectAsState()
+                    OutlinedTextField(
+                        value = groqKey,
+                        onValueChange = { app.ai.setGroqKey(it); keyStatus = null },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        label = { Text("Groq key (gsk_…)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(onClick = { showGroq = true }) {
+                        Text(if (picked == AiModels.AUTO) "Model: automatic, the strongest free one" else "Model: ${AiModels.label(picked)}")
+                    }
+                    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                    TextButton(onClick = { runCatching { uri.openUri(com.ahmedsoliman.asmusic.core.AiCore.GROQ_KEY_URL) } }) { Text("Get a free key") }
                 }
 
                 AiProvider.ON_DEVICE -> Text(
@@ -1072,6 +1092,22 @@ fun SettingsScreen(app: AsMusicApp) {
                 }
             },
             confirmButton = { TextButton(onClick = { showGemini = false }) { Text("Close") } }
+        )
+    }
+
+    if (showGroq) {
+        val live by app.ai.groqModels.collectAsState()
+        val free = com.ahmedsoliman.asmusic.core.Registry.groqModels() ?: AiModels.GROQ_FREE
+        AlertDialog(
+            onDismissRequest = { showGroq = false },
+            title = { Text("Groq model") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MenuRow("Automatic (the strongest free one)") { app.ai.setGroqModel(AiModels.AUTO); showGroq = false }
+                    live.ifEmpty { free }.forEach { m -> MenuRow(AiModels.label(m)) { app.ai.setGroqModel(m); showGroq = false } }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGroq = false }) { Text("Close") } }
         )
     }
 

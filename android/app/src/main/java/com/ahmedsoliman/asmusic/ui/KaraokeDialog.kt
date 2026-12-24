@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -36,8 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.Karaoke
 import com.ahmedsoliman.asmusic.core.Lyrics
@@ -60,16 +60,13 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
         if (lines == null) lines = withContext(Dispatchers.IO) { runCatching { Lyrics.fetch(s, duration) }.getOrNull() } ?: emptyList()
     }
 
-    Dialog(
-        onDismissRequest = { Karaoke.set(false); onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    FullDialog(onDismissRequest = { Karaoke.set(false); onClose() }) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(Color(0xFF1B0B2E), Color(0xFF3A0F4F), Color(0xFF0B0B14))))
         ) {
-            Column(Modifier.fillMaxSize().padding(20.dp)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { Karaoke.set(false); onClose() }) {
                         Icon(AsIcons.Down, contentDescription = "Close", tint = Color.White)

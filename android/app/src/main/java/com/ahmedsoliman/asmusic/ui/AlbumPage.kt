@@ -37,8 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.Catalog
 import com.ahmedsoliman.asmusic.core.CrashLog
@@ -107,7 +105,7 @@ fun AlbumPage(app: AsMusicApp, album: Catalog.Album, onClose: () -> Unit) {
         tracks = withContext(Dispatchers.IO) { Catalog.albumTracks(rel, 80) }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullDialog(onDismissRequest = onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize()) {
                 val cover = remember(rel.id) { Song(id = "album:${rel.id}", title = rel.title, artist = album.artist, path = "", artworkUrl = rel.cover) }

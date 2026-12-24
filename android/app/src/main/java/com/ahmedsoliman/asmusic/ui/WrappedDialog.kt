@@ -35,8 +35,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.ShareKit
 import com.ahmedsoliman.asmusic.core.Wrapped
@@ -56,7 +54,7 @@ fun WrappedDialog(app: AsMusicApp, onClose: () -> Unit) {
         summary = s
         card = withContext(Dispatchers.Default) { runCatching { Wrapped.card(s) }.getOrNull() }
     }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullDialog(onDismissRequest = onClose) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
             Column(
                 modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp),

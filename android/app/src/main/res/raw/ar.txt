@@ -1273,6 +1273,18 @@ Your own free Google AI Studio key, called directly.|مفتاحك المجاني
 Model: automatic, the newest free one|الموديل: تلقائي، أحدث مجاني
 Automatic (the newest free one)|تلقائي (أحدث موديل مجاني)
 Gemini model|موديل Gemini
+Groq · the fastest|Groq · الأسرع
+Strong open models that answer in about a second. A free key, no card needed.|موديلات قوية بترد في حوالي ثانية. المفتاح مجاني ومن غير فيزا.
+Groq key (gsk_…)|مفتاح Groq (gsk_…)
+Groq model|موديل Groq
+Model: automatic, the strongest free one|الموديل: تلقائي، أقوى مجاني
+Automatic (the strongest free one)|تلقائي (أقوى موديل مجاني)
+Playing "{}" from your library|بشغّل "{}" من مكتبتك
+This one can't be downloaded|دي مينفعش تتحمّل
+It is not in your library. Downloading "{}"|مش موجودة في مكتبتك. بحمّل "{}"
+You already have "{}"|عندك "{}" بالفعل
+You already have "{}", so I didn't download it. Playing it from your library|عندك "{}" بالفعل، فمحمّلتهاش. بشغّلها من مكتبتك
+You already have "{}". Say "download it anyway" for a second copy|عندك "{}" بالفعل. قول "حمّلها برضه" لو عايز نسخة تانية
 On-device engine: no key needed.|على الموبايل: مش محتاج مفتاح.
 ✓ Working|✓ شغال
 ✗ The key was refused. Copy it again, or make a new one.|✗ المفتاح مرفوض. انسخه تاني أو اعمل واحد جديد.

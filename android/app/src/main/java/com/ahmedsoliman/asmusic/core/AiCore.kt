@@ -18,6 +18,10 @@ enum class AiProvider(val id: String, val displayName: String, val subtitle: Str
     GEMINI(
         "gemini", "Google Gemini",
         "Your own free Google AI Studio key, called directly."
+    ),
+    GROQ(
+        "groq", "Groq · the fastest",
+        "Strong open models that answer in about a second. A free key, no card needed."
     );
 
     companion object {
@@ -49,6 +53,13 @@ class AiCore(ctx: Context) {
 
     private val _geminiKey = MutableStateFlow(AiModels.cleanKey(p.getString("gemini_key", "") ?: ""))
     val geminiKey: StateFlow<String> = _geminiKey
+
+    private val _groqKey = MutableStateFlow(AiModels.cleanKey(p.getString("groq_key", "") ?: ""))
+    val groqKey: StateFlow<String> = _groqKey
+    private val _groqModel = MutableStateFlow(p.getString("groq_pick", AiModels.AUTO)!!)
+    val groqModel: StateFlow<String> = _groqModel
+    private val _groqModels = MutableStateFlow(p.getString("groq_models", "").orEmpty().split('\n').filter { it.isNotBlank() })
+    val groqModels: StateFlow<List<String>> = _groqModels
 
     private val _apinexModel = MutableStateFlow(p.getString("apinex_model", "free/glm-5.3-flash")!!)
     val apinexModel: StateFlow<String> = _apinexModel
@@ -89,6 +100,14 @@ class AiCore(ctx: Context) {
         p.edit().putString("gemini_key", key).apply()
         if (key.isNotBlank() && _provider.value == AiProvider.ON_DEVICE) setProvider(AiProvider.GEMINI)
     }
+    fun setGroqKey(v: String) {
+        val key = AiModels.cleanKey(v)
+        if (key != _groqKey.value) { _groqModels.value = emptyList(); resting.clear() }
+        _groqKey.value = key
+        p.edit().putString("groq_key", key).apply()
+        if (key.isNotBlank() && _provider.value == AiProvider.ON_DEVICE) setProvider(AiProvider.GROQ)
+    }
+    fun setGroqModel(v: String) { _groqModel.value = v; p.edit().putString("groq_pick", v).apply() }
     fun setApinexModel(v: String) { _apinexModel.value = v; p.edit().putString("apinex_model", v).apply() }
     fun setGeminiModel(v: String) { _geminiModel.value = v; p.edit().putString("gemini_pick", v).apply() }
     fun setAutoFailover(v: Boolean) { _autoFailover.value = v; p.edit().putBoolean("auto_failover", v).apply() }
@@ -97,6 +116,7 @@ class AiCore(ctx: Context) {
         AiProvider.ON_DEVICE -> false
         AiProvider.APINEX -> _apinexKey.value.isNotBlank()
         AiProvider.GEMINI -> _geminiKey.value.isNotBlank()
+        AiProvider.GROQ -> _groqKey.value.isNotBlank()
     }
 
     // ------------------------------------------------------------- the chain
@@ -119,6 +139,16 @@ class AiCore(ctx: Context) {
                     }
                 }
 
+                AiProvider.GROQ -> {
+                    val k = _groqKey.value
+                    if (k.isBlank()) return
+                    val now = System.currentTimeMillis()
+                    AiModels.order(
+                        _groqModel.value, _groqModels.value,
+                        resting.filterValues { it > now }.keys, Registry.groqModels() ?: AiModels.GROQ_FREE
+                    ).forEach { out.add(Attempt(pr, it, k)) }
+                }
+
                 AiProvider.APINEX -> {
                     val k = _apinexKey.value
                     if (k.isBlank()) return
@@ -134,7 +164,8 @@ class AiCore(ctx: Context) {
         }
         push(_provider.value)
         if (_autoFailover.value) {
-            push(if (_provider.value == AiProvider.GEMINI) AiProvider.APINEX else AiProvider.GEMINI)
+            // the fastest first
+            listOf(AiProvider.GROQ, AiProvider.GEMINI, AiProvider.APINEX).filter { it != _provider.value }.forEach { push(it) }
         }
         return out.take(8) // same hard cap as iOS
     }
@@ -142,6 +173,10 @@ class AiCore(ctx: Context) {
     /** Returns the model reply, or null when everything failed (caller falls back on-device). */
     fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700): String? =
         ask(chosen(buildChain()), system, user, temperature, maxTokens, gapMs = 12_000, budgetMs = 65_000).text
+
+    /** For someone waiting on a short command: gives up in seconds, because there are word rules to fall back on. */
+    fun quick(system: String, user: String, maxTokens: Int): String? =
+        ask(chosen(buildChain()), system, user, 0.1, maxTokens, gapMs = 3_500, budgetMs = 10_000).text
 
     private fun chosen(chain: List<Attempt>) = if (_autoFailover.value) chain else chain.take(1)
 
@@ -164,6 +199,7 @@ class AiCore(ctx: Context) {
                 val o = when {
                     a.provider in refused -> Outcome(null, 401, keyRejected = true)   // rotating models can't fix a bad key
                     a.provider == AiProvider.APINEX -> callApinex(a, system, user, temp, maxTokens, left.toInt())
+                    a.provider == AiProvider.GROQ -> callGroq(a, system, user, temp, maxTokens, left.toInt())
                     a.provider == AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, left.toInt())
                     else -> Outcome(null, 0)
                 }
@@ -211,7 +247,23 @@ class AiCore(ctx: Context) {
         val text: String?, val status: Int, val keyRejected: Boolean = false, val why: String? = null, val slow: Boolean = false
     )
 
-    private fun callApinex(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
+    private fun callApinex(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome =
+        callOpenAi("https://api.apinex.bond/v1", a, system, user, timeoutMs) { it.put("temperature", temp).put("max_tokens", maxTokens) }
+
+    private fun callGroq(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
+        // room for the model's own thinking on top of the answer
+        fun JSONObject.basics() = put("max_completion_tokens", maxTokens + 1024)
+        val r = callOpenAi(GROQ, a, system, user, timeoutMs) { o ->
+            o.basics().put("temperature", temp)
+            AiModels.groqEffort(a.model)?.let { o.put("reasoning_effort", it) }
+            if ("gpt-oss" in a.model) o.put("include_reasoning", false)
+        }
+        // a future model may refuse one of these options: ask once more without them
+        return if (r.status == 400 && !r.keyRejected) callOpenAi(GROQ, a, system, user, timeoutMs) { it.basics() } else r
+    }
+
+    /** The chat format that APInex and Groq share. */
+    private fun callOpenAi(base: String, a: Attempt, system: String, user: String, timeoutMs: Int, options: (JSONObject) -> Unit): Outcome {
         val body = JSONObject()
             .put("model", a.model)
             .put(
@@ -219,19 +271,17 @@ class AiCore(ctx: Context) {
                     .put(JSONObject().put("role", "system").put("content", system))
                     .put(JSONObject().put("role", "user").put("content", user))
             )
-            .put("temperature", temp)
-            .put("max_tokens", maxTokens)
+            .also(options)
             .toString()
 
+        var error: Throwable? = null
         val (status, answer) = Net.postFull(
-            "https://api.apinex.bond/v1/chat/completions",
-            body,
-            timeoutMs = timeoutMs,
-            headers = mapOf("Authorization" to "Bearer ${a.key}")
+            "$base/chat/completions", body, timeoutMs = timeoutMs,
+            headers = mapOf("Authorization" to "Bearer ${a.key}"), onFail = { error = it }
         )
-        val raw = answer ?: return Outcome(null, status)
+        val raw = answer ?: return Outcome(null, status, why = error?.javaClass?.simpleName, slow = error is java.net.SocketTimeoutException)
 
-        if (raw.contains("\"invalid_api_key\"") || raw.contains("Incorrect API key") ||
+        if (status == 401 || raw.contains("\"invalid_api_key\"") || raw.contains("Incorrect API key") ||
             raw.contains("\"code\":401") || raw.contains("\"code\":403")
         ) return Outcome(null, status, keyRejected = true)
 
@@ -247,7 +297,7 @@ class AiCore(ctx: Context) {
 
             else -> null
         }
-        return Outcome(text?.ifBlank { null }, status)
+        return Outcome(text?.ifBlank { null }, status, why = j.optJSONObject("error")?.optString("message")?.take(120)?.ifBlank { null })
     }
 
     private fun callGemini(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int): Outcome {
@@ -296,6 +346,7 @@ class AiCore(ctx: Context) {
             AiProvider.ON_DEVICE -> return "On-device engine: no key needed."
             AiProvider.APINEX -> { if (_apinexKey.value.isBlank()) return "Paste a key first"; refreshApinexCatalog() }
             AiProvider.GEMINI -> { if (_geminiKey.value.isBlank()) return "Paste a key first"; resting.clear() }
+            AiProvider.GROQ -> { if (_groqKey.value.isBlank()) return "Paste a key first"; resting.clear(); refreshGroqModels() }
         }
         // Google lists its models only for a good key, so this tells "bad key" from "busy model"
         val keyIsGood = pr == AiProvider.GEMINI && refreshGeminiModels()
@@ -328,6 +379,19 @@ class AiCore(ctx: Context) {
             p.edit().putString("gemini_models", found.joinToString("\n")).apply()
         }
         return true
+    }
+
+    /** The same question to Groq. */
+    fun refreshGroqModels() {
+        val key = _groqKey.value
+        if (key.isBlank()) return
+        val raw = Net.getString("$GROQ/models", 15_000, headers = mapOf("Authorization" to "Bearer $key")) ?: return
+        val arr = Net.parseObj(raw)?.optJSONArray("data") ?: return
+        val ids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optBoolean("active", true) }.map { it.optString("id") }
+        val found = AiModels.groqChatModels(ids, Registry.groqModels() ?: AiModels.GROQ_FREE)
+        if (found.isEmpty() || key != _groqKey.value) return
+        _groqModels.value = found
+        p.edit().putString("groq_models", found.joinToString("\n")).apply()
     }
 
     /** GET /v1/models: live model list with FREE badges. */
@@ -388,6 +452,8 @@ class AiCore(ctx: Context) {
 
     companion object {
         private const val GEMINI = "https://generativelanguage.googleapis.com/v1beta"
+        private const val GROQ = "https://api.groq.com/openai/v1"
+        const val GROQ_KEY_URL = "https://console.groq.com/keys"
 
         /** The bundled snapshot from backend-registry.json / APInexCatalog. */
         val BUNDLED_APINEX = listOf(

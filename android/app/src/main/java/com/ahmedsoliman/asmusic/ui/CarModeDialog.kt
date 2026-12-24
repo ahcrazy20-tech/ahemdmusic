@@ -33,8 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.CarBluetooth
 
@@ -117,7 +115,7 @@ fun CarModeDialog(app: AsMusicApp, onClose: () -> Unit) {
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { ok -> if (ok) picking = true }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullDialog(onDismissRequest = onClose) {
         Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black, contentColor = androidx.compose.ui.graphics.Color.White) {
           Box(Modifier.fillMaxSize()) {
             CoverBackdrop(current, Modifier.fillMaxSize(), dim = 0.72f)
