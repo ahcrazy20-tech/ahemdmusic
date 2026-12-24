@@ -178,6 +178,10 @@ class MainActivity : ComponentActivity() {
         ShortcutManagerCompat.setDynamicShortcuts(
             this,
             listOf(
+                ShortcutInfoCompat.Builder(this, "talk")
+                    .setShortLabel(getString(R.string.talk_name))
+                    .setIcon(IconCompat.createWithResource(this, R.drawable.ic_w_mic).setTint(0xFFFF5C8A.toInt()))
+                    .setIntent(TalkActivity.intent(this)).build(),
                 shortcut("magic", "Downloads", 3, android.R.drawable.stat_sys_download),
                 shortcut("shuffle", "Shuffle all", 0, android.R.drawable.ic_media_play)
             )

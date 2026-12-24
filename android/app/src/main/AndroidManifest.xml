@@ -85,6 +85,17 @@
                 <data android:scheme="tarab" />
             </intent-filter>
         </activity>
+
+        <!-- talk to Tarab over any screen; its own task, so it never drags the app forward -->
+        <activity
+            android:name=".TalkActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ahmedsoliman.asmusic4.talk"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:theme="@style/Theme.AsMusic.Talk" />
+
         <activity-alias
             android:name=".IconDefault"
             android:targetActivity=".MainActivity"
@@ -184,6 +195,29 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
         </service>
+
+        <service
+            android:name=".widget.TalkTile"
+            android:exported="true"
+            android:icon="@drawable/ic_w_mic"
+            android:label="@string/talk_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".widget.TalkWidget"
+            android:label="@string/talk_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_talk_info" />
+        </receiver>
 
         <receiver
             android:name=".widget.AsWidget"

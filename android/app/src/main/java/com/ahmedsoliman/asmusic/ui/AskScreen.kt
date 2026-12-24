@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -79,6 +80,7 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
         view.keepScreenOn = talk != Talk.State.OFF
         onDispose { view.keepScreenOn = false }
     }
+    var offerButton by remember { mutableStateOf(com.ahmedsoliman.asmusic.widget.TalkWidget.canAdd(ctx)) }
     // the microphone must not stay open behind another app
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { Talk.stop() }
 
@@ -151,6 +153,13 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                         modifier = Modifier.bounceClick { send(com.ahmedsoliman.asmusic.core.tr("Undo")) }.glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
+                if (offerButton && waiting.isEmpty()) item(key = "button") {
+                    Text(
+                        "Put a talk button on the home screen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.bounceClick { com.ahmedsoliman.asmusic.widget.TalkWidget.add(ctx); offerButton = false }
+                            .glass(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
                 items(IDEAS) { idea ->
                     Text(
                         idea, style = MaterialTheme.typography.labelLarge,
@@ -184,6 +193,57 @@ private val IDEAS = listOf(
     "Play something calm", "Something like this song", "What's playing?", "Make a playlist for the road",
     "Stop after half an hour", "Turn up the bass and repeat this song", "What is my taste?", "Download this song"
 )
+
+/** The conversation outside the app (TalkActivity): the last exchange and what it is doing, at the bottom of the screen. */
+@Composable
+fun TalkCard(app: AsMusicApp, onTalk: () -> Unit, onOpenApp: () -> Unit, onClose: () -> Unit) {
+    val chat by AskTarab.chat.collectAsState()
+    val waiting by AskTarab.waiting.collectAsState()
+    val state by Talk.state.collectAsState()
+    val heard by Talk.heard.collectAsState()
+    val note by Talk.note.collectAsState()
+    // only what was said since the card opened
+    val from = remember { chat.lastOrNull() }
+    val fresh = chat.drop(chat.indexOfLast { it === from } + 1).takeLast(2)
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(state != Talk.State.OFF) {
+        view.keepScreenOn = state != Talk.State.OFF
+        onDispose { view.keepScreenOn = false }
+    }
+    Box(Modifier.fillMaxSize().clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.navigationBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surface).clickable(enabled = false) {}
+                .padding(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Ask Tarab", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                Text(
+                    "Open Tarab", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.bounceClick(onClick = onOpenApp).padding(10.dp)
+                )
+                IconButton(onClick = onClose) { Icon(AsIcons.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface) }
+            }
+            fresh.forEach { m -> Box(Modifier.padding(horizontal = 16.dp)) { Bubble(app, m) } }
+            if (note.isNotEmpty()) Text(
+                note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            if (state != Talk.State.OFF) TalkBar(state, heard)
+            else Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (if (waiting.isNotEmpty()) listOf("Yes, delete", "No, leave it") else listOf("Speak again")).forEach { a ->
+                    Text(
+                        a, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.bounceClick {
+                            if (a == "Speak again") onTalk() else AskTarab.ask(app, com.ahmedsoliman.asmusic.core.tr(a))
+                        }.glass(CircleShape).padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** What the conversation is doing, and the words as they are heard. Tap it to cut an answer short. */
 @Composable
