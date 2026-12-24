@@ -1386,3 +1386,15 @@ Your phone has no Arabic voice, so I only write. You can add one in the phone's 
 Put a talk button on the home screen|حط زرار الكلام على الشاشة الرئيسية
 Open Tarab|افتح طرب
 Speak again|اتكلم تاني
+Looking up the newest songs…|بشوف أحدث الأغاني…
+I couldn't find out what's new right now|مقدرتش أعرف الجديد دلوقتي
+The newest songs:|أحدث الأغاني:
+I couldn't check the release dates, but these look new. Tap the one you want:|مقدرتش أتأكد من تواريخ النزول، بس دول شكلهم جداد. دوس على اللي عايزها:
+I found no new album, only single songs|ملقتش ألبوم جديد، أغاني منفردة بس
+Playing the newest album: "{}" ({})|بشغّل أحدث ألبوم: "{}" ({})
+Playing the newest songs of {}|بشغّل أحدث أغاني {}
+The newest: "{}" ({})|أحدث أغنية: "{}" ({})
+The newest I could find to play: "{}" ({})|أحدث أغنية لقيتها شغالة: "{}" ({})
+You already have the newest: "{}"|عندك أحدث أغنية بالفعل: "{}"
+Downloading it|بحمّلها
+The newest is "{}" ({}), but I couldn't find it on the servers yet|أحدث أغنية هي "{}" ({})، بس لسه ملقتهاش على السيرفرات

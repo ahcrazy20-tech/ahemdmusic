@@ -36,6 +36,22 @@ class ActsTest {
         assertEquals(Act("quran", value = "الكهف", artist = "المنشاوي"), l("شغل سورة الكهف بصوت المنشاوي"))
     }
 
+    @Test fun `the newest song is asked for by date, not by the word`() {
+        val tamer = Act("play_latest", artist = "تامر عاشور")
+        for (s in listOf("شغل لي اخر اغنيه. لتامر عاشور مثلا.", "شغّل آخر أغنية لتامر عاشور", "قول له شغل لي اخر اغنيه لتامر عاشور", "عايز أحدث أغنية نزلت لتامر عاشور",
+            "آخر أغنية تامر عاشور", "شغل أغنية تامر عاشور الجديدة", "هاتلي اخر حاجه عملها تامر عاشور"))
+            assertEquals(s, tamer, l(s))
+        assertEquals(Act("play_latest", artist = "لطيفه"), l("شغل اخر اغنيه للطيفه"))
+        assertEquals(Act("play_latest", artist = "عمرو دياب", value = "album"), l("شغل اخر البوم لعمرو دياب"))
+        assertEquals(Act("play_latest", artist = "شيرين", value = "all"), l("شغل احدث اغاني شيرين"))
+        assertEquals(Act("play_latest", artist = "amr diab"), l("play the latest song by Amr Diab"))
+        assertEquals(Act("play_latest", artist = "amr diab"), l("play Amr Diab's latest song"))
+        assertNull(l("شغل اخر الليل"))
+        assertEquals(Act("latest_info", artist = "تامر عاشور"), l("إيه آخر أغنية نزلت لتامر عاشور؟"))
+        assertEquals(Act("latest_info", artist = "تامر عاشور"), l("آخر أغنية لتامر عاشور إيه؟"))
+        assertEquals(Act("download_latest", artist = "تامر عاشور"), l("حمل آخر أغنية لتامر عاشور"))
+    }
+
     @Test fun `pages and settings`() {
         assertEquals(Act("open", value = "settings"), l("افتح الإعدادات"))
         assertEquals(Act("open", value = "downloads"), l("وديني على التحميلات"))
