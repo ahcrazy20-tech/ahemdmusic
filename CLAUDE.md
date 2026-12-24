@@ -114,7 +114,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - Long jobs keep state in `*Store` objects so closing a dialog doesn't stop them.
 
 ### widget/
-`AsWidget` (+`AsWidgetCompact`) player + download line; `LyricsWidget`; `QuickWidgets` (Favorites/Stats/Playlists); `PlayTile` Quick Settings tile; `RefreshGate` (pure, tested). Layouts/infos in `res/layout`, `res/xml/widget_*_info.xml`.
+`AsWidget` (+`AsWidgetCompact`) player + download line; `LyricsWidget`; `QuickWidgets` (Favorites/Stats/Playlists); `PlayTile` Quick Settings tile; `TalkButton.kt` = `TalkWidget` (home-screen mic) + `TalkTile`, both open root `TalkActivity.kt` (floating conversation card, `TalkCard` in `AskScreen.kt`); `RefreshGate` (pure, tested). Layouts/infos in `res/layout`, `res/xml/widget_*_info.xml`.
 
 ## Prefs keys (SharedPreferences `asmusic`, in `Prefs.kt`)
 Language: `lang` (ar|en). Look: `accent`, `theme_mode` (DARK…), `dynamic_color`, `cover_colors`, `ui_scale` (0.85), `text_scale` (0.92), `night_only`, `saver`, `anim_bg`, `sort`.

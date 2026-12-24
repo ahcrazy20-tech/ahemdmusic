@@ -1383,3 +1383,6 @@ Tarab needs the microphone permission for this|طرب محتاج إذن الما
 Speech needs a connection. Check the internet|الكلام محتاج نت. اتأكد من الاتصال
 The phone couldn't hear you this time. Try again|الموبايل مسمعكش المرة دي. جرّب تاني
 Your phone has no Arabic voice, so I only write. You can add one in the phone's text-to-speech settings|موبايلك مفيهوش صوت عربي، فهرد كتابة بس. تقدر تضيفه من إعدادات تحويل النص لكلام في الموبايل
+Put a talk button on the home screen|حط زرار الكلام على الشاشة الرئيسية
+Open Tarab|افتح طرب
+Speak again|اتكلم تاني
