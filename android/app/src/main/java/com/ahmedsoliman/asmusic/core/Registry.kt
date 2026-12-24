@@ -75,6 +75,10 @@ object Registry {
     /** Free Gemini models, best first, when the remote file names them (`geminiModels`). */
     fun geminiModels(): List<String>? = geminiOverride
 
+    @Volatile private var groqOverride: List<String>? = null
+    /** The same for Groq (`groqModels`). */
+    fun groqModels(): List<String>? = groqOverride
+
     /** Call from a background thread. Silent no-op when offline or rate-limited. */
     fun refreshIfStale(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -93,6 +97,9 @@ object Registry {
         j.optJSONArray("extractServers")?.let { extractOverride = it.toStringList().take(8) }
         j.optJSONArray("geminiModels")?.let { a ->
             geminiOverride = (0 until a.length()).map { a.optString(it) }.filter { it.startsWith("gemini-") }.ifEmpty { null }
+        }
+        j.optJSONArray("groqModels")?.let { a ->
+            groqOverride = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.ifEmpty { null }
         }
         if (j.has("pipedEnabled")) pipedEnabled = j.optBoolean("pipedEnabled", true)
         if (j.has("invidiousEnabled")) invidiousEnabled = j.optBoolean("invidiousEnabled", true)

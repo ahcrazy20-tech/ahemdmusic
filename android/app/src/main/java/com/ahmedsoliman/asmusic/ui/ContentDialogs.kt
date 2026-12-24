@@ -34,8 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ahmedsoliman.asmusic.AsMusicApp
 import com.ahmedsoliman.asmusic.core.Content
 import com.ahmedsoliman.asmusic.core.SearchResult
@@ -47,7 +45,7 @@ import kotlinx.coroutines.withContext
 /** Full-screen sheet with a title and a close button. */
 @Composable
 fun FullSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullDialog(onDismissRequest = onClose) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,

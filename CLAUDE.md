@@ -34,7 +34,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: AiModels, ArtistRanker, AskRules, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
+Pure-Kotlin logic only: AiModels, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -98,7 +98,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `ForYou.kt` taste model + suggestions (`foryou.json`); `WeeklyPicks` (`weekly.json`); `PlayHistory` (`history.json`); `LiveStats`; `Wrapped`.
 - `ArtistDiscovery` (Deezer/Last.fm/map/AI, `artist_graph.json` 7 days, `discover_artists.json`); `ArtistRanker` (pure); `ArabArtists` (built-in EN/AR names + region/style: **extend here to add singers**); `ArtistPlaylists` (one synced playlist per singer).
 - `Dismissed.kt` deleted/"not interested" songs and artists, never suggested again.
-- `AiCore.kt` LLM provider/model failover (Gemini etc., prefs `asmusic_ai`; asks each key for its live model list; Google's free models often hang, so `Race.stagger` asks the next one after a few silent seconds); `AiModels.kt` (pure, tested) order of free Gemini models, overridable by `geminiModels` in `backend-registry.json`; `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN play commands). **`AskTarab.kt`** = the one chat (state + actions); `AskRules.kt` (pure, tested) spots timer/download/playlist/question, the rest goes to `VoiceAssistant`. UI `ui/AskScreen.kt`; `ui/TastePage.kt` = Your taste.
+- `AiCore.kt` LLM provider/model failover (Groq = fast and free, Gemini, APInex; `quick()` = 10 s limit for commands; prefs `asmusic_ai`; asks each key for its live model list; Google's free models often hang, so `Race.stagger` asks the next one after a few silent seconds); `AiModels.kt` (pure, tested) order of free Gemini and Groq models, overridable by `geminiModels` / `groqModels` in `backend-registry.json`; `AiBrain` NL search/actions; `Smart.kt` auto playlists + AI DJ; `ContextRadio`, `TripMix` (trip-length queue), `DjVoice` (spoken intros, prefs `asmusic_dj`), `VoiceAssistant` (AR/EN play commands). **`AskTarab.kt`** = the one chat (state + actions); `AskRules.kt` (pure, tested) spots timer/download/playlist/question, the rest goes to `CommandWords` (pure, tested: words only) then `VoiceAssistant` (AI). `LibraryFind.kt` (pure, tested) finds an owned song from spoken words in either alphabet. UI `ui/AskScreen.kt`; `ui/TastePage.kt` = Your taste.
 - `AutoKeep` (pure rule) + `AutoKeepStore` (prefs `asmusic_autokeep`).
 
 ### ui/ – Compose screens
@@ -108,6 +108,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `PlayerScreen.kt` `NowPlaying` full player, lyrics editor, cover accent.
 - `SettingsScreen.kt` (1.3k lines) one composable, sections by `page ==` "sound", "look", "downloads", "library", "servers", "advanced", "stats", "car", "ai", "about". `SettingsKit.kt` = row widgets + settings **search index** (map of label → page; add new settings there too). `ServersPage`, `SizeSettings`, `ThemePresets`, `AccuracyKeys` sub-sections.
 - `AlbumPage.kt` album page (open via `AlbumPageStore.open`; `listen` streams the album) + `AlbumRow`/`ArtistRow`, also used above the songs in search results.
+- Full-screen dialogs use `FullDialog` (`FullDialog.kt`; a plain `Dialog` is cut off at the bottom on Android 15+).
 - Dialogs: `AlbumsDialog`, `ArtistPage` / `ArtistExplorer` (open via `ArtistPageStore.open` / `ArtistExplorerStore.open` flows), `AudioEditDialog`, `CarModeDialog`, `ContentDialogs` (`FullSheet`, radio, Quran), `DismissedDialog`, `IdentifyDialog`, `KaraokeDialog`, `LiveStatsDialog`, `RingtoneDialog`, `ShareDialogs` (share/QR), `SmartDialogs` (voice, weekly picks, now radio), `SyncDialog`, `TagFixerDialog`, `ToolDialogs` (import Spotify/text list, health, taste), `UpdateDialog`, `VerifyDialog`, `WrappedDialog`.
 - Look: `Theme.kt` (`AsTheme` palettes), `Design.kt` (`Tk` tokens, `glass()`), `Icons.kt` (`AsIcons`, hand-rolled, no icons-extended), `Common.kt` (`SongArt` etc.), `Aurora.kt`, `Splash.kt`.
 - Long jobs keep state in `*Store` objects so closing a dialog doesn't stop them.

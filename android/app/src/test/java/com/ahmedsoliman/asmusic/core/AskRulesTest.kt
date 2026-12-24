@@ -20,11 +20,25 @@ class AskRulesTest {
     }
 
     @Test fun `downloading`() {
-        assertEquals(Ask.SaveCurrent, p("حملها"))
-        assertEquals(Ask.SaveCurrent, p("حمل الأغنية دي"))
-        assertEquals(Ask.SaveCurrent, p("download this"))
+        assertEquals(Ask.SaveCurrent(), p("حملها"))
+        assertEquals(Ask.SaveCurrent(), p("حمل الأغنية دي"))
+        assertEquals(Ask.SaveCurrent(), p("download this"))
         assertEquals(Ask.Download("تملي معاك"), p("حمل تملي معاك"))
         assertEquals(Ask.Download("amr diab"), p("Download Amr Diab"))
+    }
+
+    @Test fun `downloading with conditions`() {
+        val checkAndPlay = AskRules.How(check = true, play = true)
+        // word for word what was said to the app
+        assertEquals(Ask.SaveCurrent(checkAndPlay), p("طيب حملها على في المكتبه بس شوف لو لو في اغنيه شبهها موجوده قول لي وما تحملهاش وراح شغلها من المكتبه"))
+        assertEquals(Ask.SaveCurrent(checkAndPlay), p("شوف لو موجودة عندي شغلها ولو مش موجودة حملها"))
+        assertEquals(Ask.SaveCurrent(AskRules.How(check = true)), p("ممكن تحملها لو مش عندي"))
+        assertEquals(Ask.SaveCurrent(AskRules.How(anyway = true)), p("نزلها برضه"))
+        assertEquals(Ask.SaveCurrent(checkAndPlay), p("ok, download it but if I already have it play that"))
+        assertEquals(Ask.Download("تملي معاك", AskRules.How(check = true)), p("حمل تملي معاك بس شوف لو موجودة الأول"))
+        assertEquals(Ask.Download("تملي معاك", AskRules.How(play = true)), p("حمل أغنية تملي معاك وشغلها"))
+        assertEquals(Ask.Download("it ain't me"), p("download it ain't me"))
+        assertEquals(Ask.Similar, p("نزل حاجة زي دي"))
     }
 
     @Test fun `playlists, the current song and taste`() {

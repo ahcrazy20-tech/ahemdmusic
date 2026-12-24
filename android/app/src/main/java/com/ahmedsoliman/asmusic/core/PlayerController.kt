@@ -1083,9 +1083,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun currentStreamIndex(): Int = streamIndex
 
     /** Keep what you are listening to: queues the same track as a normal download. */
-    fun saveCurrentStream(downloads: DownloadCenter): Boolean {
+    fun saveCurrentStream(downloads: DownloadCenter, force: Boolean = false): Boolean {
         val r = currentStreamResult ?: return false
-        downloads.enqueue(r)
+        downloads.enqueue(r, force = force)
         return true
     }
 

@@ -20,6 +20,23 @@ object AiModels {
         "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"
     )
 
+    /** Groq's free models, strongest first (checked 2026-12-24); `groqModels` in the same file replaces it. */
+    val GROQ_FREE = listOf("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b")
+
+    private val GROQ_NOT_CHAT = Regex("whisper|guard|orpheus|tts|compound|embed")
+
+    fun groqChatModels(ids: List<String>, known: List<String> = GROQ_FREE): List<String> {
+        val ok = ids.filter { it.isNotBlank() && !GROQ_NOT_CHAT.containsMatchIn(it) }.distinct()
+        return known.filter { it in ok } + ok.filter { it !in known }
+    }
+
+    /** `reasoning_effort` for a Groq model: as little as it accepts, null = it has no such option. */
+    fun groqEffort(model: String): String? = when {
+        "gpt-oss" in model -> "low"
+        "qwen3" in model -> "none"
+        else -> null
+    }
+
     // the same list also holds models that draw, speak or only make number lists
     private val NOT_CHAT = Regex(
         "image|banana|tts|live|audio|transcribe|translate|embedding|robotics|computer-use|omni|imagen|veo|lyria|aqa|research|antigravity|customtools"

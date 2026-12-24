@@ -1,5 +1,7 @@
 package com.ahmedsoliman.asmusic.core
 
+import com.ahmedsoliman.asmusic.core.CommandWords.Command
+import com.ahmedsoliman.asmusic.core.CommandWords.Kind
 import org.json.JSONObject
 
 /**
@@ -12,96 +14,44 @@ import org.json.JSONObject
  */
 object VoiceAssistant {
 
-    enum class Kind { PLAY, PAUSE, RESUME, NEXT, PREVIOUS, SHUFFLE, FAVOURITES, SEARCH }
+    /** The library copy of what [query] names, in either alphabet. */
+    fun owned(app: com.ahmedsoliman.asmusic.AsMusicApp, query: String): Song? =
+        LibraryFind.find(query, app.library.songs.value, { it.title }, { it.artist })
 
-    data class Command(
-        val kind: Kind,
-        val mood: String = "",
-        val artist: String = "",
-        val era: String = "",      // "old" | "new" | ""
-        val query: String = "",
-        val heard: String = ""
-    )
-
-    private val PAUSE = listOf("كفاية", "اقفلها", "سكتها", "وقف", "إيقاف", "ايقاف", "بس كده", "اسكت", "pause", "stop")
-    private val RESUME = listOf("كمل", "استمر", "resume", "continue")
-    private val NEXT = listOf("عديها", "عدّيها", "اللي بعدها", "التالي", "الي بعده", "اللي بعده", "غيرها", "غير الاغنيه", "غير الأغنية", "next", "skip")
-    private val PREV = listOf("السابق", "اللي قبلها", "الي قبلها", "ارجع", "previous", "go back")
-    private val SHUFFLE = listOf("شفل", "عشوائي", "shuffle", "random")
-    private val FAVS = listOf("المفضل", "المفضلة", "المفضله", "favourite", "favorite", "favourites")
-
-    private val MOODS = listOf(
-        "calm, relaxed, soft" to listOf("رايقة", "على رواق", "هادي", "هادئ", "هاديه", "هادية", "هادئة", "رايق", "calm", "chill", "relax", "soft", "quiet"),
-        "sad, emotional, slow" to listOf("حزين", "حزينة", "حزينه", "زعلان", "بكا", "sad", "cry", "heartbreak", "emotional"),
-        "energetic, upbeat, workout" to listOf("فرفشة", "شغل عالي", "حماس", "نشيط", "حماسي", "سريع", "جيم", "تمرين", "energetic", "upbeat", "workout", "gym", "hype", "fast"),
-        "party, dance" to listOf("حفلة", "رقص", "فرح", "مهرجان", "party", "dance", "club"),
-        "romantic, love" to listOf("رومانسي", "رومانسية", "حب", "romantic", "love"),
-        "driving, road trip" to listOf("سواقة", "سفر", "طريق", "driving", "road", "drive"),
-        "sleep, soft, ambient" to listOf("نوم", "أنام", "انام", "sleep", "lullaby"),
-        "focus, background" to listOf("مذاكرة", "شغل", "تركيز", "study", "focus", "work")
-    )
-
-    private val OLD = listOf("قديم", "قديمة", "قديمه", "زمان", "كلاسيك", "ذهبي", "old", "classic", "golden", "retro", "vintage", "90s", "80s", "2000s")
-    private val NEW = listOf("جديد", "جديدة", "جديده", "احدث", "أحدث", "latest", "new", "newest", "recent")
-
-    private val FILLER = Regex(
-        "(?i)\\b(play|put on|some|songs?|music|of|by|from|please|something|me|the|a|any|i want|i wanna|listen to|to|for|hits?|best)\\b|" +
-            "(?<![\\p{L}])(شغلي|شغل|شغّل|عايز|عاوز|ابغى|أبغى|بدي|ودي|ابي|أبي|سمعني|سمعيني|حطلي|حطلنا|ضربلي|هاتلي|اسمع|حاجة|حاجه|أغاني|اغاني|أغنية|اغنية|اغنيه|من|لـ|ل|لو سمحت|بقى|كمان)(?![\\p{L}])"
-    )
-
-    private fun has(t: String, words: List<String>) = words.any { t.contains(it) }
-
-    /** Words-only reading of [text]; no network. */
-    fun parseLocal(text: String): Command {
-        val t = text.lowercase().trim()
-        return when {
-            has(t, NEXT) -> Command(Kind.NEXT, heard = text)
-            has(t, PREV) -> Command(Kind.PREVIOUS, heard = text)
-            has(t, PAUSE) && !has(t, listOf("شغل", "play")) -> Command(Kind.PAUSE, heard = text)
-            has(t, RESUME) -> Command(Kind.RESUME, heard = text)
-            has(t, FAVS) -> Command(Kind.FAVOURITES, heard = text)
-            has(t, SHUFFLE) && t.split(" ").size <= 3 -> Command(Kind.SHUFFLE, heard = text)
-            else -> {
-                val mood = MOODS.firstOrNull { has(t, it.second) }?.first.orEmpty()
-                val era = when { has(t, OLD) -> "old"; has(t, NEW) -> "new"; else -> "" }
-                var rest = t
-                (MOODS.flatMap { it.second } + OLD + NEW).forEach { rest = rest.replace(it, " ") }
-                rest = rest.replace(FILLER, " ").replace(Regex("\\s+"), " ").trim()
-                when {
-                    mood.isNotEmpty() && rest.length < 3 -> Command(Kind.PLAY, mood = mood, era = era, heard = text)
-                    rest.isNotEmpty() && (era.isNotEmpty() || mood.isNotEmpty()) -> Command(Kind.PLAY, mood = mood, artist = rest, era = era, heard = text)
-                    rest.isNotEmpty() -> Command(Kind.SEARCH, query = rest, heard = text)
-                    else -> Command(Kind.SHUFFLE, heard = text)
-                }
-            }
-        }
-    }
-
-    /** Blocking when the AI is used (a few seconds at most). */
-    fun parse(text: String, ai: AiCore?): Command {
-        val local = parseLocal(text)
+    /**
+     * Blocking when the AI is used (10 seconds at most). [context] = what is playing and the
+     * last lines said, so "it" and "the other one" mean something.
+     */
+    fun parse(text: String, ai: AiCore?, context: String = ""): Command {
+        val local = CommandWords.parse(text)
         if (local.kind != Kind.PLAY && local.kind != Kind.SEARCH) return local
         if (ai == null || !ai.isConfigured()) return local
         return runCatching {
-            val reply = ai.chat(
-                system = "You turn a spoken music command (Arabic or English) into JSON. Reply with ONLY JSON: " +
-                    "{\"action\":\"play|pause|next|previous|shuffle|favourites\",\"mood\":\"short English mood or empty\"," +
-                    "\"artist\":\"artist name as the user said it, or empty\",\"era\":\"old|new|empty\",\"song\":\"song title or empty\"}",
-                user = text, temperature = 0.1, maxTokens = 120
+            val reply = ai.quick(
+                system = "You turn what a listener says to a music app (Egyptian or other Arabic, or English, often from speech " +
+                    "recognition with mistakes) into JSON. Reply with ONLY JSON: " +
+                    "{\"action\":\"play|download|pause|next|previous|shuffle|favourites|ask\",\"mood\":\"short English mood or empty\"," +
+                    "\"artist\":\"artist name as the user said it, or empty\",\"era\":\"old|new|empty\",\"song\":\"song title or empty\"," +
+                    "\"check_library\":true if they want to know first whether they already have it,\"play_if_owned\":true if they want the owned copy played}. " +
+                    "\"it\" / \"ها\" is the song playing now: put its title and artist. Use ask for a question or for chatting.",
+                user = (if (context.isBlank()) "" else "$context\n") + "User: $text", maxTokens = 160
             ) ?: return local
             val o = JSONObject(reply.substring(reply.indexOf('{'), reply.lastIndexOf('}') + 1))
             val kind = when (o.optString("action")) {
                 "pause" -> Kind.PAUSE; "next" -> Kind.NEXT; "previous" -> Kind.PREVIOUS
                 "shuffle" -> Kind.SHUFFLE; "favourites" -> Kind.FAVOURITES
+                "download" -> Kind.DOWNLOAD; "ask" -> Kind.ASK
                 else -> if (o.optString("song").isNotBlank() && o.optString("mood").isBlank() && o.optString("era").isBlank()) Kind.SEARCH else Kind.PLAY
             }
             val artist = o.optString("artist").trim()
             val song = o.optString("song").trim()
+            val query = listOf(artist, song).filter { it.isNotBlank() }.joinToString(" ")
+                .ifBlank { local.query.ifBlank { local.artist } }
             Command(
                 kind, mood = o.optString("mood").trim(), artist = artist,
                 era = o.optString("era").takeIf { it == "old" || it == "new" }.orEmpty(),
-                query = listOf(artist, song).filter { it.isNotBlank() }.joinToString(" ").ifBlank { local.query },
-                heard = text
+                query = query, heard = text,
+                how = AskRules.How(check = o.optBoolean("check_library"), play = o.optBoolean("play_if_owned"))
             )
         }.getOrDefault(local)
     }
@@ -128,7 +78,15 @@ object VoiceAssistant {
                 if (f.isEmpty()) return "No favourites yet"
                 run { p.play(f.shuffled(), 0) }; return "Playing your favourites"
             }
-            Kind.SEARCH -> return playQuery(app, c.query, run)
+            Kind.SEARCH, Kind.ASK -> return playQuery(app, c.query, run)
+            Kind.DOWNLOAD -> {
+                val have = owned(app, c.query)
+                if (have != null) return "You already have \"${have.title}\""
+                val best = runCatching { SearchEngine.search(c.query, budgetSec = 12) }.getOrDefault(emptyList()).firstOrNull()
+                    ?: return "Found nothing for \"${c.query}\""
+                app.downloads.enqueue(best)
+                return "Downloading \"${best.title}\""
+            }
             Kind.PLAY -> {}
         }
         // ---- PLAY: an artist (maybe with an era), or a mood
@@ -163,10 +121,17 @@ object VoiceAssistant {
         return playQuery(app, c.query, run)
     }
 
+    /** [song] from the library, followed by more of the same singer. Main thread. */
+    fun playOwned(app: com.ahmedsoliman.asmusic.AsMusicApp, song: Song) {
+        val more = app.library.songs.value.filter { it.id != song.id && Catalog.sameName(it.artist, song.artist) }.shuffled()
+        app.player.play(listOf(song) + more, 0)
+    }
+
     private fun playQuery(app: com.ahmedsoliman.asmusic.AsMusicApp, q: String, run: (() -> Unit) -> Unit): String {
         if (q.isBlank()) return "I didn't catch that"
         val local = app.library.songs.value.filter { "${it.artist} ${it.title}".contains(q, true) }
         if (local.isNotEmpty()) { run { app.player.play(local, 0) }; return "Playing ${local.first().title}" }
+        owned(app, q)?.let { mine -> run { playOwned(app, mine) }; return "Playing ${mine.title}" }
         return playOnlineQuery(app, q, run, "Playing \"$q\" online")
     }
 
