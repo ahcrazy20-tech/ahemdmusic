@@ -146,6 +146,10 @@ fun SettingsScreen(app: AsMusicApp) {
     val scope = rememberCoroutineScope()
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val settingsScroll = rememberScrollState()
+    val askedPage by com.ahmedsoliman.asmusic.core.AppNav.settings.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(askedPage) {
+        askedPage?.let { page = it.ifEmpty { null }; com.ahmedsoliman.asmusic.core.AppNav.settings.value = null }
+    }
     androidx.compose.runtime.LaunchedEffect(page) { settingsScroll.scrollTo(0) }
     var showCar by remember { mutableStateOf(false) }
     var showFixAll by remember { mutableStateOf(false) }

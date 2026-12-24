@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,10 @@ import com.ahmedsoliman.asmusic.AsMusicApp
 @Composable
 fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
     var sheet by remember { mutableStateOf("") }
+    val asked by com.ahmedsoliman.asmusic.core.AppNav.sheet.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(asked) {
+        asked?.let { sheet = it; com.ahmedsoliman.asmusic.core.AppNav.sheet.value = null }
+    }
     when (sheet) {
         "radio" -> RadioDialog(app) { sheet = "" }
         "quran" -> QuranDialog(app) { sheet = "" }

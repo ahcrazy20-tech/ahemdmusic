@@ -331,6 +331,29 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
         }
     }
 
+    // a page asked for by voice or in the chat; the chat closes itself first
+    val go by com.ahmedsoliman.asmusic.core.AppNav.go.collectAsState()
+    LaunchedEffect(go) {
+        val to = go ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(250)
+        showPlayer = false; showUpNext = false
+        when {
+            to.startsWith("artist:") -> ArtistPageStore.open.value = to.removePrefix("artist:")
+            to.startsWith("settings") -> {
+                tab = 5
+                com.ahmedsoliman.asmusic.core.AppNav.settings.value = to.substringAfter(':', "")
+            }
+            to == "player" -> showPlayer = true
+            to == "queue" -> showUpNext = true
+            else -> {
+                val at = mapOf("home" to TAB_HOME, "library" to 0, "discover" to 1, "playlists" to 2, "downloads" to 3, "browser" to 4)[to]
+                tab = at ?: 6
+                if (at == null) com.ahmedsoliman.asmusic.core.AppNav.sheet.value = to
+            }
+        }
+        com.ahmedsoliman.asmusic.core.AppNav.go.value = null
+    }
+
     val explorerOpen by ArtistExplorerStore.open.collectAsState()
     if (explorerOpen) ArtistExplorer(app) { ArtistExplorerStore.open.value = false }
     val artistOpen by ArtistPageStore.open.collectAsState()
