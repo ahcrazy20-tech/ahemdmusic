@@ -1,0 +1,19 @@
+name: Catalogue check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["scripts/catalog_check.py", ".github/workflows/catalog-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest songs of Arab singers in each free catalogue
+        run: python3 scripts/catalog_check.py
