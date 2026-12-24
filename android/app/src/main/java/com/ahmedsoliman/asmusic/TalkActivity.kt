@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import com.ahmedsoliman.asmusic.ui.AsMusicTheme
 import com.ahmedsoliman.asmusic.ui.LanguageScope
 import com.ahmedsoliman.asmusic.ui.TalkCard
 import com.ahmedsoliman.asmusic.ui.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Talking to Tarab without opening it: a small card over whatever is on the screen, already
@@ -31,9 +33,8 @@ class TalkActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) begin() else finish()
-    }
+    /** The microphone has to be asked for; the screen below does it. */
+    private val askMic = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -47,6 +48,12 @@ class TalkActivity : ComponentActivity() {
             val dynamic by app.prefs.dynamicColor.collectAsState()
             val lang by app.prefs.lang.collectAsState()
             val going by AppNav.go.collectAsState()
+            val asking by askMic.collectAsState()
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                askMic.value = false
+                if (ok) begin() else finish()
+            }
+            LaunchedEffect(asking) { if (asking) permission.launch(Manifest.permission.RECORD_AUDIO) }
             LaunchedEffect(going) { if (going != null) openApp() }
             LanguageScope(lang) {
                 AsMusicTheme(accent, ThemeMode.from(mode), dynamic, null) {
@@ -65,7 +72,7 @@ class TalkActivity : ComponentActivity() {
             !Talk.available(this) -> openApp()
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
                 Talk.start(application as AsMusicApp)
-            else -> permission.launch(Manifest.permission.RECORD_AUDIO)
+            else -> askMic.value = true
         }
     }
 
