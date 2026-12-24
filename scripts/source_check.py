@@ -5,7 +5,7 @@ Answers three questions: does "This phone" (the same request NewPipe Extractor m
 get a whole song or only the first MiB, how much of SoundCloud still has the plain mp3
 the app needs, and what cnv.cx's "320" file really is.
 """
-import concurrent.futures as cf, json, re, urllib.parse, urllib.request
+import concurrent.futures as cf, json, re, subprocess, urllib.parse, urllib.request
 from server_check import req, jget, UA
 
 VUA = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)"
@@ -47,7 +47,28 @@ def youtube(vid):
             if not u: continue
             _, _, p = req(u[1], headers={"User-Agent": VUA})
             seg = [x for x in p.decode("utf8", "replace").splitlines() if x and x[0] != "#"]
+            if "itag/234" in u[1]: assemble("YT234", u[1], {"User-Agent": VUA})
             if seg: print(f"  HLS {re.search(r'itag/([0-9]+)', u[1])[1]}: {len(seg)} parts, last part http {fetch(urllib.parse.urljoin(u[1], seg[-1]), {'User-Agent': VUA})[0]}")
+
+
+def assemble(name, url, headers):
+    """Joins the parts of an HLS playlist the way the app does, then asks ffmpeg if it is a whole song."""
+    _, _, p = req(url, headers=headers)
+    lines = p.decode("utf8", "replace").splitlines()
+    print(f"{name} playlist: {[l[:110] for l in lines[:9]]}")
+    m = next((re.search(r'URI="([^"]+)"', l)[1] for l in lines if l.startswith("#EXT-X-MAP")), None)
+    seg = ([m] if m else []) + [x for x in lines if x and x[0] != "#"]
+    want = sum(float(l[8:].split(",")[0]) for l in lines if l.startswith("#EXTINF:"))
+    def get(x):
+        r = urllib.request.Request(urllib.parse.urljoin(url, x), headers={"User-Agent": UA, **headers})
+        return urllib.request.urlopen(r, timeout=20).read()
+    with cf.ThreadPoolExecutor(4) as ex: parts = list(ex.map(get, seg))
+    print(f"{name} first bytes {parts[0][:24].hex()} / {parts[1][:24].hex()}")
+    fn = name.replace(" ", "_") + ".bin"
+    open(fn, "wb").write(b"".join(parts))
+    r = subprocess.run(["ffmpeg", "-v", "error", "-stats", "-i", fn, "-f", "null", "-"], capture_output=True, text=True)
+    q = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,profile,sample_rate,bit_rate:format=format_name", "-of", "csv", fn], capture_output=True, text=True)
+    print(f"{name} joined {sum(map(len, parts))} bytes, {want:.0f}s expected = {sum(map(len, parts)) * 8 / 1000 / want:.0f}k; {q.stdout.split()} decoded: {r.stderr.strip()[-160:]!r}")
 
 
 def soundcloud():
@@ -73,6 +94,14 @@ def soundcloud():
         kinds = {}
         for t in tr:
             for k in set(t): kinds[k] = kinds.get(k, 0) + 1
+        full = [x for x in d if not any(t.get("snipped") for t in x["media"]["transcodings"])]
+        print(f"SC {q}: {len(d) - len(full)} are 30 s previews")
+        for want in ("aac_160k", "aac_96k"):
+            t = next((t for x in full for t in x["media"]["transcodings"] if t.get("preset") == want and t["format"]["protocol"] == "hls"), None)
+            if t and q in ("lofi", "tamer hosny"):
+                c, r = jget(f"{t['url']}?client_id={cid}")
+                print(f"SC {want}: http {c} {str((r or {}).get('url'))[:90]}")
+                if r and r.get("url"): safe(assemble, f"SC {want} {q[:4]}", r["url"], {})
         print(f"SC {q}: {len(d)} songs, plain mp3 {sum(any(p == 'progressive' for p, _ in t) for t in tr)}, {kinds}")
 
 
