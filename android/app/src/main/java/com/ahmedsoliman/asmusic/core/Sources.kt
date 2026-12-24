@@ -8,15 +8,14 @@ import java.net.URLEncoder
  * Extra *sources*, not just extra converters.
  *
  * Every YouTube backend depends on a third-party converter that can rate-limit or die.
- * These two don't: they hand back a plain audio URL that the chunked downloader can
- * pull straight away, so there is always a path that works.
+ * These two don't: they hand back the audio itself, which the app can pull straight away, so there is always a path that works.
  *
  *  · **Internet Archive** — verified live: `advancedsearch.php` → `metadata/<id>` →
  *    `https://<server><dir>/<file>`. Enormous free/public-domain catalogue, direct MP3s,
  *    no conversion, no rate limit.
  *  · **SoundCloud** — ported from `ExtractorKit.SoundCloudResolver`: scrape a `client_id`
- *    out of the site's JS bundles, search the v2 API, pick the `progressive` transcoding
- *    and ask it for the real media URL. Direct MP3 again, no converter in the middle.
+ *    out of the site's page, search the v2 API and ask for the real media URL. Since 2026
+ *    almost every song comes in pieces ([Hls]) as 96k or 160k AAC, no longer as one mp3.
  */
 object Sources {
 
@@ -97,16 +96,12 @@ object Sources {
         fun clientId(): String? {
             clientId?.let { return it }
             val html = Net.getString("https://soundcloud.com/", 15000) ?: return null
-            Regex("""client_id\s*[:=]\s*"([a-zA-Z0-9]{20,60})"""").find(html)?.let {
-                clientId = it.groupValues[1]; return clientId
-            }
-            val scripts = Regex("""src="(https://[a-z0-9\-.]*sndcdn\.com/assets/[^"]+\.js)"""")
+            SoundCloudPick.clientId(html)?.let { clientId = it; return it }
+            val scripts = Regex("""src="(https://[a-z0-9\-.]*sndcdn\.com/[^"]+\.js)"""")
                 .findAll(html).map { it.groupValues[1] }.toList().reversed()
             for (s in scripts.take(6)) {
                 val js = Net.getString(s, 15000) ?: continue
-                Regex("""client_id\s*[:=]\s*"([a-zA-Z0-9]{20,60})"""").find(js)?.let {
-                    clientId = it.groupValues[1]; return clientId
-                }
+                SoundCloudPick.clientId(js)?.let { clientId = it; return it }
             }
             return null
         }
@@ -123,35 +118,37 @@ object Sources {
             val out = ArrayList<SearchResult>()
             for (i in 0 until arr.length()) {
                 val t = arr.optJSONObject(i) ?: continue
-                val transcodings = t.optJSONObject("media")?.optJSONArray("transcodings") ?: continue
-                var progressive: String? = null
-                for (k in 0 until transcodings.length()) {
-                    val tr = transcodings.optJSONObject(k) ?: continue
-                    if (tr.optJSONObject("format")?.optString("protocol") == "progressive") {
-                        progressive = tr.optString("url", ""); break
-                    }
-                }
-                if (progressive.isNullOrBlank()) continue
-                out.add(
-                    SearchResult(
-                        vid = "sc:" + t.optLong("id"),
-                        title = t.optString("title", "SoundCloud track"),
-                        artist = t.optJSONObject("user")?.optString("username", "SoundCloud") ?: "SoundCloud",
-                        thumbnail = t.optString("artwork_url", "").ifBlank { null },
-                        durationSec = (t.optLong("duration", 0) / 1000).toInt(),
-                        source = "SoundCloud",
-                        directUrl = "sc://$progressive"
-                    )
-                )
+                out.add(track(t) ?: continue)
             }
             return out
         }
 
+        /** One song from the site's answers, or null when no open full version exists. */
+        fun track(t: JSONObject): SearchResult? {
+            val url = SoundCloudPick.best(t.optJSONObject("media")?.optJSONArray("transcodings")) ?: return null
+            return SearchResult(
+                vid = "sc:" + t.optLong("id"),
+                title = t.optString("title", "SoundCloud track"),
+                artist = t.optJSONObject("user")?.optString("username", "SoundCloud") ?: "SoundCloud",
+                thumbnail = t.optString("artwork_url", "").takeIf { it.startsWith("http") },
+                durationSec = (t.optLong("duration", 0) / 1000).toInt(),
+                source = "SoundCloud",
+                directUrl = "sc://$url"
+            )
+        }
+
         /** `sc://<transcoding url>` → the real media URL (valid for a few minutes). */
-        fun resolve(transcodingUrl: String): String? {
-            val cid = clientId() ?: return null
-            val body = Net.getString("$transcodingUrl?client_id=$cid", 15000) ?: return null
-            return runCatching { JSONObject(body).optString("url", "").ifBlank { null } }.getOrNull()
+        fun resolve(transcodingUrl: String): Resolver.Resolved? {
+            repeat(2) {
+                val cid = clientId() ?: return null
+                val url = Net.getJson("$transcodingUrl?client_id=$cid", 15000)?.optString("url", "").orEmpty()
+                if (url.isNotBlank()) {
+                    val pieces = SoundCloudPick.inPieces(transcodingUrl)
+                    return Resolver.Resolved(url, if (pieces) "m4a" else "mp3", "SoundCloud", "https://soundcloud.com/", hls = pieces)
+                }
+                clientId = null         // the key changes now and then: read it again once
+            }
+            return null
         }
 
         /** A shared SoundCloud link (`soundcloud.com/artist/track`) → playable result. */
@@ -162,22 +159,7 @@ object Sources {
                     URLEncoder.encode(pageUrl, "UTF-8") + "&client_id=$cid", 15000
             ) ?: return null
             val t = runCatching { JSONObject(body) }.getOrNull() ?: return null
-            val transcodings = t.optJSONObject("media")?.optJSONArray("transcodings") ?: return null
-            for (k in 0 until transcodings.length()) {
-                val tr = transcodings.optJSONObject(k) ?: continue
-                if (tr.optJSONObject("format")?.optString("protocol") == "progressive") {
-                    return SearchResult(
-                        vid = "sc:" + t.optLong("id"),
-                        title = t.optString("title", "SoundCloud track"),
-                        artist = t.optJSONObject("user")?.optString("username", "SoundCloud") ?: "SoundCloud",
-                        thumbnail = t.optString("artwork_url", "").ifBlank { null },
-                        durationSec = (t.optLong("duration", 0) / 1000).toInt(),
-                        source = "SoundCloud",
-                        directUrl = "sc://" + tr.optString("url", "")
-                    )
-                }
-            }
-            return null
+            return track(t)
         }
     }
 
@@ -187,7 +169,6 @@ object Sources {
             ?.let { (url, ext) -> Resolver.Resolved(url, ext, "Archive", null) }
 
         directUrl.startsWith("sc://") -> SoundCloud.resolve(directUrl.removePrefix("sc://"))
-            ?.let { Resolver.Resolved(it, "mp3", "SoundCloud", "https://soundcloud.com/") }
 
         directUrl.startsWith("http") -> Resolver.Resolved(
             directUrl,

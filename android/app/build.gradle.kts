@@ -122,6 +122,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    // songs that come in pieces (SoundCloud, and YouTube when it cuts the plain file)
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
     implementation("androidx.media3:media3-datasource:1.4.1")

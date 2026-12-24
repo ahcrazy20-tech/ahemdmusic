@@ -158,26 +158,9 @@ object Bulk {
         for (i in 0 until tracks.length()) {
             val t = tracks.optJSONObject(i) ?: continue
             val permalink = t.optString("permalink_url", "")
-            val trans = t.optJSONObject("media")?.optJSONArray("transcodings")
-            var progressive: String? = null
-            if (trans != null) for (k in 0 until trans.length()) {
-                val tr = trans.optJSONObject(k) ?: continue
-                if (tr.optJSONObject("format")?.optString("protocol") == "progressive") {
-                    progressive = tr.optString("url", ""); break
-                }
-            }
+            val full = Sources.SoundCloud.track(t)
             when {
-                progressive != null -> items.add(
-                    SearchResult(
-                        vid = "sc:" + t.optLong("id"),
-                        title = t.optString("title", "Track ${i + 1}"),
-                        artist = t.optJSONObject("user")?.optString("username", "SoundCloud")
-                            ?: "SoundCloud",
-                        thumbnail = t.optString("artwork_url", "").ifBlank { null },
-                        source = "SoundCloud",
-                        directUrl = "sc://$progressive"
-                    )
-                )
+                full != null -> items.add(full)
                 // "shallow" entries in big sets only carry an id; resolve them lazily
                 permalink.isNotBlank() -> Sources.SoundCloud.resolvePage(permalink)?.let(items::add)
             }

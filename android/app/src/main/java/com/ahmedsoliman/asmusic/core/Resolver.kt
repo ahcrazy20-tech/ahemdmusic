@@ -31,7 +31,9 @@ object Resolver {
         val ext: String,
         val backend: String,
         val referer: String?,
-        val title: String? = null
+        val title: String? = null,
+        /** The address is a list of pieces ([Hls]), not one file. */
+        val hls: Boolean = false
     )
 
     private val pool = Executors.newCachedThreadPool { r ->

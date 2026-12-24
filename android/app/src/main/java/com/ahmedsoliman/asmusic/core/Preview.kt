@@ -59,7 +59,8 @@ object Preview {
                         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
                     )
-                    m.setDataSource(Net.sanitize(resolved.url))
+                    if (resolved.hls) m.setDataSource(HlsDownload.cached(resolved.url)!!.path)
+                    else m.setDataSource(Net.sanitize(resolved.url))
                     m.prepare()
                     true
                 }.getOrDefault(false)

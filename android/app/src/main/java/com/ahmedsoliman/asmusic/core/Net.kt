@@ -28,9 +28,11 @@ object Net {
     /**
      * YouTube's media servers expect the app that asked for the link to be the one that
      * plays it, so links made for its visionOS app must be opened under that name.
+     * Its songs in pieces ([Hls]) use addresses with slashes, and only that app gets those.
      */
     fun streamUserAgent(url: String): String =
-        if (url.contains("googlevideo.com/") && Regex("[?&]c=VISIONOS(&|$)").containsMatchIn(url))
+        if (url.contains("googlevideo.com/") &&
+            (Regex("[?&]c=VISIONOS(&|$)").containsMatchIn(url) || url.contains("/videoplayback/") || url.contains("/api/manifest/hls")))
             "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)"
         else MOBILE_UA
 
@@ -42,6 +44,38 @@ object Net {
             if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
         } catch (_: Throwable) {
             null
+        } finally {
+            runCatching { c?.disconnect() }
+        }
+    }
+
+    /** A small file (one piece of a song); null unless all of it arrived. */
+    fun getBytes(url: String, timeoutMs: Int = 15000): ByteArray? {
+        var c: HttpURLConnection? = null
+        return try {
+            c = open(url, timeoutMs, null)
+            if (c.responseCode !in 200..299) return null
+            val want = c.contentLengthLong
+            c.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() && (want < 0 || it.size.toLong() == want) }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { c?.disconnect() }
+        }
+    }
+
+    /**
+     * On some networks YouTube serves only the first megabyte of a song and refuses the
+     * rest, so a link that starts fine stops after a minute. Ask for a byte behind that point.
+     */
+    fun cutAfterFirstMegabyte(url: String, timeoutMs: Int = 6000): Boolean {
+        var c: HttpURLConnection? = null
+        return try {
+            c = open(url, timeoutMs, null)
+            c.setRequestProperty("Range", "bytes=1200000-1200999")
+            c.responseCode == 403          // 416 = the song is simply shorter than that
+        } catch (_: Throwable) {
+            false
         } finally {
             runCatching { c?.disconnect() }
         }

@@ -1,5 +1,7 @@
 package com.ahmedsoliman.asmusic.core
 
+import org.json.JSONArray
+
 /**
  * Which of a song's audio versions to play. Pure, so the rules are tested.
  *
@@ -48,4 +50,38 @@ object ServerRest {
         othersWorked -> failsInARow + 1
         else -> failsInARow
     }
+}
+
+/** Which version of a SoundCloud song to use. Pure, so the rules are tested. */
+object SoundCloudPick {
+
+    /**
+     * Best first: 160k AAC, the old plain mp3 (nearly gone since 2026), 96k AAC, anything
+     * else open. Never a 30-second sample, and never a protected version.
+     */
+    fun best(transcodings: JSONArray?): String? {
+        val all = (0 until (transcodings?.length() ?: 0)).mapNotNull { transcodings?.optJSONObject(it) }
+        return all.filter { !it.optBoolean("snipped") && it.optString("url").startsWith("https://") }
+            .mapNotNull { t ->
+                val preset = t.optString("preset")
+                val rank = when (t.optJSONObject("format")?.optString("protocol")) {
+                    "progressive" -> 3
+                    "hls" -> when {
+                        preset.startsWith("aac_160") -> 4
+                        preset.startsWith("aac_96") -> 2
+                        preset.startsWith("aac") -> 1
+                        else -> return@mapNotNull null      // opus/mp3 pieces: M4aWriter can't join those
+                    }
+                    else -> return@mapNotNull null
+                }
+                rank to t.optString("url")
+            }.maxByOrNull { it.first }?.second
+    }
+
+    /** The address of a version says how it is delivered. */
+    fun inPieces(transcodingUrl: String): Boolean = transcodingUrl.substringBefore('?').endsWith("/hls")
+
+    /** The key SoundCloud's own page uses; written as client_id or clientId, in the page or its scripts. */
+    fun clientId(text: String): String? =
+        Regex("""client_?[iI]d"?\s*[:=]\s*"([a-zA-Z0-9]{20,60})"""").find(text)?.groupValues?.get(1)
 }

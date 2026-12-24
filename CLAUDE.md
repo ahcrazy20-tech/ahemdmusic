@@ -10,7 +10,7 @@ are about to change it. Keep this map current when you add/rename a file.
   (no more stacking). A push to `claude/**` builds and tests; only `main` releases.
 - `backend-registry.json` (root, read from **main** by the app): mirror lists +
   `extractServers`. Editing it on main changes servers without a new APK.
-- `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI.
+- `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI; its `sources` job (`scripts/source_check.py`, `JoinCheck.kt`) downloads whole songs from the phone lane and SoundCloud.
 - `.github/workflows/build.yml` = iOS IPA (main/arena only). Ignore for Android.
 - Root `*.md` files (UPGRADES, PACK_*, SETUP_ONCE...) are old iOS notes.
 
@@ -34,7 +34,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: Acts, Newest, AiModels, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick,
+Pure-Kotlin logic only: Acts, Newest, AiModels, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick, Hls, M4aWriter,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -79,7 +79,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - `Prefs.kt` main settings (prefs `asmusic`), each a StateFlow + setter.
 - `Downloads.kt` `DownloadCenter` + `DownloadTask` queue; `DownloadPolicy` (pure verdicts/retry); `DupMatch` (the only "do I have it?" matcher, pure); `FreshPick` (next N not owned); `DownloadService`; `ChunkedDownloader` (multi-connection).
 - `Resolver.kt` vid → audio URL (download ladder + `streamLanes`); `Race.kt` lane runner; `BackendHealth` learned server order; `Servers.kt` single editable server list (prefs `asmusic_servers`, test/remove/add); `Registry.kt` remote `backend-registry.json` overlay (≤1/24h); `Sources.kt` non-YouTube sources.
-- `DeviceExtractor.kt` NewPipe Extractor: the phone resolves YouTube audio itself (lane "This phone", first in both ladders, rests 20 min when YouTube blocks it) + YouTube Music song search. `StreamPick.kt` (pure, tested) format choice, play-cache key, `ServerRest` (6 straight failures → server skipped 3 days).
+- `DeviceExtractor.kt` NewPipe Extractor: the phone resolves YouTube audio itself (lane "This phone", first in both ladders, rests 20 min when YouTube blocks it) + YouTube Music song search. `Hls.kt` + `M4aWriter.kt` (pure, tested) + `HlsDownload.kt` = songs that come in pieces (all of SoundCloud since 2026; YouTube when it refuses the plain file after 1 MiB), saved as one normal .m4a; `Resolved.hls` marks them, every user of `Resolved.url` must handle it. `StreamPick.kt` (pure, tested) format choice, `SoundCloudPick`, play-cache key, `ServerRest` (6 straight failures → server skipped 3 days).
 - `SearchEngine.kt` search + suggestions; `Net.kt` HTTP helper (UA, cancel tokens).
 - `Catalog.kt` Deezer/iTunes keyless catalogue (tags, top songs, releases). `Catalog.newest(singer)` = newest songs by date: iTunes first (best for Arab singers, see `scripts/catalog_check.py` + workflow "Catalogue check"), Deezer second; `Newest.kt` (pure, tested) drops remixes, concerts and namesakes. Facts only: audio always comes from our servers via `toPlayable`.
 - `TitleCleaner` (pure, YouTube title → title/artist), `TitleDoctor` (junk + artist spelling unify), `TitleParse` (feat./& split), `TagFixer` ("Fix all tags", undo `tag_undo.json`), `AutoTag` (post-download iTunes tags), `Intel` (multi-source artist identity, `intel_artists.json`), `Verify` (verified badge), `Albums` (tag-read albums, `albums.json`).

@@ -559,6 +559,7 @@ class PlaybackService : MediaLibraryService() {
                 MediaItem.Builder()
                     .setMediaId("stream:" + r.vid)
                     .setUri(Uri.parse(Net.sanitize(resolved.url)))
+                    .apply { if (resolved.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
                     .setCustomCacheKey(StreamPick.cacheKey("stream:" + r.vid, resolved.backend, resolved.ext))
                     .setMediaMetadata(
                         MediaMetadata.Builder()

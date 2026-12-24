@@ -943,6 +943,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             val item = MediaItem.Builder()
                 .setMediaId(id)
                 .setUri(Uri.parse(Net.sanitize(resolved.url)))
+                .apply { if (resolved.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
                 .setCustomCacheKey(StreamPick.cacheKey(id, resolved.backend, resolved.ext))   // stable across re-resolves
                 .setMediaMetadata(
                     MediaMetadata.Builder()
