@@ -110,7 +110,10 @@ object Catalog {
     private val artistCache = HashMap<String, Artist?>()
 
     /** The catalogue's artist for a name, only when the names really match. */
-    fun findArtist(name: String): Artist? {
+    fun findArtist(asked: String): Artist? {
+        // Deezer files Arab singers under their Latin name; the Arabic one finds a near-empty
+        // double or somebody else ("محمد حماقي" gives Tamer Hosny)
+        val name = ArabArtists.find(asked)?.en ?: asked
         val key = Dedupe.normalize(name)
         if (key.isBlank()) return null
         synchronized(artistCache) { if (artistCache.containsKey(key)) return artistCache[key] }
@@ -193,6 +196,52 @@ object Catalog {
             .map { it.copy(album = release.title, cover = it.cover ?: release.cover, year = release.date.take(4)) }
     }.getOrDefault(emptyList())
 
+    // ---------------------------------------------------------------- newest
+
+    private val newestCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Newest.Drop>>>()
+
+    /**
+     * A singer's newest songs, newest first. iTunes first: of the free catalogues it knows Arab
+     * singers best (finds them by their Arabic name, dates every song). Deezer when it is silent.
+     */
+    fun newest(singer: String): List<Newest.Drop> {
+        val known = ArabArtists.find(singer)
+        val key = known?.id ?: Dedupe.normalize(singer)
+        newestCache[key]?.let { (at, list) -> if (System.currentTimeMillis() - at < 60 * 60_000L) return list }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val list = Newest.pick(itunesSongs(known?.en ?: singer), today, known != null)
+            .ifEmpty { Newest.pick(deezerNewest(singer), today, known != null) }
+        if (list.isNotEmpty()) newestCache[key] = System.currentTimeMillis() to list
+        CrashLog.note("newest: ${list.size} songs, top ${list.firstOrNull()?.date}")
+        return list
+    }
+
+    private fun itunesSongs(name: String): List<Newest.Drop> = runCatching {
+        val found = Net.getJson("https://itunes.apple.com/search?term=${Net.enc(name.take(80))}&entity=musicArtist&limit=1&country=eg", 10000)
+        val id = found?.optJSONArray("results")?.optJSONObject(0)?.optLong("artistId") ?: return@runCatching emptyList()
+        // 200, because one concert album alone can fill a shorter list
+        val arr = Net.getJson("https://itunes.apple.com/lookup?id=$id&entity=song&sort=recent&limit=200&country=eg", 12000)
+            ?.optJSONArray("results") ?: return@runCatching emptyList()
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optString("wrapperType") == "track" }.map { o ->
+            Newest.Drop(
+                title = o.optString("trackName"), artist = o.optString("artistName"), album = o.optString("collectionName"),
+                date = o.optString("releaseDate").take(10), trackNo = o.optInt("trackNumber", 1), trackCount = o.optInt("trackCount", 1),
+                lead = o.optLong("artistId") == id, durationSec = (o.optLong("trackTimeMillis") / 1000).toInt(),
+                cover = o.optString("artworkUrl100").ifBlank { null }?.replace("100x100", "400x400")
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun deezerNewest(singer: String): List<Newest.Drop> {
+        val a = findArtist(singer) ?: return emptyList()
+        return releases(a, 100).take(8).flatMap { r ->
+            val tracks = albumTracks(r, 30)
+            tracks.mapIndexed { i, t ->
+                Newest.Drop(t.title, t.artist, r.title, r.date, i + 1, tracks.size, sameName(t.artist, a.name), t.durationSec, t.cover)
+            }
+        }
+    }
+
     // -------------------------------------------------------------- playable
 
     /**
@@ -202,11 +251,11 @@ object Catalog {
     fun toPlayable(t: Track, budgetSec: Long = 8): SearchResult? {
         val hits = runCatching { SearchEngine.search("${t.artist} ${t.title}", budgetSec) }
             .getOrDefault(emptyList())
-        val hit = hits.firstOrNull { r ->
-            (r.vid.isNotBlank() || r.directUrl != null) &&
-                overlap(t.title, r.title) >= 0.5 &&
-                (r.durationSec == 0 || r.durationSec in 60..900)
-        } ?: return null
+            .filter { r -> (r.vid.isNotBlank() || r.directUrl != null) && (r.durationSec == 0 || r.durationSec in 60..900) }
+        // the studio recording when there is one, not a concert or a remix of it
+        val hit = TrackMatch.best(t.title, t.artist, t.durationSec, hits).result
+            ?: hits.firstOrNull { r -> overlap(t.title, r.title) >= 0.5 }
+            ?: return null
         return hit.copy(title = t.title, artist = t.artist, thumbnail = t.cover ?: hit.thumbnail)
     }
 }
