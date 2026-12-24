@@ -187,10 +187,52 @@ object AskTarab {
                 val it = what.isBlank() || (now != null && app.player.streaming.value && LibraryFind.find(what, listOf(now), { s -> s.title }, { s -> s.artist }) != null)
                 if (it) saveCurrent(app, how) else download(app, what, how)
             }
+            "play_latest", "download_latest", "latest_info" -> latest(app, a)
             "playlist_make" -> makePlaylist(app, a.value.ifBlank { q })
             "similar" -> similar(app)
             else -> Msg(false, "I didn't catch that")
         }
+    }
+
+    /** The newest song or album of a singer, by release date; heard and downloaded from the usual servers. */
+    private suspend fun latest(app: AsMusicApp, a: Acts.Act): Msg {
+        val who = a.artist.ifBlank { app.player.current.value?.artist.orEmpty() }
+        if (who.isBlank()) return Msg(false, "Which singer?")
+        _busy.value = "Looking up the newest songs…"
+        val drops = withContext(Dispatchers.IO) { Catalog.newest(who) }
+        if (a.name == "latest_info") {
+            if (drops.isEmpty()) return Msg(false, "I couldn't find out what's new right now")
+            return Msg(false, tr("The newest songs:") + "\n" + drops.take(4).joinToString("\n") { "♪ ${it.shortTitle} · ${it.artist} (${it.day})" })
+        }
+        if (drops.isEmpty()) {
+            // nobody knows the date, so say so instead of passing off a guess as the newest
+            val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val hits = withContext(Dispatchers.IO) { SearchEngine.search("$who اغنية جديدة $year", budgetSec = 12) }
+            if (hits.isEmpty()) return Msg(false, "Found nothing for \"$who\"")
+            return Msg(false, "I couldn't check the release dates, but these look new. Tap the one you want:", songs = hits.take(5))
+        }
+        if (a.name == "play_latest" && a.value.isNotEmpty()) {
+            val set = if (a.value == "album") Newest.album(drops) else drops.take(12)
+            if (set.isEmpty()) return Msg(false, "I found no new album, only single songs")
+            com.ahmedsoliman.asmusic.ui.AlbumPageStore.listen(app, set.map { it.track() }, 0)
+            return if (a.value == "album") Msg(false, "Playing the newest album: \"${set.first().album}\" (${set.first().day})")
+            else Msg(false, "Playing the newest songs of ${set.first().artist}")
+        }
+        // a song just out may not be on the servers yet: take the newest one that is
+        for ((i, d) in drops.take(4).withIndex()) {
+            val mine = withContext(Dispatchers.IO) { app.downloads.ownedCopy(d.shortTitle, d.artist) }
+            val r = if (mine != null) null else withContext(Dispatchers.IO) { Catalog.toPlayable(d.track(), 10) } ?: continue
+            val about = if (i == 0) "The newest: \"${d.shortTitle}\" (${d.day})" else "The newest I could find to play: \"${d.shortTitle}\" (${d.day})"
+            if (a.name == "download_latest") {
+                if (mine != null) return Msg(false, "You already have the newest: \"${mine.title}\"", local = listOf(mine))
+                withContext(Dispatchers.IO) { app.downloads.enqueue(r!!) }
+                return Msg(false, tr(about) + "\n" + tr("Downloading it"))
+            }
+            if (mine != null) VoiceAssistant.playOwned(app, mine)
+            else { app.player.setRadioMode(true); app.player.playOnline(listOf(r!!), 0) }
+            return Msg(false, about)
+        }
+        return Msg(false, "The newest is \"${drops.first().shortTitle}\" (${drops.first().day}), but I couldn't find it on the servers yet")
     }
 
     /** The undo button and "رجّعها". */
@@ -281,12 +323,17 @@ object AskTarab {
         }
         val now = app.player.current.value
         val reply = withContext(Dispatchers.IO) {
+            // the AI's own knowledge is old; dates and names come from the catalogue
+            val facts = Newest.singerIn(q)?.let { s ->
+                Catalog.newest(s).take(6).joinToString("; ") { "${it.shortTitle} by ${it.artist}, album ${it.album}, released ${it.date}" }
+                    .ifEmpty { null }?.let { "Facts from the music catalogue, newest releases of $s: $it\n" }
+            }.orEmpty()
             app.ai.chat(
                 system = "You are Tarab, a friendly music expert inside a music app. Answer in the user's own language and dialect " +
-                    "(Egyptian Arabic for Arabic), in at most 4 short sentences, plain text. If you are not sure of a fact, say so. " +
+                    "(Egyptian Arabic for Arabic), in at most 4 short sentences, plain text. Trust the catalogue facts over your memory. If you are not sure of a fact, say so. " +
                     "If songs would help, end with one line per song in the form ♪ Title - Artist (real songs only, at most 5).",
                 user = (if (now != null) "Playing now: ${now.title} by ${now.artist}\n" else "") +
-                    TasteStore.digest().take(500) + "\n" + history(6) + "\nUser: " + q,
+                    facts + TasteStore.digest().take(500) + "\n" + history(6) + "\nUser: " + q,
                 temperature = 0.6, maxTokens = 500
             )
         }?.trim()

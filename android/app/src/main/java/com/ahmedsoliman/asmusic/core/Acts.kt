@@ -18,6 +18,8 @@ object Acts {
     /** What the AI may ask for: name → how to use it. Anything else it makes up is dropped. */
     val KNOWN: Map<String, String> = linkedMapOf(
         "play" to "a song, an artist, or a mood (short English mood in value); n=1 for only old songs, n=2 for only new ones",
+        "play_latest" to "artist: their newest release, for last/latest/newest song (آخر/أحدث اغنية); value=all for several new songs, value=album for the newest album",
+        "download_latest" to "artist: download their newest song", "latest_info" to "artist: they only ask what is new, nothing plays",
         "play_playlist" to "list",
         "play_favourites" to "",
         "similar" to "play songs like the current one",
@@ -91,8 +93,8 @@ object Acts {
     // --------------------------------------------------------------- word rules
 
     private const val END = "(?![\\p{L}\\p{N}])"
-    private val HABIT = Regex("(?:^|(?<= ))(?:طيب|طب|ماشي|يلا|لو سمحت|من فضلك|معلش|بقي|شويه|كمان|دلوقتي|يا طرب|please|now|a bit|a little|can you|could you)(?= |$)")
-    private val WANT = Regex("^(?:(?:انا )?(?:عايزك|عاوزك|عايز|عاوز|ممكن|i want you to|i want to) )+")
+    private val HABIT = Regex("(?:^|(?<= ))(?:طيب|طب|ماشي|مثلا|for example|يلا|لو سمحت|من فضلك|معلش|بقي|شويه|كمان|دلوقتي|يا طرب|please|now|a bit|a little|can you|could you)(?= |$)")
+    private val WANT = Regex("^(?:(?:انا )?(?:عايزك|عاوزك|عايز|عاوز|ممكن|قوله|قول له|i want you to|i want to) )+")
 
     private fun clean(raw: String) =
         WANT.replace(HABIT.replace(AskRules.fold(raw).replace(Regex("[.!،,؟?]+(?= |$)"), " "), " ").replace(Regex("\\s+"), " ").trim(), "").trim()
@@ -103,6 +105,29 @@ object Acts {
     private const val OFFV = "(?:ا?ت?قفل|ت?وقف|ت?لغي|الغي|ت?شيل|بطل|turn off|disable|stop)"
     private const val LIST = "(?:ال)?(?:قايمه|قائمه|قايمة|بلاي ليست|بلايليست|playlist)"
     private const val THIS = "(?:دي|ده|الاغنيه دي|الاغنيه|this|it|this song)"
+
+    private const val PLAYV = "(?:ت?شغل(?:ي|لي|ها)?|سمعني|هات(?:لي)?|حط(?:لي)?|افتح(?:لي)?)"
+    private const val LAST = "اخر|احدث|اجدد"
+    private const val WORK = "(?:ال)?(?:اغنيه|اغاني|اغنيات|حاجه|تراك|سينجل|البوم)|songs?|single|track|release|album"
+
+    private fun latest(kind: String, said: String): Act {
+        val k = kind.removePrefix("ال")
+        return Act(
+            "play_latest", artist = singer(said),
+            value = when { k == "بوم" || kind.endsWith("البوم") || k == "album" -> "album"; k in setOf("اغاني", "اغنيات", "songs") -> "all"; else -> "" }
+        )
+    }
+
+    /** "لتامر عاشور" → "تامر عاشور", while "لطيفه" keeps the ل that is hers. */
+    fun singer(said: String): String {
+        val s = said.trim()
+        // the exact name only: find() also accepts a known name inside a longer one
+        fun known(n: String) = ArabArtists.find(n)?.names?.any { ArabArtists.key(it) == ArabArtists.key(n) } == true
+        if (!s.startsWith("ل") || s.length < 4 || known(s)) return s
+        val bare = s.drop(1)
+        // "للهضبه" = ل + الهضبه
+        return if (bare.startsWith("ل") && !known(bare)) "ا$bare" else bare
+    }
 
     private class Rule(pattern: String, val make: (MatchResult) -> Act?) { val rx = Regex("^(?:$pattern)$") }
     private fun MatchResult.g(i: Int) = groupValues.getOrElse(i) { "" }.trim()
@@ -135,6 +160,14 @@ object Acts {
             // "شغل اللي بعدها" is just "next"
             m.g(1).takeIf { it !in setOf("اللي", "الاغنيه اللي", "the") }?.let { Act("queue_next", song = it) }
         },
+        // the newest song: found by its release date, not by the word "آخر" in a title
+        Rule("(?:ايه|ايه هي|ما هي|ما|قولي|قول لي|what is|what's|whats) (?:the )?(?:$LAST|latest|newest|last) (?:$WORK)s? (?:(?:نزلت|نزل|by|from|of) )?(.+)") { Act("latest_info", artist = singer(it.g(1))) },
+        Rule("(?:$LAST) (?:$WORK) (.+?) (?:اسمها ايه|نزلت امتي|ايه)") { Act("latest_info", artist = singer(it.g(1))) },
+        Rule("(?:ت?حمل|ت?نزل|download)(?:لي)? (?:لي )?(?:the )?(?:$LAST|latest|newest|last) (?:$WORK)(?: (?:نزلت|جديده|by|from|of))? (.+)") { Act("download_latest", artist = singer(it.g(1))) },
+        Rule("(?:$PLAYV )?(?:لي )?(?:$LAST) ($WORK)(?: (?:جديده|جديد|نزلت|نزل|عملها|عمله|موجوده|عند))* (?:(?:ل|لل|من|بتاعه|بتاعت|بتاع|عند) )?(.+)") { latest(it.g(1), it.g(2)) },
+        Rule("(?:$PLAYV )?(?:لي )?($WORK) (.+?) (?:الجديد|الجديده|الاخيره|الاخير|الاخرانيه|الاخراني)") { latest(it.g(1), it.g(2)) },
+        Rule("(?:play |play me )?(?:the )?(?:latest|newest|last|new) ($WORK)s? (?:by|from|of|for) (.+)") { latest(it.g(1), it.g(2)) },
+        Rule("(?:play |play me )?(.+?)(?:'s|s') (?:latest|newest|last|new) ($WORK)") { latest(it.g(2), it.g(1)) },
         // favourites and playlists
         Rule("(?:حطها|ضيفها|احفظها|ضيف $THIS|حط $THIS|add $THIS) (?:في |ل|لل|الي |to )?(?:ال)?(?:مفضله|my favou?rites|favou?rites)|(?:اعمل|حط) ?(?:لها )?لايك|like $THIS") { Act("like") },
         Rule("(?:شيلها|امسحها|شيل $THIS|remove $THIS) (?:من|from) (?:ال)?(?:مفضله|my favou?rites|favou?rites)|unlike(?: $THIS)?") { Act("like", on = false) },
