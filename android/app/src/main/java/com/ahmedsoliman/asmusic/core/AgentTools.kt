@@ -50,9 +50,45 @@ object AgentTools {
                 if (t.isEmpty()) "the list is empty"
                 else t.groupBy { it.state }.entries.joinToString(". ") { (s, l) -> "${s.name.lowercase()}: ${l.size} (${l.take(5).joinToString("; ") { it.title.take(40) }})" }
             }
+            "check_singer" -> checkSinger(app, a.artist.ifBlank { a.value })
+            "which_song" -> whichSong(app, a)
+            "wiki" -> SongFacts.wiki(a.value.ifBlank { "${a.artist} ${a.song}".trim() })
+            "skill" -> Skills.steps(a.value.ifBlank { a.song })
+            "app_state" -> AppControl.state(app)
+            "queue" -> {
+                val q = app.player.queue.value
+                val at = q.indexOfFirst { it.id == app.player.current.value?.id }
+                q.drop(at + 1).take(12).ifEmpty { null }?.joinToString("; ") { "${it.title.take(60)} - ${it.artist.take(30)}" } ?: "nothing after this song"
+            }
+            "recent" -> PlayHistory.all().takeLast(15).asReversed().ifEmpty { null }?.joinToString("; ") { "${it.title.take(60)} - ${it.artist.take(30)}" } ?: "nothing yet"
             else -> "unknown tool"
         }
     }.getOrElse { CrashLog.note("agent look ${a.name}: ${it.javaClass.simpleName}"); "that didn't work" }
+
+    private fun checkSinger(app: AsMusicApp, name: String): String {
+        if (name.isBlank()) return "no name given"
+        val mine = Ears.singers(app)
+        fun about(n: String) = "$n${ArabArtists.find(n)?.let { " (${it.en} / ${it.ar})" }.orEmpty()}, ${bySinger(app.library.songs.value, n).size} songs on the phone"
+        if (NameGuess.known(name, mine)) return "right: " + about(name)
+        val near = NameGuess.near(name, mine, most = 3)?.let { listOfNotNull(it.fixed) + it.ask }.orEmpty()
+        val world = Catalog.searchTracks(name, 5).map { it.artist }.distinct().take(3)
+        return (if (near.isEmpty()) "no known singer is spelled like that" else "not a known name; closest: " + near.joinToString("; ") { about(it) }) +
+            if (world.isEmpty()) "" else ". The catalogue finds songs by: " + world.joinToString(", ")
+    }
+
+    private fun whichSong(app: AsMusicApp, a: Act): String {
+        val q = "${a.artist} ${a.song}".trim()
+        if (q.isBlank()) return "no words given"
+        val here = VoiceAssistant.ownedAll(app, q).take(4)
+        val facts = Catalog.searchTracks(q, 5)
+        // a line of the words is something only the video sites find
+        val online = if (facts.size >= 3) emptyList() else SearchEngine.searchFast(q, 6) { it.size >= 5 }.take(5)
+        return listOfNotNull(
+            here.ifEmpty { null }?.let { l -> "on the phone: " + l.joinToString("; ") { line(it) } },
+            facts.ifEmpty { null }?.let { l -> "in the catalogue: " + l.joinToString("; ") { line(it.asResult()) } },
+            online.ifEmpty { null }?.let { l -> "online: " + l.joinToString("; ") { line(it) } }
+        ).joinToString(". ").ifEmpty { "nothing found" }
+    }
 
     /** The song a question is about: the one named (on the phone, or just by its name), or the one playing. */
     fun about(app: AsMusicApp, a: Act): Song? {

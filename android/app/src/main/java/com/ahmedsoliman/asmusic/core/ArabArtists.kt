@@ -22,13 +22,13 @@ object ArabArtists {
 
     // English | Arabic | other spellings (comma separated) | region | styles
     private const val DATA = """
-Amr Diab|عمرو دياب|Amr Diab Official|EG|pop
+Amr Diab|عمرو دياب|Amr Diab Official,الهضبة,El Hadaba|EG|pop
 Tamer Hosny|تامر حسني|Tamer Hosni|EG|pop
 Mohamed Hamaki|محمد حماقي|Hamaki,حماقي,Mohammed Hamaki|EG|pop
 Tamer Ashour|تامر عاشور|Tamer Ashor|EG|pop
 Sherine|شيرين|Sherine Abdel Wahab,شيرين عبد الوهاب,Shereen|EG|pop
 Angham|أنغام|Anghaam|EG|pop
-Mohamed Mounir|محمد منير|Mounir|EG|pop
+Mohamed Mounir|محمد منير|Mounir,الكينج|EG|pop
 Hany Shaker|هاني شاكر||EG|pop,tarab
 Ehab Tawfik|إيهاب توفيق|Ihab Tawfik|EG|pop
 Mostafa Amar|مصطفى قمر|Moustafa Amar|EG|pop

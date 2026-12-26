@@ -95,7 +95,7 @@ object VoiceAssistant {
         }
         // ---- PLAY: an artist (maybe with an era), or a mood
         if (c.artist.isNotBlank()) {
-            var mine = songs.filter { Catalog.sameName(it.artist, c.artist) || it.artist.contains(c.artist, true) || c.artist.contains(it.artist, true) && it.artist.length > 3 }
+            var mine = AgentTools.bySinger(songs, c.artist)
             if (c.era != "") {
                 val withYear = mine.filter { lib.tag(it.id, "year")?.toIntOrNull() != null }
                 if (withYear.size >= 3) {
@@ -106,14 +106,14 @@ object VoiceAssistant {
             }
             if (mine.size >= 4) {
                 run { p.play(mine.shuffled(), 0) }
-                return "Playing ${c.artist}" + if (c.era == "old") " · older songs" else if (c.era == "new") " · newer songs" else ""
+                return "Playing ${ArabArtists.shown(c.artist)}" + if (c.era == "old") " · older songs" else if (c.era == "new") " · newer songs" else ""
             }
             val q = buildString {
                 append(c.artist)
                 if (c.era == "old") append(" اغاني قديمة old hits") else if (c.era == "new") append(" new songs 2025")
                 if (c.mood.isNotBlank()) append(" ").append(c.mood.substringBefore(','))
             }
-            return playOnlineQuery(app, q, run, "Playing ${c.artist} online")
+            return playOnlineQuery(app, q, run, "Playing ${ArabArtists.shown(c.artist)} online", singer = c.artist)
         }
         if (c.mood.isNotBlank()) {
             if (songs.size >= 8) {
@@ -139,8 +139,12 @@ object VoiceAssistant {
         return playOnlineQuery(app, q, run, "Playing \"$q\" online")
     }
 
-    private fun playOnlineQuery(app: com.ahmedsoliman.asmusic.AsMusicApp, q: String, run: (() -> Unit) -> Unit, ok: String): String {
-        val hits = runCatching { SearchEngine.search(q, budgetSec = 12) }.getOrDefault(emptyList())
+    private fun playOnlineQuery(app: com.ahmedsoliman.asmusic.AsMusicApp, q: String, run: (() -> Unit) -> Unit, ok: String, singer: String = ""): String {
+        val names = if (singer.isBlank()) emptyList() else (ArabArtists.find(singer)?.names.orEmpty() + singer).distinct()
+        fun theirs(l: List<SearchResult>) = l.filter { r -> names.any { LibraryFind.within(it, "${r.artist} ${r.title}") } }
+        val found = runCatching { SearchEngine.searchFast(q) { (if (names.isEmpty()) it else theirs(it)).size >= 4 } }.getOrDefault(emptyList())
+        // asked for one singer: nobody else, unless the name is one we can't check
+        val hits = if (names.isEmpty()) found else theirs(found).ifEmpty { if (ArabArtists.find(singer) != null) emptyList() else found }
         if (hits.isEmpty()) return "Found nothing for \"$q\""
         run { app.player.setRadioMode(true); app.player.playOnline(hits, 0) }
         return ok

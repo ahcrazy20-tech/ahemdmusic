@@ -11,7 +11,7 @@ import org.json.JSONObject
  */
 object Agent {
 
-    const val ROUNDS = 4
+    const val ROUNDS = 5
 
     /** Reading only: the answer goes back to the AI, nothing changes for the person. */
     val LOOKS: Map<String, String> = linkedMapOf(
@@ -23,10 +23,17 @@ object Agent {
         "lyrics" to "words of the song playing now",
         "song_facts" to "who wrote, composed and arranged a song, album, date: song and artist, or nothing for the one playing",
         "listening" to "what they listen to most, and when",
-        "downloads" to "what is downloading, waiting or failed"
+        "downloads" to "what is downloading, waiting or failed",
+        "check_singer" to "artist: is this name right? the exact singer, or the closest real names",
+        "which_song" to "song = a title or a line of the words, maybe half wrong; artist if known: the real songs it may be",
+        "app_state" to "volume, repeat, sleep timer and every setting as it is now",
+        "wiki" to "value = a singer, film, place or anything: what Wikipedia says",
+        "skill" to "value = name of a skill below: its steps",
+        "queue" to "what plays next",
+        "recent" to "what they heard last"
     )
 
-    data class Reply(val meant: String, val say: String, val acts: List<Act>, val sure: Boolean)
+    data class Reply(val meant: String, val say: String, val acts: List<Act>, val sure: Boolean, val heard: String = "")
 
     // ------------------------------------------------------------------ prompt
 
@@ -34,13 +41,16 @@ object Agent {
     fun system(): String = buildString {
         append("You are Tarab, the assistant that runs a music app for its owner. They speak Egyptian Arabic (or English), mostly by voice, so the text has mishearings, ")
         append("half sentences and filler. Think about what this person MEANS, not the literal words.\n")
-        append("Reply with ONLY JSON, fields in this order: {\"meant\":\"\",\"sure\":true,\"actions\":[{\"do\":\"name\",\"song\":\"\",\"artist\":\"\",\"list\":\"\",\"value\":\"\",\"on\":true,\"n\":0,\"refs\":[]}],\"say\":\"\"}. Leave empty fields out.\n")
+        append("Reply with ONLY JSON, fields in this order: {\"heard\":\"\",\"meant\":\"\",\"sure\":true,\"actions\":[{\"do\":\"name\",\"song\":\"\",\"artist\":\"\",\"list\":\"\",\"value\":\"\",\"on\":true,\"n\":0,\"refs\":[]}],\"say\":\"\"}. Leave empty fields out.\n")
+        append("0. heard: only when a recording comes with the message. Listen to it yourself and write their exact words. LAST MESSAGE is then only a machine's guess at the recording: where they differ, believe your ears.\n")
         append("1. meant: their last message as one clean request. Drop filler and noise, repair misheard words from the names you are given, and replace it / them / the list / the one you made with what the conversation shows.\n")
         append("2. sure: false when two readings are really possible or the words make no sense. Then do nothing risky: use clarify, or say briefly in their dialect that you didn't catch it. Words of a song or background talk are not a request.\n")
-        append("3. actions: need to know something first? Send only LOOK tools; you get the results and go on. Otherwise send everything needed, in order. The app shows the result of each action itself, so leave say empty.\n")
+        append("3. actions: need to know something first? Send only LOOK tools; you get the results and go on. Otherwise send everything needed, in order. The app shows the result of each action itself; say may hold one short warm sentence with a reason or an idea, never a result.\n")
         append("Rules:\n")
         append("- Never say you did, are doing or will do something unless the action is in this same reply. \"Can you make / تقدر تعمل / مستنيك\" means: do it now.\n")
         append("- Only the LAST message counts. Earlier requests are finished or dropped: use them to understand, never repeat them. A deletion only when the last message asks for it.\n")
+        append("- The singer they named is the singer: never swap them for another, not even one they listen to more. A name or title that fits nothing you know: check_singer or which_song first.\n")
+        append("- An action that found nothing comes back to you: try another spelling, song or tool, never the same thing again.\n")
         append("- When they say you got it wrong, find in the conversation what they wanted, use undo if your last change was the mistake, and do it right.\n")
         append("- P1, S1, O1 name an exact playlist, a song on the phone, a song online. Use them in refs (songs) or list (playlists) whenever you have them.\n")
         append("- Playlists only hold songs that are on the phone. To add songs that aren't, use playlist_grow, or playlist_add with O refs: both download. \"Download the list you made\" = playlist_grow on it.\n")
@@ -51,17 +61,21 @@ object Agent {
         LOOKS.forEach { (k, v) -> append(k).append(": ").append(v).append('\n') }
         append("Actions:\n")
         Acts.KNOWN.forEach { (k, v) -> append(k); if (v.isNotEmpty()) append(": ").append(v); append('\n') }
+        append("Skills (a bigger wish? look up its steps with skill, fit them to this person, then send all the actions together): ").append(Skills.menu()).append('\n')
         append("Settings: ").append(Acts.SETTINGS.joinToString(", ")).append("\nPages: ").append(Acts.pages.joinToString(", "))
     }
 
     /** What is true right now. */
     data class Now(
-        val playing: String = "", val lists: List<String> = emptyList(), val lastList: String = "", val singers: List<String> = emptyList(),
-        val shown: List<String> = emptyList(), val notes: List<String> = emptyList(), val talk: List<String> = emptyList()
+        val clock: String = "", val playing: String = "", val lists: List<String> = emptyList(), val lastList: String = "", val singers: List<String> = emptyList(),
+        val shown: List<String> = emptyList(), val notes: List<String> = emptyList(), val talk: List<String> = emptyList(),
+        /** Other ways the phone's speech service understood the same words. */
+        val guesses: List<String> = emptyList()
     )
 
     /** [seen] = the looks of this request and what came back. */
     fun user(now: Now, seen: List<String>, said: String): String = buildString {
+        if (now.clock.isNotBlank()) append("Now: ").append(now.clock).append('\n')
         append("Playing: ").append(now.playing.ifBlank { "nothing" }).append('\n')
         if (now.lists.isNotEmpty()) append("Playlists: ").append(now.lists.joinToString("; ")).append('\n')
         if (now.lastList.isNotBlank()) append("The list you last made or used: ").append(now.lastList).append('\n')
@@ -70,6 +84,7 @@ object Agent {
         if (now.notes.isNotEmpty()) append("What they told you to remember: ").append(now.notes.joinToString("; ")).append('\n')
         if (now.talk.isNotEmpty()) append("Conversation so far:\n").append(now.talk.joinToString("\n")).append('\n')
         append("LAST MESSAGE: ").append(said)
+        if (now.guesses.isNotEmpty()) append("\n(spoken; the speech service also guessed: ").append(now.guesses.joinToString(" / ")).append(")")
         if (seen.isNotEmpty()) append("\n\nYou already looked:\n").append(seen.joinToString("\n")).append("\nNow act, or look once more if you must.")
     }
 
@@ -79,7 +94,7 @@ object Agent {
         val o = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
         if (!o.has("actions") && !o.has("say")) return null
         val acts = if (o.optJSONArray("actions") == null) emptyList() else Acts.fromJson(o.toString()).orEmpty()
-        Reply(o.optString("meant").trim(), o.optString("say").trim().take(600), acts, o.optBoolean("sure", true))
+        Reply(o.optString("meant").trim(), o.optString("say").trim().take(600), acts, o.optBoolean("sure", true), o.optString("heard").trim().take(300))
     }.getOrNull()
 
     // ------------------------------------------------------------------ guards
@@ -103,6 +118,36 @@ object Agent {
             else -> true
         }
     }
+
+    private val SINGER_ACTS = setOf("play", "download", "play_latest", "download_latest", "latest_info", "follow", "artist_page", "queue_next", "queue_add", "find_songs", "top_songs", "new_songs")
+    // "somebody like Amr Diab", "not Tamer": the singer named is not the one wanted
+    private val NOT_THEM = Regex("$S(?:زي|شبه|غير|مش|بدل|بلاش|من غير|like|similar|not|except|instead|without)$E")
+
+    /** Known singers named in [text], as [NameGuess.person] → the name. [mine] = the singers of this library. */
+    fun singersIn(text: String, mine: List<String>): Map<String, String> {
+        val t = " " + DupMatch.normalize(text) + " "
+        val out = LinkedHashMap<String, String>()
+        for (name in ArabArtists.all.flatMap { it.names } + mine) {
+            val n = DupMatch.normalize(name)
+            if (n.length >= 5 && listOf(" ", " ل", " ب", " و").any { (it + n + " ") in t }) out.putIfAbsent(NameGuess.person(name), name)
+        }
+        return out
+    }
+
+    /** The singer this message names while the AI is about to use another one; null = no such mix-up. */
+    fun mixedUp(a: Act, said: String, mine: List<String>): String? {
+        if (a.artist.isBlank() || a.name !in SINGER_ACTS || NOT_THEM.containsMatchIn(AskRules.fold(said))) return null
+        val named = singersIn(said, mine)
+        if (named.size != 1 || NameGuess.person(a.artist) in named || singersIn(a.artist, mine).keys.any { it in named }) return null
+        return named.values.first()
+    }
+
+    private val FAILED = Regex("^(?:Found nothing|Found no station|I found (?:no|nothing)|I couldn't find|That song is not in your library|You have no playlist|I don't know that|I didn't catch that)")
+    /** The result (in English, before translation) of an action that came to nothing: the AI may try another way. */
+    fun failed(result: String) = FAILED.containsMatchIn(result)
+
+    /** Has a name in it, which is what speech recognition gets wrong: worth a second pair of ears. */
+    fun hasName(a: Act) = a.artist.isNotBlank() || a.song.isNotBlank() || a.list.isNotBlank() || (a.name == "radio" || a.name == "quran") && a.value.isNotBlank()
 
     // ----------------------------------------------------------------- routing
 

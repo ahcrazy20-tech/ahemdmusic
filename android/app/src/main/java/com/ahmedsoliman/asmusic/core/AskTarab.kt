@@ -8,8 +8,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * One place to ask for anything: play, download, make a playlist, sleep timer, "what is
@@ -43,6 +45,13 @@ object AskTarab {
     /** What it is doing right now, null when idle. */
     val busy: StateFlow<String?> = _busy
 
+    /** What the AI made of the last message, shown before and while it is done. */
+    private val _meant = MutableStateFlow("")
+    val meant: StateFlow<String> = _meant
+
+    /** Said aloud: the recording, or the other guesses of the phone's speech service. The written words may be wrong. */
+    class Voice(val wav: ByteArray? = null, val guesses: List<String> = emptyList())
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("ask tarab"))
 
     private fun say(m: Msg) {
@@ -63,15 +72,17 @@ object AskTarab {
     fun clear() { _chat.value = emptyList(); _waiting.value = emptyList(); _options.value = emptyList(); AskMemory.save(emptyList()) }
 
     /** [onReply] gets the answer as shown, for reading it aloud. False = still busy with the last one. */
-    fun ask(app: AsMusicApp, text: String, onReply: (Msg) -> Unit = {}): Boolean {
+    fun ask(app: AsMusicApp, text: String, voice: Voice? = null, onReply: (Msg) -> Unit = {}): Boolean {
         val q = text.trim()
         if (q.isEmpty() || _busy.value != null) return false
         load(app)
         say(Msg(true, q))
         _busy.value = "Thinking…"
+        _meant.value = ""
+        val began = System.currentTimeMillis()
         scope.launch {
             val reply = try {
-                answer(app, q)
+                answer(app, q, voice)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -79,14 +90,19 @@ object AskTarab {
                 Msg(false, "Something went wrong.")
             } finally {
                 _busy.value = null
+                _meant.value = ""
             }
+            CrashLog.note("ask: answered in ${System.currentTimeMillis() - began}ms")
             say(reply)
             onReply(reply)
         }
         return true
     }
 
-    private suspend fun answer(app: AsMusicApp, q: String): Msg {
+    /** Orders that hold no name ("next", "louder"): safe to do from the words alone, even misheard ones. */
+    private fun plain(q: String): Boolean = Acts.split(q).let { l -> l.isNotEmpty() && l.all { p -> Acts.local(p)?.let { !Agent.hasName(it) } == true } }
+
+    private suspend fun answer(app: AsMusicApp, q: String, voice: Voice? = null): Msg {
         if (_waiting.value.isNotEmpty()) {
             val acts = _waiting.value
             _waiting.value = emptyList()
@@ -112,6 +128,8 @@ object AskTarab {
             if (o?.act?.name == "nothing") return Msg(false, "OK, I left it as it is")
             if (o != null) return if (o.act != null) perform(app, listOf(o.act), q, asked = true) else single(app, o.label, asked = true)
         }
+        // spoken, with a name in it: the AI hears it for itself, puts it right, and only then is it done
+        if (voice != null && app.ai.isConfigured() && !plain(q)) return decide(app, q) ?: agent(app, q, voice = voice)
         // it leans on the conversation or on their lists: the words alone would be misread
         if (app.ai.isConfigured() && Agent.needsContext(q)) {
             Acts.local(q)?.takeIf { settled(app, it) }?.let { return perform(app, listOf(it), q) }
@@ -198,39 +216,90 @@ object AskTarab {
      * The AI works out what was meant, looks things up when it has to, and acts; see [Agent].
      * Without an answer from it the words decide, unless they need the conversation.
      */
-    private suspend fun agent(app: AsMusicApp, q: String, asked: Boolean = false): Msg {
+    private suspend fun agent(app: AsMusicApp, q: String, asked: Boolean = false, voice: Voice? = null): Msg {
         if (!app.ai.isConfigured()) return single(app, q, ai = false, asked = asked)
         val seen = ArrayList<String>()
         var nudged = false
+        var doubted = false
+        var failed: Msg? = null
+        var said = q
+        val mine = withContext(Dispatchers.Default) { Ears.singers(app) }
+        // when the words alone make sense there is less reason to wait for a slow model
+        val clear = Agent.singersIn(q, mine).size == 1
+        val deadline = System.currentTimeMillis() + 28_000
+        suspend fun think(strong: Boolean): Agent.Reply? {
+            val left = deadline - System.currentTimeMillis()
+            if (left < 2_500) return null
+            val now = situation(app).copy(guesses = voice?.guesses.orEmpty())
+            val wav = voice?.wav?.takeIf { seen.isEmpty() }
+            return withContext(Dispatchers.IO) {
+                app.ai.reason(Agent.system(), Agent.user(now, seen, said), wav, minOf(left, if (clear) 7_000L else 12_000L), strong)
+            }?.let { Agent.read(it) }
+        }
         for (round in 1..Agent.ROUNDS) {
-            _busy.value = if (round == 1) "Thinking…" else "Looking around in your music…"
-            val now = situation(app)
-            val r = withContext(Dispatchers.IO) { app.ai.reason(Agent.system(), Agent.user(now, seen, q)) }?.let { Agent.read(it) } ?: break
+            _busy.value = if (round == 1) "Thinking…" else if (failed != null) "Trying another way…" else "Looking around in your music…"
+            var r = think(strong = false) ?: break
+            if (!r.sure && !doubted) {
+                // the small model is in doubt: worth one of the few answers of a strong one
+                doubted = true
+                _busy.value = "Making sure I got it right…"
+                think(strong = true)?.let { r = it }
+            }
+            if (voice?.wav != null && r.heard.isNotBlank() && seen.isEmpty()) { said = r.heard; correct(q, said) }
+            _meant.value = r.meant
             CrashLog.note("ask: round $round, ${r.acts.joinToString { it.name }.ifEmpty { "words" }}${if (r.sure) "" else ", unsure"}")
-            val acts = r.acts.filter { Agent.allowed(it, q) }
+            val acts = r.acts.filter { Agent.allowed(it, said) }.map { a ->
+                // the AI may not replace the singer they named
+                Agent.mixedUp(a, said, mine)?.let { CrashLog.note("ask: singer put right"); a.copy(artist = it) } ?: a
+            }
             val looks = acts.filter { it.name in Agent.LOOKS }
             if (looks.isNotEmpty() && round < Agent.ROUNDS) {
-                for (l in looks.take(4)) {
+                // all at once, and one that hangs is left behind
+                val answers = looks.take(4).map { l -> l to scope.async(Dispatchers.IO) { AgentTools.look(app, l) } }
+                for ((l, d) in answers) {
                     val asks = listOf(l.artist, l.song, l.list, l.value).filter { it.isNotBlank() }.joinToString(", ")
-                    seen.add("${l.name}($asks) = " + withContext(Dispatchers.IO) { AgentTools.look(app, l) })
+                    seen.add("${l.name}($asks) = " + (withTimeoutOrNull(8_000) { d.await() } ?: "no answer in time"))
                 }
                 continue
             }
             val doing = acts.filter { it.name !in Agent.LOOKS }
             val real = doing.filter { it.name != "ask" }
             if (!r.sure && r.say.isNotBlank() && real.none { it.name == "clarify" }) return Msg(false, r.say)
-            if (real.isNotEmpty()) return perform(app, real, r.meant.ifBlank { q }, asked = asked)
-            if (doing.isNotEmpty()) return question(app, r.meant.ifBlank { q }, seen)
+            // two pairs of ears heard two different singers: ask, don't guess
+            val other = if (said != q && !asked && real.size == 1) Agent.mixedUp(real[0], q, mine) else null
+            if (other != null) {
+                _options.value = listOf(real[0].artist, other).map { Option(ArabArtists.shown(it), real[0].copy(artist = it)) }
+                return Msg(false, "Did you mean \"${ArabArtists.shown(real[0].artist)}\" or \"${ArabArtists.shown(other)}\"?")
+            }
+            if (real.isNotEmpty()) {
+                val done = perform(app, real, r.meant.ifBlank { said }, asked = asked)
+                if (real.size == 1 && !asked && Agent.failed(done.text) && _options.value.isEmpty()) {
+                    // it came to nothing: the AI hears about it and tries another way
+                    failed = done
+                    seen.add("You already did ${real[0].name}(${listOf(real[0].artist, real[0].song, real[0].list, real[0].value).filter { it.isNotBlank() }.joinToString(", ")}) and the app answered: ${done.text}")
+                    _busy.value = "Trying another way…"
+                    continue
+                }
+                return if (r.say.isBlank() || _waiting.value.isNotEmpty() || _options.value.isNotEmpty()) done else merge(Msg(false, r.say), done)
+            }
+            if (doing.isNotEmpty()) return question(app, r.meant.ifBlank { said }, seen)
             if (r.acts.isNotEmpty() && r.say.isBlank()) return Msg(false, "I didn't get what you want. Say it again in other words")
             if (r.say.isNotBlank()) {
                 // words instead of deeds: once more, with a reminder
-                if (r.sure && !nudged && Agent.wantsDoing(q)) { nudged = true; seen.add("You only answered in words. They want it done: send the actions, or clarify."); continue }
+                if (r.sure && !nudged && Agent.wantsDoing(said)) { nudged = true; seen.add("You only answered in words. They want it done: send the actions, or clarify."); continue }
                 return Msg(false, r.say)
             }
             break
         }
+        failed?.let { return it }
         if (Agent.needsContext(q)) return Msg(false, "The AI didn't answer. Try again in a moment.")
         return single(app, q, ai = false, asked = asked)
+    }
+
+    /** The words in the chat become what was really said. */
+    private fun correct(old: String, heard: String) {
+        if (heard == old) return
+        _chat.update { l -> l.indexOfLast { it.mine }.let { i -> if (i < 0 || l[i].text != old) l else l.toMutableList().also { it[i] = it[i].copy(text = heard) } } }
     }
 
     /** What the AI has to know to understand the next sentence. */
@@ -241,6 +310,7 @@ object AskTarab {
         val last = AskMemory.lastList?.let { lib.playlist(it) }
         val shown = _chat.value.lastOrNull { !it.mine && (it.local.isNotEmpty() || it.songs.isNotEmpty()) }
         return Agent.Now(
+            clock = java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", java.util.Locale.US).format(java.util.Date()),
             playing = now?.let { "${it.title.take(80)} by ${it.artist}" }.orEmpty(),
             // the newest are the ones being talked about
             lists = (listOfNotNull(last) + lists.asReversed()).distinctBy { it.id }.take(20).map { "${AskMemory.ref(it)} \"${it.name.take(40)}\" (${it.songIds.size} songs)" },
@@ -304,7 +374,7 @@ object AskTarab {
     /** A singer's name that was probably misheard, or null when it is fine. */
     private suspend fun heardName(app: AsMusicApp, a: Acts.Act): NameGuess.Guess? =
         if (a.artist.isBlank() || a.name !in ABOUT_SINGERS) null
-        else when (val meant = NameGuess.learned(a.artist, AskMemory.notes.value)) {
+        else when (val meant = NameGuess.learned(a.artist, AskMemory.notes.value)?.takeIf { !NameGuess.known(a.artist, emptyList()) }) {
             null -> withContext(Dispatchers.IO) { NameGuess.near(a.artist, Ears.singers(app)) }
             a.artist -> null
             else -> NameGuess.Guess(fixed = meant)
@@ -569,7 +639,7 @@ object AskTarab {
     private suspend fun download(app: AsMusicApp, query: String, how: AskRules.How): Msg {
         if (!how.anyway) withContext(Dispatchers.IO) { VoiceAssistant.owned(app, query) }?.let { return alreadyThere(app, it, how) }
         _busy.value = "Searching…"
-        val hits = withContext(Dispatchers.IO) { SearchEngine.search(query, budgetSec = 12) }
+        val hits = withContext(Dispatchers.IO) { SearchEngine.searchFast(query) { it.size >= 6 } }
         val best = hits.firstOrNull() ?: return Msg(false, "Found nothing for \"$query\"")
         if (!how.anyway) ownedCopy(app, best.title, best.artist, how)?.let { return alreadyThere(app, it, how) }
         withContext(Dispatchers.IO) { app.downloads.enqueue(best, force = how.anyway) }

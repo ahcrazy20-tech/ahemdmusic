@@ -102,7 +102,7 @@ object Talk {
                     DjVoice.onDuck(0.2f)
                     val text = withContext(Dispatchers.IO) { Ears.understand(a, take.wav) }
                     if (t != turn) return@launch
-                    if (text != null) return@launch understood(text)
+                    if (text != null) return@launch understood(text, AskTarab.Voice(take.wav))
                     // the sound can't be handed to the phone's service, so it has to be said once more
                     if (!SpeechRecognizer.isRecognitionAvailable(a)) return@launch end("Speech needs a connection. Check the internet")
                     _note.value = "I missed that. Say it again"
@@ -132,7 +132,7 @@ object Talk {
                             }
                         }
                     }
-                    if (t == turn) understood(best)
+                    if (t == turn) understood(best, AskTarab.Voice(guesses = guesses.filter { it != best }.take(4)))
                 }
             }
             override fun onPartialResults(r: Bundle?) { if (t == turn) words(r).takeIf { it.isNotBlank() }?.let { _heard.value = it } }
@@ -158,7 +158,7 @@ object Talk {
 
     private fun words(r: Bundle?) = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
 
-    private fun understood(text: String) {
+    private fun understood(text: String, voice: AskTarab.Voice = AskTarab.Voice()) {
         val a = app ?: return
         _state.value = State.LISTENING
         if (text.isBlank()) return failed(SpeechRecognizer.ERROR_NO_MATCH)
@@ -168,7 +168,7 @@ object Talk {
         if (Acts.isBye(text)) return end("")
         _state.value = State.THINKING
         val t = ++turn
-        val taken = AskTarab.ask(a, text) { m -> if (t == turn) speak(m.text) }
+        val taken = AskTarab.ask(a, text, voice) { m -> if (t == turn) speak(m.text) }
         if (!taken) end("")
     }
 

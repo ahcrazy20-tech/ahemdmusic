@@ -42,6 +42,15 @@ object SearchEngine {
     }
 
     /**
+     * For someone waiting for music: goes on as soon as [enough] says so, plus a moment for a
+     * better answer. [search] waits for the slowest server, which is often a dead one.
+     */
+    fun searchFast(query: String, budgetSec: Long = 10, enough: (List<SearchResult>) -> Boolean): List<SearchResult> {
+        searchCache[query.trim().lowercase()]?.let { (at, r) -> if (System.currentTimeMillis() - at < 5 * 60_000L) return r }
+        return searchProgressive(query, budgetSec, null, enough)
+    }
+
+    /**
      * Same engines and budget as [search], but [onPartial] gets the merged, ranked list
      * every time another engine answers, so the screen can show YouTube's results in
      * about a second instead of waiting for the slowest mirror. Called on a worker thread.
@@ -49,7 +58,8 @@ object SearchEngine {
     fun searchProgressive(
         query: String,
         budgetSec: Long = 12,
-        onPartial: ((List<SearchResult>) -> Unit)?
+        onPartial: ((List<SearchResult>) -> Unit)?,
+        enough: ((List<SearchResult>) -> Boolean)? = null
     ): List<SearchResult> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -79,7 +89,7 @@ object SearchEngine {
             return emptyList()
         }
 
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(budgetSec)
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(budgetSec)
         repeat(jobs.size) {
             val left = deadline - System.nanoTime()
             if (left <= 0) return@repeat
@@ -90,6 +100,7 @@ object SearchEngine {
                 val partial = rank(q, slots.filterNotNull())
                 runCatching { onPartial(partial) }
             }
+            if (enough != null && list.isNotEmpty() && enough(rank(q, slots.filterNotNull()))) deadline = minOf(deadline, System.nanoTime() + 600_000_000L)
         }
         futures.forEach { if (!it.isDone) it.cancel(true) }
         return rank(q, slots.filterNotNull())

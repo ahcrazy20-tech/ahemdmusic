@@ -408,7 +408,7 @@ def more_pages():
 
 
 def ask():
-    for q in ("شغل نور العين", "كم اغنية عندي", "اعمل بلاي ليست لعمرو دياب", "وقف بعد نص ساعة"):
+    for q in ("شغل لي عمرو دياب.", "شغل نور العين", "كم اغنية عندي", "اعمل بلاي ليست لعمرو دياب", "وقف بعد نص ساعة"):
         home_base("More")
         tap("Ask Tarab", scroll=True)
         time.sleep(1)
@@ -422,6 +422,11 @@ def ask():
         if not tap("Send", 1.5):
             d.press("enter")
         time.sleep(7)
+        if "عمرو دياب." in q:
+            # it used to wait for the slowest search server and look stuck
+            time.sleep(6)
+            stuck = [w for w in ("Thinking…", "Searching…", "Doing it…") if d(text=w).exists]
+            report(not stuck, "a singer's name is answered within 13 seconds", ", ".join(stuck))
         shot(f"ask {q}")
         b = d(packageName=PKG, className="android.widget.EditText")
         report(b.exists and find("Ask Tarab", 1) is not None, f"title and text box stay in view: {q}")

@@ -216,6 +216,16 @@ object SongFacts {
         return null
     }
 
+    /** What Wikipedia says about anything, for the AI; Google's own web search isn't in the free plan. */
+    fun wiki(topic: String): String {
+        val l = if (ArabArtists.hasArabic(topic)) "ar" else "en"
+        val pages = Net.getString("https://$l.wikipedia.org/w/api.php?action=query&format=json&redirects=1&generator=search&gsrsearch=${Net.enc(topic)}" +
+            "&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=max", 7000, headers = mapOf("User-Agent" to "Tarab/4.0 (Android music player)"))
+            ?.let { Net.parseObj(it) }?.optJSONObject("query")?.optJSONObject("pages") ?: return "nothing found"
+        return pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }.sortedBy { it.optInt("index", 99) }
+            .filter { it.optString("extract").isNotBlank() }.take(2).joinToString("\n") { "${it.optString("title")}: ${BioPick.shorten(it.optString("extract"), 600)}" }.ifEmpty { "nothing found" }
+    }
+
     private fun keep(store: JSONObject, k: String, b: Bio) {
         val text = synchronized(store) { store.put(k, JSONObject().put("title", b.title).put("text", b.text).put("url", b.url).put("at", System.currentTimeMillis())); store.toString() }
         val f = bioFile ?: return
