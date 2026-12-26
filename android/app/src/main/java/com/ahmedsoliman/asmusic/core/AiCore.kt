@@ -189,6 +189,7 @@ class AiCore(ctx: Context) {
         val key = _geminiKey.value
         if (key.isBlank() || !isConfigured() || (_provider.value != AiProvider.GEMINI && !_autoFailover.value)) return null
         if ((resting[Decide.MODEL] ?: 0) > System.currentTimeMillis()) return null
+        count(Decide.MODEL)
         val (status, raw) = Net.postFull("$GEMINI/decisions", body, timeoutMs = 2_500, headers = mapOf("x-goog-api-key" to key))
         val v = if (status in 200..299) raw?.let { Decide.read(it) } else null
         if (v == null) {
@@ -196,6 +197,21 @@ class AiCore(ctx: Context) {
             resting[Decide.MODEL] = System.currentTimeMillis() + AiModels.restMs(status)
         }
         return v
+    }
+
+    // ------------------------------------------------------------- counter
+
+    /** Answers asked of each model today. Google and Groq start their free allowance over each day; Google's day is California's. */
+    private val _used = MutableStateFlow(AiUse.read(p.getString("used", "").orEmpty(), AiUse.today()))
+    val used: StateFlow<Map<String, Int>> = _used
+
+    @Synchronized
+    fun count(model: String) {
+        val day = AiUse.today()
+        val old = AiUse.read(p.getString("used", "").orEmpty(), day)
+        val now = old + (model to (old[model] ?: 0) + 1)
+        _used.value = now
+        p.edit().putString("used", AiUse.write(day, now)).apply()
     }
 
     private fun chosen(chain: List<Attempt>) = if (_autoFailover.value) chain else chain.take(1)
@@ -216,6 +232,7 @@ class AiCore(ctx: Context) {
             val refused = java.util.concurrent.ConcurrentHashMap.newKeySet<AiProvider>()
             val r = Race.stagger(now.size, gapMs, left, good = { o: Outcome -> !o.text.isNullOrBlank() }) { i ->
                 val a = now[i]
+                if (a.provider !in refused) count(a.model)
                 val o = when {
                     a.provider in refused -> Outcome(null, 401, keyRejected = true)   // rotating models can't fix a bad key
                     a.provider == AiProvider.APINEX -> callApinex(a, system, user, temp, maxTokens, left.toInt())

@@ -27,6 +27,9 @@ object TripMix {
         return d
     }
 
+    /** The file behind this id changed. */
+    fun forget(id: String) { sp?.edit()?.remove(id)?.apply() }
+
     /** Background: measures songs not measured yet so trips are exact later (app open). */
     fun warm(library: Library, max: Int = 400) {
         var n = 0

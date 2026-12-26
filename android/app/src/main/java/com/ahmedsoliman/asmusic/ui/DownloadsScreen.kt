@@ -249,6 +249,9 @@ fun DownloadsScreen(app: AsMusicApp) {
                                     Icon(AsIcons.Close, contentDescription = "Remove")
                                 }
                                 else -> Row {
+                                    if (t.state == DlState.QUEUED) IconButton(onClick = { app.downloads.first(t) }) {
+                                        Icon(AsIcons.Up, contentDescription = "Download this first")
+                                    }
                                     IconButton(onClick = { app.downloads.pause(t) }) {
                                         Icon(AsIcons.Pause, contentDescription = "Pause")
                                     }

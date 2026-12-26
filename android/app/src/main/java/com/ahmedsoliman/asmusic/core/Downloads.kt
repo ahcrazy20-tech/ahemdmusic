@@ -9,41 +9,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update as flowUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.UUID
-
-
-data class DownloadTask(
-    val id: String,
-    val vid: String,
-    val title: String,
-    val artist: String,
-    val thumbnail: String?,
-    val directUrl: String? = null,
-    val referer: String? = null,
-    val state: DlState = DlState.QUEUED,
-    val progress: Float = 0f,
-    val message: String = "Queued",
-    val backend: String = "",
-    val bytesDone: Long = 0,
-    val bytesTotal: Long = 0,
-    val speedBps: Long = 0,
-    val threads: Int = 1,
-    /** When set, the finished song is filed into this playlist automatically. */
-    val playlistId: String? = null,
-    val attempt: Int = 0,
-    /** Known length from the search result, for duplicate matching. */
-    val durationSec: Int = 0,
-    /** "Download anyway": the person asked for a second copy, keep it. */
-    val force: Boolean = false
-) {
-    val etaSeconds: Long
-        get() = if (speedBps > 0 && bytesTotal > bytesDone) (bytesTotal - bytesDone) / speedBps else -1
-}
 
 /**
  * Port of `DownloadCenter` (SmartDownloader.swift), rebuilt for speed in v1.2:
@@ -65,6 +39,16 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     private val finishGate = java.util.concurrent.Semaphore(2)
     private val lastEmit = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val cancelled = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    // Every start of a task gets a number. Pausing and resuming quickly used to leave the first
+    // attempt alive beside the second, both writing the same file.
+    private val runs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val runNo = java.util.concurrent.atomic.AtomicLong()
+    private val jobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private fun gone(taskId: String, run: Long) = taskId in cancelled || runs[taskId] != run
+
+    /** Asked to go before everything else: no waiting in line, and not for the night either. */
+    private val urgent = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks
@@ -312,16 +296,20 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         start(task.id)
     } }
 
+    private fun halt(taskId: String) {
+        cancelled.add(taskId)
+        urgent.remove(taskId)
+        jobs[taskId]?.cancel()
+    }
+
     fun cancel(task: DownloadTask) {
-        cancelled.add(task.id)
-        retrying.remove(task.id)
+        halt(task.id)
         update(task.id) { it.copy(state = DlState.CANCELLED, message = "Cancelled") }
     }
 
     /** Stops a download and keeps it in the list as "Paused"; ↻ starts it again. */
     fun pause(task: DownloadTask) {
-        cancelled.add(task.id)
-        retrying.remove(task.id)
+        halt(task.id)
         update(task.id) { it.copy(state = DlState.CANCELLED, message = "${DownloadPolicy.PAUSED_PREFIX} — tap ↻ to resume") }
     }
 
@@ -350,13 +338,20 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     fun retry(task: DownloadTask) {
         cancelled.remove(task.id)
-        retrying.remove(task.id)
         update(task.id) { it.copy(state = DlState.QUEUED, progress = 0f, message = "Queued", bytesDone = 0) }
         start(task.id)
     }
 
+    /** "Download this first": to the top of the list, and it starts beside whatever is running. */
+    fun first(task: DownloadTask) {
+        if (_tasks.value.none { it.id == task.id && it.state == DlState.QUEUED }) return
+        urgent.add(task.id)
+        _tasks.flowUpdate { l -> l.filter { it.id == task.id } + l.filter { it.id != task.id } }
+        retry(task)
+    }
+
     fun remove(task: DownloadTask) {
-        cancelled.add(task.id)
+        halt(task.id)
         _tasks.value = _tasks.value.filterNot { it.id == task.id }
     }
 
@@ -371,6 +366,41 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         _flash.value = null
     }
 
+    // ------------------------------------------------------- after a restart
+
+    private val born = System.currentTimeMillis()
+    private val queueFile = File(ctx.filesDir, "downloads.json")
+
+    /**
+     * Brings back what was still waiting when the app was closed, then keeps the file up to
+     * date. [hold] = safe mode: they come back paused. Blocking, once, off the main thread.
+     */
+    fun restore(hold: Boolean) {
+        // pieces of downloads that were cut off; this process's own downloads are left alone
+        library.musicDir.listFiles()?.filter { (it.name.endsWith(".part") || it.name.endsWith(".tmp")) && it.lastModified() < born - 5_000 }?.forEach { it.delete() }
+        val lib = runCatching { ownedIndex() }.getOrNull()
+        val old = runCatching { QueueStore.read(queueFile.readText()) }.getOrDefault(emptyList()).filter { t ->
+            // it may have been saved just before the app closed
+            t.force || runCatching { lib?.find(DupMatch.Item("", t.title, t.artist, t.vid.ifBlank { null }, t.durationSec)) }.getOrNull() == null
+        }.map { if (hold && it.state == DlState.QUEUED) it.copy(state = DlState.CANCELLED, message = "${DownloadPolicy.PAUSED_PREFIX} — tap ↻ to resume") else it }
+        val back = synchronized(enqueueLock) {
+            val now = _tasks.value
+            val fresh = old.filter { o -> now.none { it.id == o.id || o.vid.isNotEmpty() && it.vid == o.vid } }
+            _tasks.flowUpdate { it + fresh }
+            fresh
+        }
+        // the newest is on top, and the oldest goes first
+        val go = back.filter { it.state == DlState.QUEUED }.asReversed()
+        if (go.isNotEmpty()) { CrashLog.note("downloads: ${go.size} carried on after a restart"); ensureServiceRunning(); go.forEach { startNoService(it.id) } }
+        scope.launch {
+            // progress changes many times a second; only a change of the list itself is written
+            _tasks.map { l -> l.map { it.id to it.state } }.distinctUntilChanged().conflate().collect {
+                runCatching { AtomicFile.write(queueFile, QueueStore.write(_tasks.value)) }
+                kotlinx.coroutines.delay(1500)
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- worker
 
     private fun start(taskId: String) {
@@ -379,24 +409,41 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
     }
 
     private fun startNoService(taskId: String) {
-        scope.launch {
-            // An exception here (disk full, a bad tag, a broken file) used to escape the
-            // coroutine and close the app, and left the task stuck as "Downloading"
-            // forever, which kept the download service and the widget line alive.
-            val ok = try {
-                val resolved = resolveGate.withPermit { resolveStep(taskId) }
-                if (resolved != null) transferGate.withPermit { transferStep(taskId, resolved) } else false
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                CrashLog.note("download failed with ${e.javaClass.simpleName}: ${e.message}")
-                update(taskId) { it.copy(message = "Error: ${e.javaClass.simpleName}") }
-                false
+        val run = runNo.incrementAndGet()
+        runs[taskId] = run
+        val before = jobs[taskId]
+        before?.cancel()
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                // the attempt before this one may be in the middle of a read: let it close its file
+                kotlinx.coroutines.withTimeoutOrNull(8_000) { before?.join() }
+                // it was already saving the song when it was stopped: then there is nothing left to do
+                if (_tasks.value.firstOrNull { it.id == taskId }?.state == DlState.DONE) return@launch
+                // An exception here (disk full, a bad tag, a broken file) used to escape the
+                // coroutine and close the app, and left the task stuck as "Downloading"
+                // forever, which kept the download service and the widget line alive.
+                val ok = try {
+                    val resolved = gated(resolveGate, taskId) { resolveStep(taskId, run) }
+                    if (resolved != null) gated(transferGate, taskId) { transferStep(taskId, run, resolved) } else false
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    CrashLog.note("download failed with ${e.javaClass.simpleName}: ${e.message}")
+                    if (!gone(taskId, run)) update(taskId) { it.copy(message = "Error: ${e.javaClass.simpleName}") }
+                    false
+                }
+                if (!ok) runCatching { scheduleRetry(taskId, run) }
+            } finally {
+                if (activeCount() == 0) stopServiceIfIdle()
             }
-            if (!ok) runCatching { scheduleRetry(taskId) }
-            if (activeCount() == 0) stopServiceIfIdle()
         }
+        jobs[taskId] = job
+        job.invokeOnCompletion { jobs.remove(taskId, job) }
+        job.start()
     }
+
+    private suspend fun <T> gated(gate: Semaphore, taskId: String, work: () -> T): T =
+        if (taskId in urgent) work() else gate.withPermit { work() }
 
     /**
      * Converter backends rate-limit (cnvmp3 answers 403/429 to bursts) and links expire,
@@ -404,11 +451,9 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
      * attempts at 30 s / 90 s / 180 s, with a visible countdown, replaces the dead-end
      * "Every backend refused this track" the user was seeing on a big queue.
      */
-    private val retrying = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-    private fun scheduleRetry(taskId: String) {
+    private fun scheduleRetry(taskId: String, run: Long) {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
-        if (taskId in cancelled || task.state == DlState.DONE) return
+        if (gone(taskId, run) || task.state == DlState.DONE) return
         val wait = DownloadPolicy.retryDelaySec(task.attempt)
         if (wait == null) {
             update(taskId) {
@@ -417,10 +462,10 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             return
         }
         update(taskId) { it.copy(state = DlState.QUEUED, attempt = it.attempt + 1, progress = 0f, bytesDone = 0) }
-        if (!retrying.add(taskId)) return        // a countdown is already running
         scope.launch {
             for (left in wait downTo 1) {
-                if (taskId in cancelled) return@launch
+                // stopped, or started again by hand: that attempt counts now, not this countdown
+                if (gone(taskId, run)) return@launch
                 update(taskId) {
                     if (it.state == DlState.QUEUED)
                         it.copy(message = "Backend busy · retrying in ${left}s (try ${it.attempt + 1}/4)")
@@ -428,18 +473,17 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
                 }
                 kotlinx.coroutines.delay(1000)
             }
-            retrying.remove(taskId)
-            if (taskId !in cancelled) start(taskId)
+            if (!gone(taskId, run)) start(taskId)
         }
     }
 
-    private fun resolveStep(taskId: String): Resolver.Resolved? {
+    private fun resolveStep(taskId: String, run: Long): Resolver.Resolved? {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return null
-        if (taskId in cancelled) return null
+        if (gone(taskId, run)) return null
 
         // Night window: hold the task until 1–7 AM when the person asked for that.
         var napped = 0
-        while (prefs.nightOnly.value && taskId !in cancelled &&
+        while (prefs.nightOnly.value && taskId !in urgent && !gone(taskId, run) &&
             java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) !in 1..6
         ) {
             update(taskId) { it.copy(state = DlState.QUEUED, message = "Waiting for the night window (1–7 AM)") }
@@ -449,7 +493,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         }
         // Wi-Fi-only: hold the task instead of spending mobile data.
         var waited = 0
-        while (prefs.wifiOnly.value && isMetered() && taskId !in cancelled) {
+        while (prefs.wifiOnly.value && isMetered() && !gone(taskId, run)) {
             update(taskId) {
                 it.copy(state = DlState.QUEUED, message = "Waiting for Wi-Fi (Wi-Fi-only is on)")
             }
@@ -457,11 +501,12 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             waited += 5
             if (waited > 3600) return null      // give the retry ladder a turn after an hour
         }
-        if (taskId in cancelled) return null
+        if (gone(taskId, run)) return null
 
         if (task.directUrl != null) {
             update(taskId) { it.copy(state = DlState.RESOLVING, message = "Opening source…") }
             val direct = Sources.resolveDirect(task.directUrl)
+            if (gone(taskId, run)) return null
             if (direct != null) return direct
             update(taskId) { it.copy(message = "Source link expired") }
             return null
@@ -470,17 +515,18 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         update(taskId) { it.copy(state = DlState.RESOLVING, message = "Finding the fastest source…") }
         Resolver.quality = prefs.quality.value
         val resolved = Resolver.resolve(task.vid) { stage ->
-            update(taskId) { it.copy(message = stage) }
+            if (!gone(taskId, run)) update(taskId) { it.copy(message = stage) }
         }
+        if (gone(taskId, run)) return null
         if (resolved == null) {
             update(taskId) { it.copy(message = "No backend answered — will retry") }
         }
         return resolved
     }
 
-    private fun transferStep(taskId: String, resolved: Resolver.Resolved): Boolean {
+    private fun transferStep(taskId: String, run: Long, resolved: Resolver.Resolved): Boolean {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return true
-        if (taskId in cancelled) return true
+        if (gone(taskId, run)) return true
 
         val threads = chunkCount()
         val name = TitleCleaner.ensureExt(
@@ -500,6 +546,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         val onProgress = fun(p: ChunkedDownloader.Progress) {
             val nowMs = android.os.SystemClock.elapsedRealtime()
             val last = lastEmit[taskId] ?: 0L
+            if (gone(taskId, run)) return
             if (nowMs - last < 600 && !(p.total > 0 && p.done >= p.total)) return
             lastEmit[taskId] = nowMs
             update(taskId) {
@@ -512,11 +559,11 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             }
         }
 
-        val stop = { taskId in cancelled }
+        val stop = { gone(taskId, run) }
         val bytes = if (resolved.hls) HlsDownload.download(resolved.url, target, threads, stop, onProgress = onProgress)
         else ChunkedDownloader.download(resolved.url, target, resolved.referer, threads, stop, onProgress)
 
-        if (taskId in cancelled) return true
+        if (gone(taskId, run)) return true
         if (bytes == null) {
             BackendHealth.recordFailure(resolved.backend)
             update(taskId) { it.copy(message = "Transfer failed on ${resolved.backend}") }
@@ -547,7 +594,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             Artwork.ensure(saved)
             if (prefs.autoTag.value) runCatching { AutoTag.enrich(library, saved) }
             // keep lyrics with the song so they work offline
-            runCatching { Lyrics.fetch(library.song(saved.id) ?: saved, 0) }
+            runCatching { Lyrics.fetch(library.song(saved.id) ?: saved, 0, deep = false) }
         }
         task.playlistId?.let { pid ->
             val pl = library.playlists.value.firstOrNull { it.id == pid }
@@ -587,7 +634,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         }
     }
 
-    private fun isMetered(): Boolean {
+    fun isMetered(): Boolean {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)

@@ -202,4 +202,14 @@ class PlaybackRulesTest {
         assertEquals(199_000L, PlaybackRules.jumpTo(195_000, 200_000, 10_000))
         assertEquals(15_000L, PlaybackRules.jumpTo(5_000, 0, 10_000))   // length not known yet
     }
+
+    @Test fun onePartOverAndOver() {
+        assertEquals(10_000L to 20_000L, PlaybackRules.part(10_000, 20_000, 200_000))
+        assertEquals("marked the wrong way round", 10_000L to 20_000L, PlaybackRules.part(20_000, 10_000, 200_000))
+        assertEquals("keeps clear of the end", 190_000L to 199_500L, PlaybackRules.part(190_000, 200_000, 200_000))
+        assertEquals(null, PlaybackRules.part(10_000, 10_400, 200_000))
+        assertEquals(500L, PlaybackRules.partWaitMs(0, 60_000, 1f))
+        assertEquals(100L, PlaybackRules.partWaitMs(59_800, 60_000, 2f))
+        assertEquals(15L, PlaybackRules.partWaitMs(60_100, 60_000, 1f))
+    }
 }

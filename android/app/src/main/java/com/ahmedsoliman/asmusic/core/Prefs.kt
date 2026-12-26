@@ -146,6 +146,11 @@ class Prefs(ctx: Context) {
     val smartMix: StateFlow<Boolean> = _smartMix
     fun setSmartMix(v: Boolean) { _smartMix.value = v; p.edit().putBoolean("smart_mix", v).apply() }
 
+    private val _nightSound = MutableStateFlow(p.getBoolean("night_sound", false))
+    /** Quiet and loud parts brought closer together. Android 9 and newer. */
+    val nightSound: StateFlow<Boolean> = _nightSound
+    fun setNightSound(v: Boolean) { _nightSound.value = v; p.edit().putBoolean("night_sound", v).apply() }
+
     private val _gapless = MutableStateFlow(p.getBoolean("gapless", true))
     val gapless: StateFlow<Boolean> = _gapless
 

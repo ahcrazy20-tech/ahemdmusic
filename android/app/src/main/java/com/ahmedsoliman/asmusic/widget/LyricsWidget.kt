@@ -60,7 +60,7 @@ class LyricsWidget : AppWidgetProvider() {
                     loading = song.id
                     val app = ctx.applicationContext
                     io.execute {
-                        val got = runCatching { Lyrics.cached(song.id) ?: Lyrics.fetch(song, durationMs) }.getOrNull()
+                        val got = runCatching { Lyrics.cached(song.id) ?: Lyrics.fetch(song, durationMs, deep = false) }.getOrNull()
                         if (songId == song.id) { lines = got ?: emptyList(); lastIdx = Int.MIN_VALUE }
                         loading = null
                         push(app, song, positionMs, playing)

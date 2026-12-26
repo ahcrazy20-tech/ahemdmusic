@@ -243,6 +243,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mixHandover
                 )
                 val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
+                if (_part.value != null && song?.id != partSong) partOff()
                 openListen(song)
                 _current.value = song
                 // Only after the new song is set: this used to run first, so the widget's
@@ -387,7 +388,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Id of the last online song that came in through a blend. */
     private var blendedIn: String? = null
 
-    private fun canMix(): Boolean = !casting && _sleepLeft.value == 0 &&
+    private fun canMix(): Boolean = !casting && _sleepLeft.value == 0 && _part.value == null &&
         _repeat.value != RepeatMode.ONE && _speed.value == 1f &&
         (if (_streaming.value) nextOnline() != null else player.hasNextMediaItem()) &&
         (prefs.smartMix.value || prefs.crossfade.value > 0)
@@ -1273,6 +1274,48 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         _position.value = ms
     }
 
+    // ------------------------------------------------- one part, over and over
+    //
+    // For learning a verse or a solo by ear: a start, an end, and the song stays between them.
+
+    /** The part being repeated; [Part.end] is 0 while only its start is set. */
+    data class Part(val start: Long, val end: Long = 0L)
+
+    private val _part = MutableStateFlow<Part?>(null)
+    val part: StateFlow<Part?> = _part
+    private var partJob: kotlinx.coroutines.Job? = null
+    private var partSong: String? = null
+
+    /** False when it can't be done now (on the TV, nothing playing). */
+    fun partStart(): Boolean {
+        if (casting || _current.value == null || player.duration <= 0) return false
+        endMix()
+        partJob?.cancel()
+        partSong = _current.value?.id
+        _part.value = Part(player.currentPosition.coerceAtLeast(0L))
+        return true
+    }
+
+    /** Ends the part here and starts repeating it. False when no part was started or it is too short. */
+    fun partEnd(): Boolean {
+        val p = _part.value ?: return false
+        val (a, b) = PlaybackRules.part(p.start, player.currentPosition, player.duration) ?: return false
+        _part.value = Part(a, b)
+        partJob?.cancel()
+        partJob = scope.launch {
+            player.seekTo(a)
+            while (true) {
+                val at = player.currentPosition
+                if (at >= b) { player.seekTo(a); _position.value = a; delay(200); continue }
+                // jumped back or forward inside the song by hand: it still comes round at the end
+                delay(PlaybackRules.partWaitMs(at, b, _speed.value))
+            }
+        }
+        return true
+    }
+
+    fun partOff() { partJob?.cancel(); partJob = null; partSong = null; _part.value = null }
+
     /** Ten seconds (or [byMs]) forward or back inside the song. */
     fun jumpBy(byMs: Long) = seekTo(PlaybackRules.jumpTo(_position.value, _duration.value, byMs))
 
@@ -1487,6 +1530,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     /** The TV took over: silence the phone and drop any half-finished stream resolve. */
     internal fun enterCast() {
+        partOff()
         ++streamGen
         streamJob?.cancel()
         _buffering.value = null
@@ -1562,6 +1606,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             runCatching { loudness?.release() }
             runCatching { virtualizer?.release() }
             equalizer = null; loudness = null; virtualizer = null
+            runCatching { night?.release() }
+            night = null
             effectsSession = sessionId
         }
         runCatching {
@@ -1587,12 +1633,32 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             virtualizer?.enabled = prefs.spatial.value
             if (prefs.spatial.value) virtualizer?.setStrength(800)
         }
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching {
+            if (prefs.nightSound.value && night == null) night = nightEffect(sessionId)
+            night?.enabled = prefs.nightSound.value
+        }.onFailure { CrashLog.note("night sound: ${it.javaClass.simpleName}") }
+    }
+
+    private var night: android.media.audiofx.AudioEffect? = null
+
+    /** Loud parts come down and quiet parts come up, so nobody wakes up and nothing gets lost. */
+    @androidx.annotation.RequiresApi(28)
+    private fun nightEffect(session: Int): android.media.audiofx.AudioEffect {
+        val config = android.media.audiofx.DynamicsProcessing.Config.Builder(
+            android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, false, 0, true, 1, false, 0, true
+        ).build()
+        val fx = android.media.audiofx.DynamicsProcessing(0, session, config)
+        // one band over everything: from -34 dB up, four times louder in comes out once louder
+        fx.setMbcBandAllChannelsTo(0, android.media.audiofx.DynamicsProcessing.MbcBand(true, 20_000f, 8f, 180f, 4f, -34f, 8f, -80f, 1f, 0f, 9f))
+        fx.setLimiterAllChannelsTo(android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -2f, 0f))
+        return fx
     }
 
     fun release() {
         runCatching { equalizer?.release() }
         runCatching { loudness?.release() }
         runCatching { virtualizer?.release() }
+        runCatching { night?.release() }
         endMix()
         runCatching { tail?.release() }
         player.release()

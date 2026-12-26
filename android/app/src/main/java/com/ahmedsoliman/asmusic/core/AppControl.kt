@@ -63,6 +63,17 @@ object AppControl {
                 if (songs.isEmpty()) Step("\"${pl.name}\" is empty") else { p.play(songs, 0); Step("Playing the playlist \"${pl.name}\"") }
             }
             "queue_next", "queue_add" -> queue(app, a)
+            "queue_save" -> saveQueue(app, a.list)
+            "repeat_part" -> when (a.value) {
+                "off" -> { p.partOff(); Step("Playing on normally") }
+                "end" -> if (p.partEnd()) Step("Repeating this part. Say stop the part when you've had enough") else Step(if (p.part.value == null) "Say where the part starts first" else "That part is too short")
+                else -> if (p.partStart()) Step("The part starts here. Tell me where it ends") else Step("Nothing playing")
+            }
+            "better_copies" -> {
+                if (Better.job.value != null) return Step("I'm already on it")
+                val weak = withContext(Dispatchers.IO) { Better.weak(lib) }
+                if (weak.isEmpty()) Step("All your songs have good sound") else { Better.start(app, weak); Step("Looking for better copies of ${weak.size} songs") }
+            }
             "like" -> like(app, a)
 
             "playlist_create" -> {
@@ -186,6 +197,21 @@ object AppControl {
     }
 
     // ------------------------------------------------------------------- parts
+
+    /** What is in the queue now, as a playlist. Only songs that are on the phone can be in one. */
+    fun saveQueue(app: AsMusicApp, name: String): Step {
+        val lib = app.library
+        val songs = if (app.player.streaming.value) emptyList() else app.player.queue.value.filter { lib.song(it.id) != null }.distinctBy { it.id }
+        if (songs.isEmpty()) return Step("The queue has no songs from your phone")
+        val base = name.ifBlank { tr("My queue") + " " + java.text.SimpleDateFormat("d/M", java.util.Locale.US).format(java.util.Date()) }
+        var free = base
+        var i = 2
+        while (sameName(lib, free).isNotEmpty()) free = "$base ${i++}"
+        val pl = lib.createPlaylist(free)
+        lib.setPlaylistSongs(pl, songs.map { it.id })
+        AskMemory.lastList = pl.id
+        return Step("\"${pl.name}\" created with ${songs.size} songs", undo = { lib.deletePlaylist(pl) })
+    }
 
     private fun switch(label: String, on: Boolean, undo: () -> Unit) = Step("${tr(label)}: ${tr(if (on) "On" else "Off")}", undo = undo)
 
@@ -373,6 +399,8 @@ object AppControl {
             "smart_mix" -> flip("Smart mix", s.smartMix.value) { s.setSmartMix(it) }
             "gapless" -> flip("No gap between songs", s.gapless.value) { s.setGapless(it); p.applyAudioSettings() }
             "same_volume" -> flip("Same volume for all songs", s.replayGain.value) { s.setReplayGain(it) }
+            "night_sound" -> if (android.os.Build.VERSION.SDK_INT < 28) Step("Needs Android 9 or newer")
+                else flip("Night sound", s.nightSound.value) { s.setNightSound(it); p.applyAudioSettings() }
             "surround" -> flip("Surround sound", s.spatial.value) { s.setSpatial(it); p.applyAudioSettings() }
             "wifi_only" -> flip("Download on Wi-Fi only", s.wifiOnly.value) { s.setWifiOnly(it) }
             "night_downloads" -> flip("Download at night only", s.nightOnly.value) { s.setNightOnly(it) }

@@ -183,6 +183,9 @@ object SearchEngine {
 
     private const val INNERTUBE_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
 
+    /** YouTube's own answer only, for finding the official uploads of a song. */
+    fun videos(query: String): List<SearchResult> = innerTube(query)
+
     private fun innerTube(query: String): List<SearchResult> {
         val body = JSONObject()
             .put(

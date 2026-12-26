@@ -29,10 +29,15 @@ object Acts {
         "play_favourites" to "",
         "similar" to "play songs like the current one",
         "pause" to "", "resume" to "", "next" to "", "previous" to "", "restart" to "the song from its start",
+        "repeat_part" to "one part over and over: value start (it starts here), end (it ends here) or off",
         "seek" to "n seconds from the start, or value=by with n seconds forward (negative = back)",
         "shuffle" to "on", "repeat" to "value one|all|off", "speed" to "n, 1 = normal",
         "volume" to "n percent, or value up|down", "karaoke" to "on (removes the singer's voice)",
         "queue_next" to "song/artist: plays right after this one", "queue_add" to "song/artist: plays at the end",
+        "queue_save" to "list = name: saves what is in the queue now as a playlist",
+        "song_info" to "who wrote, composed or arranged a song, its album, its date or what it is about: value writer|composer|arranger|album|date|meaning|all; song/artist, or empty for the current one",
+        "play_credits" to "songs on the phone written, composed or arranged by a person: artist = the person, value writer|composer|arranger or empty",
+        "better_copies" to "replace songs saved in weak quality with better copies",
         "like" to "on; song or empty for the current one",
         "playlist_create" to "list: an empty one", "playlist_add" to "list; refs, or song, or nothing for the current one",
         "playlist_remove" to "takes a SONG out of a list: list; refs, or song, or nothing for the current one", "playlist_rename" to "list, value = new name",
@@ -60,7 +65,7 @@ object Acts {
 
     /** On/off switches [AppControl] can flip (n = seconds or dB for the ones that say so). */
     val SETTINGS = listOf(
-        "crossfade (n seconds, 0 = off)", "smart_mix", "gapless", "same_volume", "surround", "louder (n 0-10)", "wifi_only", "night_downloads",
+        "crossfade (n seconds, 0 = off)", "smart_mix", "gapless", "same_volume", "night_sound", "surround", "louder (n 0-10)", "wifi_only", "night_downloads",
         "battery_saver", "moving_background", "auto_tags", "skip_owned", "auto_keep", "resume_after_call", "stop_on_swipe",
         "cover_colors", "phone_colors", "dj_voice"
     )
@@ -122,6 +127,11 @@ object Acts {
     private const val LAST = "اخر|احدث|اجدد"
     private const val WORK = "(?:ال)?(?:اغنيه|اغاني|اغنيات|حاجه|تراك|سينجل|البوم)|songs?|single|track|release|album"
 
+    private const val WRITES = "كتب|كاتب|كتبها|مولف|الف|wrote|the writer of|writer of"
+    private const val COMPOSES = "لحن|ملحن|لحنها|composed|the composer of|composer of"
+    private const val ARRANGES = "وزع|موزع|وزعها|arranged|the arranger of|arranger of"
+    private const val TUNES = "الحان|تلحين"
+
     private fun latest(kind: String, said: String): Act {
         val k = kind.removePrefix("ال")
         return Act(
@@ -180,6 +190,23 @@ object Acts {
         Rule("(?:$PLAYV )?(?:لي )?($WORK) (.+?) (?:الجديد|الجديده|الاخيره|الاخير|الاخرانيه|الاخراني)") { latest(it.g(1), it.g(2)) },
         Rule("(?:play |play me )?(?:the )?(?:latest|newest|last|new) ($WORK)s? (?:by|from|of|for) (.+)") { latest(it.g(1), it.g(2)) },
         Rule("(?:play |play me )?(.+?)(?:'s|s') (?:latest|newest|last|new) ($WORK)") { latest(it.g(2), it.g(1)) },
+        // who made it, and what it says
+        Rule("(?:مين|who) (?:(?:اللي |هو |هي |is )*)(?:$WRITES) (?:$THIS)") { Act("song_info", value = "writer") },
+        Rule("(?:مين|who) (?:(?:اللي |هو |هي |is )*)(?:$COMPOSES) (?:$THIS)|(?:$THIS) (?:من )?(?:$TUNES) مين|(?:$TUNES) مين") { Act("song_info", value = "composer") },
+        Rule("(?:مين|who) (?:(?:اللي |هو |هي |is )*)(?:$ARRANGES) (?:$THIS)|(?:$THIS) (?:من )?توزيع مين|توزيع مين") { Act("song_info", value = "arranger") },
+        Rule("(?:$THIS) (?:من )?(?:كلمات|كتابه) مين|كلمات مين") { Act("song_info", value = "writer") },
+        Rule("(?:$THIS) (?:من |في )?(?:انهي |اي )?البوم(?: ايه)?|what album is (?:this|it)(?: from| on)?") { Act("song_info", value = "album") },
+        Rule("(?:$THIS) (?:نزلت|طلعت|اتعملت) (?:امتي|سنه كام)|when (?:was|did) (?:$THIS) (?:released|come out)") { Act("song_info", value = "date") },
+        Rule("(?:$THIS) (?:بتتكلم|بتحكي|كلامها) (?:عن|علي) ايه|(?:ايه )?(?:معني|قصه) (?:$THIS)|(?:اشرح|فسر)(?: لي)? (?:$THIS)|(?:اشرحها|فسرها)(?: لي)?|what(?:'s| is) (?:$THIS) about|explain (?:$THIS)") { Act("song_info", value = "meaning") },
+        Rule("(?:قولي |هات(?:لي)? |اديني )?(?:معلومات|تفاصيل) (?:عن )?(?:$THIS)|(?:about|info about) (?:$THIS)") { Act("song_info", value = "all") },
+        Rule("(?:$PLAYV |play )(?:لي )?(?:اغاني|الاغاني|songs)(?: اللي)? (?:من )?(?:$TUNES|$COMPOSES|composed by) (.+)") { Act("play_credits", artist = it.g(1), value = "composer") },
+        Rule("(?:$PLAYV |play )(?:لي )?(?:اغاني|الاغاني|songs)(?: اللي)? (?:من )?(?:كلمات|كتابه|كتبها|written by) (.+)") { Act("play_credits", artist = it.g(1), value = "writer") },
+        Rule("(?:$PLAYV |play )(?:لي )?(?:اغاني|الاغاني|songs)(?: اللي)? (?:من )?(?:توزيع|وزعها|arranged by) (.+)") { Act("play_credits", artist = it.g(1), value = "arranger") },
+        Rule("(?:احفظ|save) (?:ال)?(?:طابور|queue|the queue)(?: (?:في |ك|as )?(?:$LIST)?(?: (?:اسمها |باسم |called ))?(.*))?") { Act("queue_save", list = it.g(1)) },
+        Rule("(?:حسن|حسني) (?:جوده |صوت )?(?:الاغاني|اغانيا)(?: الضعيفه)?|improve (?:my )?(?:songs|quality)") { Act("better_copies") },
+        Rule("(?:كرر |عيد )?(?:ال)?(?:جزء|مقطع) (?:ده |دي )?(?:يبدا |بيبدا |من )هنا|كرر من هنا|(?:repeat )?(?:from here|start here)") { Act("repeat_part", value = "start") },
+        Rule("(?:لحد |لغايه |لحد ما )هنا|(?:ينتهي|بينتهي|يخلص) هنا|(?:to|until|end) here") { Act("repeat_part", value = "end") },
+        Rule("$OFFV (?:تكرار )?(?:ال)?(?:جزء|مقطع)|stop repeating (?:the |this )?part") { Act("repeat_part", value = "off") },
         // favourites and playlists
         Rule("(?:حطها|ضيفها|احفظها|ضيف $THIS|حط $THIS|add $THIS) (?:في |ل|لل|الي |to )?(?:ال)?(?:مفضله|my favou?rites|favou?rites)|(?:اعمل|حط) ?(?:لها )?لايك|like $THIS") { Act("like") },
         Rule("(?:شيلها|امسحها|شيل $THIS|remove $THIS) (?:من|from) (?:ال)?(?:مفضله|my favou?rites|favou?rites)|unlike(?: $THIS)?") { Act("like", on = false) },

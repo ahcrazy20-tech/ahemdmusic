@@ -308,6 +308,37 @@ class Library(private val ctx: Context) {
         rescan()
     }
 
+    /**
+     * Puts [fresh] in the place of a song's file; the old file goes to the trash. Another
+     * extension means another id, so everything kept by id moves along. null = left as it was.
+     */
+    @Synchronized
+    fun replaceFile(song: Song, fresh: File, ext: String): Song? {
+        val was = File(song.path)
+        val dest = File(musicDir, was.nameWithoutExtension + "." + ext.lowercase())
+        if (!was.exists() || dest != was && dest.exists()) return null
+        val bin = File(trashDir, was.name)
+        val time = was.lastModified()
+        val safe = runCatching { was.copyTo(bin, overwrite = true).length() == was.length() }.getOrDefault(false)
+        if (!safe) { bin.delete(); return null }
+        if (!fresh.renameTo(dest)) return null
+        if (dest != was) was.delete()
+        dest.setLastModified(time)                  // it is not a new song
+        val id = stableId(dest.name)
+        if (id != song.id) {
+            // the old tags stay too: the old file may come back from the trash
+            meta[id] = JSONObject((meta[song.id] ?: JSONObject()).toString())
+                .put("title", song.title).put("artist", song.artist)
+            if (song.id in _favorites.value) _favorites.value = _favorites.value - song.id + id
+            _playCounts.value[song.id]?.let { n -> _playCounts.value = _playCounts.value - song.id + (id to n) }
+            _playlists.value = _playlists.value.map { p -> p.copy(songIds = p.songIds.map { if (it == song.id) id else it }) }
+            saveMeta()
+            savePlaylists()
+        }
+        rescan()
+        return song(id)
+    }
+
     fun emptyTrash() {
         trashed().forEach { it.delete() }
     }

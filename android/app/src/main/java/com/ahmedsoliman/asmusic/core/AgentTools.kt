@@ -43,6 +43,7 @@ object AgentTools {
                 val words = now?.let { Lyrics.cached(it.id)?.ifEmpty { null } ?: Lyrics.fetch(it, app.player.duration.value) }
                 words?.joinToString(" / ") { it.text }?.take(1500)?.ifBlank { null } ?: "no lyrics known"
             }
+            "song_facts" -> about(app, a)?.let { s -> SongFacts.of(s, app.player.duration.value.takeIf { app.player.current.value?.id == s.id } ?: 0L)?.let { SongFacts.line(it) } } ?: "nothing known"
             "listening" -> (PlayHistory.digest() + ". " + TasteStore.digest()).take(900)
             "downloads" -> {
                 val t = app.downloads.tasks.value
@@ -52,6 +53,16 @@ object AgentTools {
             else -> "unknown tool"
         }
     }.getOrElse { CrashLog.note("agent look ${a.name}: ${it.javaClass.simpleName}"); "that didn't work" }
+
+    /** The song a question is about: the one named (on the phone, or just by its name), or the one playing. */
+    fun about(app: AsMusicApp, a: Act): Song? {
+        a.refs.firstOrNull()?.let { r ->
+            AskMemory.song(app.library, r)?.let { return it }
+            AskMemory.online(r)?.let { return Song("stream:" + it.vid, it.title, it.artist, "") }
+        }
+        if (a.song.isBlank()) return app.player.current.value
+        return VoiceAssistant.owned(app, "${a.artist} ${a.song}".trim()) ?: Song("ask-" + DupMatch.normalize("${a.artist} ${a.song}").hashCode(), a.song, a.artist.ifBlank { "Unknown Artist" }, "")
+    }
 
     fun Catalog.Track.asResult() = SearchResult(vid = "", title = title, artist = artist, thumbnail = cover, durationSec = durationSec, source = "catalog")
 

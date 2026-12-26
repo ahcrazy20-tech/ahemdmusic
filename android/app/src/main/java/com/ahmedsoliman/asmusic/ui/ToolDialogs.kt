@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,8 +75,44 @@ fun HealthDialog(app: AsMusicApp, onClose: () -> Unit) {
                 OutlinedButton(onClick = { scan() }, modifier = Modifier.fillMaxWidth()) { Text("Check again") }
             }
             if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.primary)
+            BetterCopies(app)
         }
     }
+}
+
+/** Songs saved in weak sound, and the button that gets better copies of them. */
+@Composable
+private fun BetterCopies(app: AsMusicApp) {
+    val scope = rememberCoroutineScope()
+    val job by com.ahmedsoliman.asmusic.core.Better.job.collectAsState()
+    val last by com.ahmedsoliman.asmusic.core.Better.last.collectAsState()
+    var weak by remember { mutableStateOf<List<com.ahmedsoliman.asmusic.core.Song>?>(null) }
+    var looking by remember { mutableStateOf(false) }
+    Text("Songs with weak sound", fontWeight = FontWeight.Bold)
+    Text(
+        "Finds songs saved in low quality and downloads a better copy of the same recording. The old file goes to Recently deleted; lists, hearts and plays stay.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    val j = job
+    val w = weak
+    when {
+        j != null -> {
+            Text("Song ${j.done + 1} of ${j.of} · ${j.improved} improved")
+            Text("♪ ${j.title}", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { com.ahmedsoliman.asmusic.core.Better.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
+        }
+        looking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        w == null -> OutlinedButton(onClick = {
+            looking = true
+            scope.launch {
+                weak = withContext(Dispatchers.IO) { runCatching { com.ahmedsoliman.asmusic.core.Better.weak(app.library) }.getOrDefault(emptyList()) }
+                looking = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Find weak songs") }
+        w.isEmpty() -> Text("All your songs have good sound ✓", color = MaterialTheme.colorScheme.primary)
+        else -> Button(onClick = { com.ahmedsoliman.asmusic.core.Better.start(app, w); weak = null }, modifier = Modifier.fillMaxWidth()) { Text("Improve ${w.size} songs") }
+    }
+    last?.let { (n, of) -> if (j == null) Text("Improved $n of $of songs. For the others there was no better copy, or they were in the player's queue.", style = MaterialTheme.typography.bodySmall) }
 }
 
 /** Crashes and warnings, kept on the phone only. Nothing is sent anywhere. */

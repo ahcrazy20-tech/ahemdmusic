@@ -1448,3 +1448,66 @@ Next:|اللي بعدها:
 Playback speed|سرعة التشغيل
 Equalizer|الإيكولايزر
 For each output|لكل سماعة لوحدها
+About this song|عن الأغنية دي
+Who wrote and composed it, album, meaning|مين كتبها ولحنها، والألبوم، ومعناها
+Looking up who made this song…|بدور على اللي عملوا الأغنية…
+I found nothing about this song|ملقتش معلومات عن الأغنية دي
+Who made it|مين عملها
+Lyrics by|كلمات
+Music by|ألحان
+Arranged by|توزيع
+Mix and master|مكس وماستر
+Video by|إخراج
+{}: {} songs in your library|{}: {} أغنية في مكتبتك
+Album|الألبوم
+Released|نزلت
+Label|الشركة المنتجة
+What is it about?|بتتكلم عن إيه؟
+Add a free AI key in Settings > AI and I'll explain it|ضيف مفتاح ذكاء مجاني من الإعدادات ثم الذكاء وأنا أشرحهالك
+I couldn't read the words of this song, so I can't explain it|ملقتش كلمات الأغنية دي، فمش هقدر أشرحها
+Explain the words|اشرحلي الكلمات
+On your phone|على موبايلك
+Quality|الجودة
+Times played|اتشغلت كام مرة
+Know my whole library|اعرف كل مكتبتي
+Looks up who wrote and composed each of your songs. Then you can ask: play the songs composed by Amr Mostafa|بيدور على كاتب وملحن كل أغنية عندك. بعدها تقدر تقول: شغل أغاني ألحان عمرو مصطفى
+Reading about your songs: {} of {}|بقرا عن أغانيك: {} من {}
+From Wikipedia|من ويكيبيديا
+Download this first|حمّل دي الأول
+Repeat a part|كرر جزء من الأغنية
+On. Tap to stop|شغال. دوس عشان توقفه
+Tap where it starts, then where it ends|دوس عند بدايته، وبعدين عند نهايته
+Repeating {} to {}|بكرر من {} إلى {}
+Starts at {}|بيبدأ عند {}
+End it here|ينتهي هنا
+New start|بداية جديدة
+Night sound|صوت ليلي
+Loud parts get softer and quiet parts clearer|العالي بيهدى والواطي بيبان أكتر
+Needs Android 9 or newer|محتاج أندرويد 9 أو أحدث
+Save as a playlist|احفظها كقايمة
+The queue has no songs from your phone|الطابور مفيهوش أغاني من موبايلك
+My queue|طابوري
+Songs with weak sound|أغاني صوتها ضعيف
+Finds songs saved in low quality and downloads a better copy of the same recording. The old file goes to Recently deleted; lists, hearts and plays stay.|بيلاقي الأغاني اللي جودتها قليلة وينزل نسخة أحسن من نفس التسجيل. الملف القديم بيروح للمحذوفات، والقوايم والقلوب وعدد التشغيل زي ما هم.
+Song {} of {}|أغنية {} من {}
+{} improved|{} اتحسنت
+Find weak songs|دور على الأغاني الضعيفة
+All your songs have good sound ✓|كل أغانيك صوتها كويس ✓
+All your songs have good sound|كل أغانيك صوتها كويس
+Improve {} songs|حسّن {} أغنية
+Improved {} of {} songs. For the others there was no better copy, or they were in the player's queue.|اتحسنت {} من {} أغنية. الباقي ملوش نسخة أحسن، أو كان في طابور المشغل.
+Playing on normally|كملت عادي
+Repeating this part. Say stop the part when you've had enough|بكرر الجزء ده. قول وقف الجزء لما تكتفي
+Say where the part starts first|قولي الأول الجزء بيبدأ منين
+That part is too short|الجزء ده قصير أوي
+The part starts here. Tell me where it ends|الجزء بيبدأ من هنا. قولي بينتهي فين
+I'm already on it|أنا شغال عليها فعلا
+Looking for better copies of {} songs|بدور على نسخ أحسن لـ {} أغنية
+Reading the words…|بقرا الكلمات…
+I found nothing about "{}"|ملقتش معلومات عن "{}"
+I couldn't find that, but here is what I know:|ملقتش الحتة دي، بس ده اللي أعرفه:
+Whose songs?|أغاني مين؟
+I don't know yet who made most of your songs. I'm reading about them now, ask me again in a while|لسه معرفش مين عمل أغلب أغانيك. بقرا عنهم دلوقتي، اسألني تاني بعد شوية
+I found no songs of "{}" on your phone|ملقتش أغاني لـ "{}" على موبايلك
+AI requests today|طلبات الذكاء النهارده
+{} in all. The free allowance starts over every day|{} في المجموع. الرصيد المجاني بيتجدد كل يوم

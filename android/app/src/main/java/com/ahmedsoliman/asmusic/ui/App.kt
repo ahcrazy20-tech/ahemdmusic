@@ -362,6 +362,9 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
     val albumOpen by AlbumPageStore.open.collectAsState()
     albumOpen?.let { a -> AlbumPage(app, a) { AlbumPageStore.open.value = null } }
 
+    val infoOpen by SongInfoStore.open.collectAsState()
+    infoOpen?.let { s -> SongInfoPage(app, s) { SongInfoStore.open.value = null; if (ArtistPageStore.open.value != null) showPlayer = false } }
+
     if (showUpNext) {
         val streamQ by app.player.streamQueue.collectAsState()
         val localQ by app.player.queue.collectAsState()
@@ -488,6 +491,13 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
                     }
                 }
             },
+            dismissButton = if (isStreaming || localQ.size < 2) null else ({
+                TextButton(onClick = {
+                    val pl = com.ahmedsoliman.asmusic.core.AppControl.saveQueue(app, "")
+                    android.widget.Toast.makeText(app, com.ahmedsoliman.asmusic.core.tr(pl.text), android.widget.Toast.LENGTH_SHORT).show()
+                    showUpNext = false
+                }) { Text("Save as a playlist") }
+            }),
             confirmButton = { TextButton(onClick = { showUpNext = false }) { Text("Close") } }
         )
     }

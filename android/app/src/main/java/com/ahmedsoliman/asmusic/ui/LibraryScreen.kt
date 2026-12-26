@@ -601,6 +601,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             SheetItem(AsIcons.Person, "Go to artist", song.artist) {
                 pickedArtist = artistOf(song); pickedGenre = null; pickedAlbum = null; view = 0; close()
             }
+            SheetItem(AsIcons.Info, "About this song", "Who wrote and composed it, album, meaning") { SongInfoStore.open.value = song; close() }
             SheetDivider()
             SheetItem(AsIcons.Edit, "Edit info & cover") { renaming = song; close() }
             SheetItem(AsIcons.Bell, "Make ringtone") { ringtoneFor = song; close() }

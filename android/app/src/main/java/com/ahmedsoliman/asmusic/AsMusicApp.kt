@@ -113,6 +113,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.Servers.init(this)
         com.ahmedsoliman.asmusic.core.Artwork.init(this)
         com.ahmedsoliman.asmusic.core.Lyrics.init(this)
+        com.ahmedsoliman.asmusic.core.SongFacts.init(this)
         mark("prefs")
         com.ahmedsoliman.asmusic.core.PlayHistory.init(this)
         com.ahmedsoliman.asmusic.core.TasteStore.init(this)
@@ -160,6 +161,7 @@ class AsMusicApp : Application() {
         Resolver.quality = prefs.quality.value
         Resolver.cobaltUrl = prefs.cobaltUrl.value
         Resolver.cobaltKey = prefs.cobaltKey.value
+        thread(isDaemon = true, name = "downloads-restore") { runCatching { downloads.restore(hold = safeMode) } }
         if (!safeMode) startExtras()
         mark("rest")
         // Real numbers from the phone instead of guesses: shows up in Settings → App log.
