@@ -252,8 +252,11 @@ fun AudioBars(
         }.onFailure { real = false }
         onDispose { runCatching { v?.enabled = false; v?.release() }; real = false }
     }
-    val t = rememberInfiniteTransition(label = "bars")
-    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "p")
+    // paused: the bars rest, and so does the processor
+    val phase = if (!playing) 0.6f else {
+        val t = rememberInfiniteTransition(label = "bars")
+        t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "p").value
+    }
     val energy by animateFloatAsState(if (playing) 1f else 0.12f, tween(600, easing = FastOutSlowInEasing), label = "e")
     Canvas(modifier) {
         if (frame < 0) return@Canvas

@@ -25,6 +25,18 @@ class ActsTest {
         assertEquals(Act("karaoke"), l("شيل صوت المطرب"))
     }
 
+    @Test fun `songs by how they sound`() {
+        assertEquals(Act("play_sound", value = "calm"), l("شغل حاجة هادية"))
+        assertEquals(Act("play_sound", value = "calm"), l("شغّل لي أغاني رايقة"))
+        assertEquals(Act("play_sound", value = "lively"), l("هات حاجة فرفشة"))
+        assertEquals(Act("play_sound", value = "run"), l("شغل أغاني للجري"))
+        assertEquals(Act("play_sound", value = "like"), l("شغل حاجة من عندي زي دي"))
+        assertEquals(Act("play_sound", value = "lively"), l("play something upbeat"))
+        // these may be names of songs, so they are not settled here
+        assertNull(l("شغل هادي"))
+        assertNull(l("play calm"))
+    }
+
     @Test fun `lists, favourites, singers`() {
         assertEquals(Act("like"), l("ضيفها في المفضلة"))
         assertEquals(Act("like", on = false), l("شيلها من المفضلة"))
@@ -61,7 +73,7 @@ class ActsTest {
     }
 
     @Test fun `songs and questions are not orders`() {
-        for (s in listOf("شغل عمرو دياب", "تملي معاك", "افتح قلبك", "حمل تملي معاك", "مين أحسن مطرب؟", "play stop crying your heart out", "وقف الزمن يا حبيبي شوية", "شغل حاجة هادية"))
+        for (s in listOf("شغل عمرو دياب", "تملي معاك", "افتح قلبك", "حمل تملي معاك", "مين أحسن مطرب؟", "play stop crying your heart out", "وقف الزمن يا حبيبي شوية", "شغل حاجة حزينة"))
             assertNull(s, l(s))
     }
 
@@ -131,5 +143,22 @@ class ActsTest {
         assertEquals("off", Acts.local("وقف تكرار الجزء")?.takeIf { it.name == "repeat_part" }?.value)
         assertEquals(Act("queue_save", list = "سهره"), Acts.local("احفظ الطابور في قايمة اسمها سهرة"))
         assertEquals(Act("queue_save"), Acts.local("احفظ الطابور"))
+    }
+
+    @Test fun countsSongs() {
+        fun l(s: String) = Acts.local(s)
+        assertEquals(Act("count_songs"), l("كم اغنية عندي"))
+        assertEquals(Act("count_songs"), l("عندي كام أغنية؟"))
+        assertEquals(Act("count_songs"), l("how many songs do I have"))
+        assertEquals(Act("count_songs", artist = "عمرو دياب"), l("عندي كام اغنية لعمرو دياب"))
+        assertEquals(Act("count_songs", artist = "عمرو دياب"), l("كم اغنية لعمرو دياب عندي"))
+        assertEquals(null, l("كام سنة عمرو دياب"))
+    }
+
+    @Test fun singersOfAPlaylist() {
+        assertEquals(listOf("عمرو دياب"), ListPick.asked("لعمرو دياب"))
+        assertEquals(listOf("عمرو دياب"), ListPick.asked("اغاني عمرو دياب"))
+        assertEquals(listOf("عمرو دياب", "تامر حسني"), ListPick.asked("لعمرو دياب وتامر حسني"))
+        assertEquals(listOf("Wegz"), ListPick.asked("songs by Wegz"))
     }
 }

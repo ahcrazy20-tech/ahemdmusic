@@ -53,12 +53,17 @@ object TagFixer {
         "karaoke", "cover", "nightcore", "slowed", "remix"
     )
 
+    private val SPACES = Regex("\\s+")
+    private val TOPIC = Regex("(?i)\\s*-\\s*topic$")
+    private val VEVO = Regex("(?i)\\s*vevo$")
+    private val OFFICIAL = Regex("(?i)\\s*official( channel)?$")
+
     fun suspicious(artist: String, title: String = ""): Boolean {
         val a = artist.trim().lowercase()
         if (a.isBlank() || a.length < 2) return true
         if (title.isNotBlank() && Dedupe.normalize(a) == Dedupe.normalize(title)) return true
         if (a.any { it.isDigit() } && a.count { it.isDigit() } > 3) return true
-        if (a.split(Regex("\\s+")).size > 4) return true                 // a sentence, not a name
+        if (a.split(SPACES).size > 4) return true                 // a sentence, not a name
         if (title.isNotBlank()) {
             val na = Dedupe.normalize(a).replace(" ", "")
             val nt = Dedupe.normalize(title).replace(" ", "")
@@ -72,9 +77,9 @@ object TagFixer {
 
     /** "Wegz - Topic" → "Wegz", "AmrDiabVEVO" → "AmrDiab". */
     private fun stripChannel(a: String): String = a
-        .replace(Regex("(?i)\\s*-\\s*topic$"), "")
-        .replace(Regex("(?i)\\s*vevo$"), "")
-        .replace(Regex("(?i)\\s*official( channel)?$"), "")
+        .replace(TOPIC, "")
+        .replace(VEVO, "")
+        .replace(OFFICIAL, "")
         .trim()
 
     // ------------------------------------------------------------------ scan

@@ -236,8 +236,8 @@ class Library(private val ctx: Context) {
     }
 
     @Synchronized
-    fun notePlayed(song: Song) {
-        PlayHistory.note(song)
+    fun notePlayed(song: Song, heardMs: Long = 0L) {
+        PlayHistory.note(song, heardMs)
         val m = _playCounts.value.toMutableMap()
         m[song.id] = (m[song.id] ?: 0) + 1
         _playCounts.value = m

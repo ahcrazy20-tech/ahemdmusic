@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+"""Uses Tarab on a virtual phone like a person would, and reports what broke.
+
+  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain]
+
+Needs a booted emulator (root), ffmpeg, uiautomator2 and pillow. Each step runs on its
+own, so one that fails never hides the next. The result ends with a list of PASS / FAIL
+lines; the exit code is 1 when the app crashed, froze or a playback check failed.
+Screens are only photographed (out/shots, out/sheets): looking at them is a person's job.
+"""
+import os, random, re, subprocess, sys, time, traceback
+
+APK, OUT = sys.argv[1], sys.argv[2]
+PKG = "com.ahmedsoliman.asmusic4"
+MUSIC = f"/sdcard/Android/data/{PKG}/files/Music"
+HERE = os.path.dirname(os.path.abspath(__file__))
+for d in ("shots", "sheets", "songs"):
+    os.makedirs(f"{OUT}/{d}", exist_ok=True)
+
+AR = {}
+for line in open(f"{HERE}/../android/app/src/main/res/raw/ar.txt", encoding="utf-8"):
+    if "|" in line and not line.startswith("#"):
+        en, ar = line.rstrip("\n").split("|", 1)
+        AR[en] = ar
+
+results, shots = [], []
+
+
+def sh(*a, timeout=60):
+    try:
+        r = subprocess.run(["adb", *a], capture_output=True, timeout=timeout)
+        return (r.stdout + r.stderr).decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        return "(timeout)"
+
+
+def shell(cmd, timeout=60):
+    return sh("shell", cmd, timeout=timeout)
+
+
+def report(ok, name, detail=""):
+    results.append((ok, name, detail))
+    print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+
+
+def note(name, detail):
+    print(f"INFO {name}: {detail}", flush=True)
+
+
+# ------------------------------------------------------------ the phone and the app
+
+def pid():
+    return shell(f"pidof {PKG}").strip()
+
+
+def media():
+    """(state, position ms, title) of Tarab's media session; state 3 = playing, 2 = paused."""
+    t = shell("dumpsys media_session")
+    i = t.find(f"package={PKG}")
+    if i < 0:
+        return 0, 0, ""
+    b = t[i:i + 3000]
+    s = re.search(r"state=(?:\w+\()?(\d+)\)?, position=(-?\d+)", b)
+    m = re.search(r"description=([^\n]*)", b)
+    return (int(s[1]) if s else 0), (int(s[2]) if s else 0), (m[1].strip() if m else "")
+
+
+def wait(test, seconds=15, step=0.7):
+    end = time.time() + seconds
+    while time.time() < end:
+        v = test()
+        if v:
+            return v
+        time.sleep(step)
+    return None
+
+
+seen_crashes = 0
+
+
+def crashed(where):
+    """Reports crashes and freezes since the last look."""
+    global seen_crashes
+    ev = [l for l in shell("logcat -b events -d -s am_crash am_anr").splitlines() if PKG in l]
+    if len(ev) > seen_crashes:
+        for l in ev[seen_crashes:]:
+            report(False, f"crash or freeze: {where}", l.split("am_", 1)[-1][:400])
+        seen_crashes = len(ev)
+        time.sleep(4)
+        # where the main thread was stuck: the phone's own record of the freeze
+        print(shell("f=$(ls -t /data/anr/* 2>/dev/null | head -1); [ -n \"$f\" ] && grep -A45 '\"main\" prio' \"$f\" | cut -c1-170"))
+        tap_system()
+        return True
+    return False
+
+
+def tap_system():
+    for label in ("Close app", "Wait", "OK"):
+        if d(text=label, packageName="android").exists:
+            d(text=label, packageName="android").click()
+            time.sleep(1)
+
+
+def shot(name):
+    n = len(shots) + 1
+    p = f"{OUT}/shots/{n:03d}-{re.sub(r'[^A-Za-z0-9]+', '-', name)}.png"
+    with open(p, "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=30)
+    shots.append((name, p))
+
+
+def start(extra=""):
+    shell(f"am start -n {PKG}/com.ahmedsoliman.asmusic.MainActivity {extra}")
+    wait(pid)
+    time.sleep(4)
+
+
+def words(s):
+    return [AR.get(s, s), s]
+
+
+def find(s, seconds=3):
+    end = time.time() + seconds
+    while time.time() < end:
+        for w in words(s):
+            for q in (dict(text=w), dict(description=w)):
+                e = d(packageName=PKG, **q)
+                if e.exists:
+                    return e
+        time.sleep(0.3)
+    return None
+
+
+def tap(s, seconds=3, scroll=False):
+    e = find(s, 1 if scroll else seconds)
+    tries = 0
+    while e is None and scroll and tries < 7:
+        d.swipe(0.5, 0.72, 0.5, 0.38, 0.15)
+        time.sleep(0.6)
+        e = find(s, 0.6)
+        tries += 1
+    if e is None:
+        note("not found", s)
+        return False
+    e.click()
+    time.sleep(1.3)
+    return True
+
+
+NAV = {"Home": "Home", "Discover": "Discover", "Library": "Library", "Lists": "Lists", "Downloads": "Downloads", "More": "More"}
+
+
+def nav(tab):
+    """The bottom bar: the lowest text with this name."""
+    best = None
+    for w in words(tab):
+        for q in (dict(text=w), dict(description=w)):
+            for e in d(packageName=PKG, **q):
+                try:
+                    y = e.info["bounds"]["top"]
+                except Exception:          # gone between the look and the question
+                    continue
+                if best is None or y > best[0]:
+                    best = (y, e)
+    if best is None or best[0] < d.window_size()[1] * 0.75:
+        return False
+    try:
+        best[1].click()
+    except Exception:
+        return False
+    time.sleep(1.5)
+    return True
+
+
+def home_base(tab):
+    """Back to a tab from anywhere, restarting the app only when back does not get there."""
+    for _ in range(5):
+        if d.app_current()["package"] != PKG:
+            start()
+        if nav(tab):
+            return True
+        d.press("back")
+        time.sleep(0.9)
+    shell(f"am force-stop {PKG}")
+    start()
+    return nav(tab)
+
+
+def step(name, fn):
+    print(f"\n== {name}", flush=True)
+    t = time.time()
+    try:
+        fn()
+    except Exception as e:
+        report(False, f"step stopped: {name}", f"{type(e).__name__}: {e}"[:300])
+        traceback.print_exc()
+    try:
+        crashed(name)
+    except Exception:
+        pass
+    print(f"   ({time.time() - t:.0f} s)", flush=True)
+
+
+# ------------------------------------------------------------ songs
+
+SONGS = [
+    ("عمرو دياب", ["تملي معاك", "نور العين", "قمرين", "وياه", "الليلة"]),
+    ("أم كلثوم", ["إنت عمري", "ألف ليلة وليلة", "سيرة الحب"]),
+    ("عبد الحليم حافظ", ["قارئة الفنجان", "جانا الهوى", "أهواك"]),
+    ("Sherine", ["Sabry Aleel", "Ah Ya Leil", "Garh Tany"]),
+    ("فيروز", ["نسم علينا الهوى", "سألوني الناس", "زهرة المدائن"]),
+    ("Mohamed Mounir", ["Shababeek", "El Leila Samra", "Hadouta Masreya"]),
+    ("Nancy Ajram", ["Ah W Noss", "Ya Tabtab", "Akhasmak Ah"]),
+    ("محمد عبده", ["الأماكن", "بعاد", "ليلة خميس"]),
+]
+
+
+def make_songs():
+    from PIL import Image, ImageDraw
+    n, made = 0, []
+    for artist, titles in SONGS:
+        for t in titles:
+            n += 1
+            cover = f"{OUT}/songs/c.jpg"
+            im = Image.new("RGB", (500, 500), tuple(random.Random(n).choices(range(40, 230), k=3)))
+            ImageDraw.Draw(im).ellipse((90, 90, 410, 410), fill=tuple(random.Random(n + 99).choices(range(40, 230), k=3)))
+            im.save(cover)
+            f = f"{OUT}/songs/{artist} - {t}.mp3"
+            # every second song has a beat, the others are one soft tone: the app should hear the difference
+            bpm = 100 + n
+            sound = (f"aevalsrc=0.7*sin(2*PI*70*t)*exp(-14*mod(t\\,{60 / bpm:.5f}))+0.5*(random(0)*2-1)*exp(-40*mod(t+{30 / bpm:.5f}\\,{60 / bpm:.5f})):d=60:s=44100"
+                     if n % 2 else f"aevalsrc=0.06*sin(2*PI*{180 + n * 23}*t):d=60:s=44100")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", sound,
+                            "-i", cover, "-map", "0:a", "-map", "1:v", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3",
+                            "-b:a", "96k", "-metadata", f"title={t}", "-metadata", f"artist={artist}", "-metadata", f"album={artist} 2020", f], check=True)
+            made.append(f)
+    long = f"{OUT}/songs/فرقة لها اسم طويل جدا جدا - {'أغنية باسم طويل جدا لا ينتهي ' * 3}.mp3"
+    subprocess.run(["cp", made[0], long], check=True)
+    lrc = made[0][:-4] + ".lrc"
+    open(lrc, "w", encoding="utf-8").write("\n".join(f"[00:{s:02d}.00]سطر رقم {s // 4 + 1} من كلمات الأغنية" for s in range(0, 60, 4)))
+    broken = f"{OUT}/songs/Broken - Damaged file.mp3"
+    open(broken, "wb").write(os.urandom(40000))
+    empty = f"{OUT}/songs/Empty - Zero bytes.mp3"
+    open(empty, "wb").close()
+    return made + [long, lrc, broken, empty]
+
+
+# ------------------------------------------------------------ steps
+
+def first_run():
+    print(sh("install", "-r", "-g", APK, timeout=180).strip()[-200:])
+    start()
+    crashed("first open")
+    shot("first open empty")
+    report(bool(pid()), "opens on a new phone")
+    for t in ("Library", "Lists", "Downloads"):
+        nav(t)
+        shot(f"empty {t}")
+
+
+def load_songs():
+    files = make_songs()
+    shell(f"am force-stop {PKG}")
+    shell(f"mkdir -p {MUSIC}")
+    for f in files:
+        sh("push", f, f"{MUSIC}/{os.path.basename(f)}")
+    note("songs on the phone", shell(f"ls {MUSIC} | wc -l").strip())
+    start()
+
+
+def tabs():
+    for t in ("Home", "Discover", "Library", "Lists", "Downloads", "More"):
+        home_base(t)
+        shot(t)
+        d.swipe(0.5, 0.7, 0.5, 0.25, 0.15)
+        time.sleep(1)
+        shot(f"{t} lower")
+        crashed(t)
+
+
+def library_views():
+    home_base("Library")
+    for v in ("Artists", "Albums", "Genres", "Songs"):
+        if tap(v):
+            shot(f"library {v}")
+            crashed(f"library {v}")
+
+
+def play(title="تملي معاك"):
+    home_base("Library")
+    tap("Songs", 1)
+    if not tap(title, 2):
+        tap(title, scroll=True)
+    return wait(lambda: media()[0] == 3, 12)
+
+
+def playback():
+    report(bool(play()), "a song plays when tapped", str(media()))
+    a = media()[1]; time.sleep(4); b = media()[1]
+    shell("input keyevent KEYCODE_MEDIA_PAUSE")
+    report(bool(wait(lambda: media()[0] == 2, 5)), "pause key", str(media()))
+    shell("input keyevent KEYCODE_MEDIA_PLAY")
+    report(bool(wait(lambda: media()[0] == 3, 5)), "play key", str(media()))
+    t = media()[2]
+    shell("input keyevent KEYCODE_MEDIA_NEXT")
+    report(bool(wait(lambda: media()[2] != t and media()[0] == 3, 8)), "next key", f"{t} -> {media()[2]}")
+    shell("input keyevent KEYCODE_SLEEP"); time.sleep(8)
+    report(media()[0] == 3, "keeps playing with the screen off", str(media()))
+    shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); time.sleep(1)
+
+
+def app_file(name):
+    import json
+    try:
+        return json.loads(shell(f"cat /data/data/{PKG}/files/{name}"))
+    except Exception:
+        return {}
+
+
+def counting():
+    """Opening the app or tapping past songs is no play; half a minute of listening is one."""
+    total = lambda: sum(app_file("library.json").get("plays", {}).values())
+    a = total()
+    shell(f"am force-stop {PKG}"); start(); time.sleep(3)
+    play("قمرين"); time.sleep(3)
+    shell("input keyevent KEYCODE_MEDIA_NEXT"); time.sleep(5)
+    b = total()
+    report(b == a, "opening the app and skipping don't count as plays", f"{a} -> {b}")
+    time.sleep(32)
+    c = total()
+    report(c == b + 1, "half a minute of listening is one play", f"{b} -> {c}")
+
+
+def hears_the_songs():
+    """The app listens to the library by itself: songs with a beat must come out livelier."""
+    wait(lambda: len(app_file("song_sense.json")) >= 26, 150, 5)
+    sense, meta = app_file("song_sense.json"), {}
+    import uuid, hashlib
+    def ident(name):                                      # Java's UUID.nameUUIDFromBytes
+        h = bytearray(hashlib.md5(name.encode()).digest()); h[6] = h[6] & 0x0F | 0x30; h[8] = h[8] & 0x3F | 0x80
+        return str(uuid.UUID(bytes=bytes(h)))
+    n, beat, soft, speeds = 0, [], [], []
+    for artist, titles in SONGS:
+        for t in titles:
+            n += 1
+            v = sense.get(ident(f"{artist} - {t}.mp3"), "")
+            if not v:
+                continue
+            v = [float(x) for x in v.split(",")]
+            (beat if n % 2 else soft).append(v[1])
+            if n % 2: speeds.append((100 + n, int(v[0])))
+    note("energy with a beat / soft", f"{beat} / {soft}")
+    note("speed made / heard", speeds)
+    report(bool(beat) and bool(soft) and min(beat) > max(soft), "tells lively songs from calm ones", f"{len(sense)} songs heard")
+    ok = sum(abs(a - b) <= 2 or abs(a / 2 - b) <= 2 for a, b in speeds)
+    report(speeds and ok >= len(speeds) * 0.8, "hears the speed of a song", f"{ok} of {len(speeds)}")
+
+
+def phone_call():
+    play()
+    sh("emu", "gsm", "call", "5551234")
+    paused = wait(lambda: media()[0] != 3, 10)
+    report(bool(paused), "pauses for a phone call", str(media()))
+    sh("emu", "gsm", "cancel", "5551234")
+    report(bool(wait(lambda: media()[0] == 3, 12)), "goes on after the call", str(media()))
+    d.press("home"); time.sleep(1); start()
+
+
+def full_player():
+    play()
+    song = media()[2].split(",")[0]
+    home_base("Home")
+    if not tap(song, 3):
+        w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
+    time.sleep(1)
+    shot("player")
+    names = [e.info.get("contentDescription") or e.info.get("text") for e in d(packageName=PKG, clickable=True)]
+    note("player buttons", names)
+    for b in ("Lyrics", "Queue", "Sleep timer", "Speed", "More"):
+        if tap(b, 1.5):
+            shot(f"player {b}")
+            crashed(f"player {b}")
+            d.press("back"); time.sleep(1)
+            if not find("Shuffle", 1) and d.app_current()["package"] == PKG:
+                pass
+    d.press("back"); time.sleep(1)
+
+
+def broken_songs():
+    for t in ("Damaged file", "Zero bytes"):
+        home_base("Library")
+        tap("Songs", 1)
+        if tap(t, scroll=True):
+            time.sleep(6)
+            shot(f"after {t}")
+            note(f"after tapping '{t}'", media())
+        crashed(t)
+    report(bool(play()), "a good song still plays after a damaged one", str(media()))
+
+
+def more_pages():
+    for p in ("Radio", "Quran", "Podcasts", "Ask Tarab", "Identify a song", "Car mode", "Import a playlist", "Your taste", "Wrapped", "Browser", "Library health", "App health"):
+        home_base("More")
+        if tap(p, scroll=True):
+            time.sleep(3)
+            shot(f"more {p}")
+            crashed(p)
+
+
+def ask():
+    for q in ("شغل نور العين", "كم اغنية عندي", "اعمل بلاي ليست لعمرو دياب", "وقف بعد نص ساعة"):
+        home_base("More")
+        tap("Ask Tarab", scroll=True)
+        time.sleep(1)
+        box = d(packageName=PKG, className="android.widget.EditText")
+        if not box.wait(timeout=8):
+            note("ask", "no text box"); shot("ask without box"); return
+        try:
+            box.click(); box.set_text(q); time.sleep(0.5)
+        except Exception as e:
+            shot("ask box gone"); report(False, "typing to Ask Tarab", str(e)); return
+        if not tap("Send", 1.5):
+            d.press("enter")
+        time.sleep(7)
+        shot(f"ask {q}")
+        b = d(packageName=PKG, className="android.widget.EditText")
+        report(b.exists and find("Ask Tarab", 1) is not None, f"title and text box stay in view: {q}")
+        note(f"asked '{q}'", media())
+        crashed(f"ask {q}")
+
+
+SETTINGS = ["Sound", "Appearance", "Downloads", "Library & backup", "Servers", "AI", "Car", "Statistics", "Advanced", "About"]
+
+
+def settings():
+    home_base("More"); tap("Settings", scroll=True); time.sleep(1)
+    shot("settings")
+    seen = [e.get("text") for e in texts()]
+    d.swipe(0.5, 0.75, 0.5, 0.25, 0.15); time.sleep(1)
+    shot("settings lower")
+    seen += [e.get("text") for e in texts() if e.get("text") not in seen]
+    note("settings texts", seen)
+    src = open(f"{HERE}/../android/app/src/main/java/com/ahmedsoliman/asmusic/ui/SettingsScreen.kt", encoding="utf-8").read()
+    titles = re.findall(r'(?:Hub|Nav|Page|Section)\w*\([^"\n]*"([A-Z][^"]+)"', src)
+    for s in dict.fromkeys(SETTINGS + titles):
+        if not any(w in seen for w in words(s)):
+            continue
+        home_base("More"); tap("Settings", scroll=True)
+        if not tap(s, scroll=True):
+            continue
+        time.sleep(1)
+        shot(f"settings {s}")
+        tap("More options", 1) or tap("Show more", 0.6)
+        for i in range(3):
+            d.swipe(0.5, 0.75, 0.5, 0.25, 0.15); time.sleep(0.8)
+        shot(f"settings {s} lower")
+        crashed(f"settings {s}")
+
+
+def texts():
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(d.dump_hierarchy().encode("utf-8"))
+    return [n.attrib for n in root.iter("node") if n.attrib.get("package") == PKG and (n.attrib.get("text") or "").strip()]
+
+
+def search_online():
+    home_base("Discover")
+    box = d(packageName=PKG, className="android.widget.EditText")
+    if not box.wait(timeout=8):
+        shot("discover without box"); report(False, "search box in Discover"); return
+    box.click(); box.set_text("حمزة نمرة داري يا قلبي"); d.press("enter")
+    time.sleep(12)
+    shot("search results")
+    crashed("search")
+    hit = [e for e in texts() if "نمرة" in e["text"] or "Namira" in e["text"]]
+    note("search hits on screen", [h["text"][:50] for h in hit][:8])
+
+
+def rotate():
+    play("Ah W Noss")       # not the song of the bar below: a tap there opens the player instead
+    for o in ("left", "natural"):
+        d.set_orientation(o); time.sleep(3)
+        shot(f"rotated {o}")
+        crashed(f"rotation {o}")
+    report(media()[0] == 3, "keeps playing when the phone turns", str(media()))
+
+
+def big_text():
+    shell("settings put system font_scale 1.5"); time.sleep(3)
+    for t in ("Home", "Library", "More"):
+        home_base(t); shot(f"big text {t}")
+    crashed("big text")
+    shell("settings put system font_scale 1.0"); time.sleep(3)
+
+
+def small_phone():
+    shell("wm size 720x1280; wm density 320"); time.sleep(4)
+    for t in ("Home", "Library"):
+        home_base(t); shot(f"small phone {t}")
+    play(); w, h = d.window_size(); d.click(w * 0.6, h * 0.83); time.sleep(2); shot("small phone player")
+    crashed("small phone")
+    shell("wm size reset; wm density reset"); time.sleep(4)
+
+
+def offline():
+    shell("svc wifi disable; svc data disable"); time.sleep(3)
+    shell(f"am force-stop {PKG}"); start()
+    crashed("open without internet")
+    report(bool(play("Ah Ya Leil")), "plays without internet", str(media()))
+    home_base("Discover"); time.sleep(3); shot("offline discover")
+    home_base("Home"); shot("offline home")
+    crashed("offline")
+    shell("svc wifi enable; svc data enable"); time.sleep(6)
+
+
+def killed():
+    play("نور العين")
+    time.sleep(9)
+    before = media()[2]
+    d.press("home"); time.sleep(2)
+    shell(f"kill -9 {pid()}"); time.sleep(4)
+    start(); time.sleep(3)
+    after = media()
+    shot("after being killed")
+    report(before.split(",")[0] != "" and before.split(",")[0] in after[2] or bool(find(before.split(",")[0], 2)),
+           "remembers the song after the system closes the app", f"{before} -> {after}")
+
+
+def speed(name="26 songs"):
+    out = []
+    for _ in range(4):
+        shell(f"am force-stop {PKG}"); time.sleep(1.5)
+        r = shell(f"am start -W -n {PKG}/com.ahmedsoliman.asmusic.MainActivity")
+        m = re.search(r"TotalTime: (\d+)", r)
+        out.append(int(m[1]) if m else -1); time.sleep(4)
+    note(f"cold start ms, {name}", out)
+    home_base("Library"); tap("Songs", 1)
+    shell(f"dumpsys gfxinfo {PKG} reset")
+    for _ in range(12):
+        d.swipe(0.5, 0.8, 0.5, 0.2, 0.06)
+    g = shell(f"dumpsys gfxinfo {PKG}")
+    note(f"scroll, {name}", [l.strip() for l in g.splitlines() if re.search(r"Total frames|Janky frames:|(50|90|99)th percentile", l)][:5])
+    note(f"memory, {name}", [l.strip() for l in shell(f"dumpsys meminfo {PKG}").splitlines() if re.search(r"TOTAL PSS|Java Heap|Native Heap:|Graphics:", l)])
+
+
+def idle_battery():
+    shell("input keyevent KEYCODE_MEDIA_PAUSE"); d.press("home"); time.sleep(12)
+    def ticks():
+        f = shell(f"cat /proc/{pid()}/stat").rsplit(")", 1)[-1].split()
+        return int(f[11]) + int(f[12]) if len(f) > 12 else -1
+    a = ticks(); time.sleep(20); b = ticks()
+    note("processor time while paused in the background", f"{(b - a) / 100 / 20 * 100:.1f}% of one core")
+    start(); time.sleep(5)
+    a = ticks(); time.sleep(15); b = ticks()
+    note("processor time with the home page open and nothing touched", f"{(b - a) / 100 / 15 * 100:.1f}% of one core")
+    time.sleep(45)      # the online part of the page has settled by now
+    shell(f"dumpsys gfxinfo {PKG} reset")
+    a = ticks(); time.sleep(15); b = ticks()
+    drawn = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {PKG}"))
+    note("the same a minute later", f"{(b - a) / 100 / 15 * 100:.1f}% of one core, {drawn.group(1) if drawn else '?'} pictures drawn in 15 s")
+    print(shell(f"top -H -b -n 1 -p {pid()} | head -16"))
+
+
+def big_library():
+    shell(f"am force-stop {PKG}")
+    f = f"{OUT}/songs/tiny.mp3"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=4", "-b:a", "48k", f], check=True)
+    sh("push", f, "/data/local/tmp/tiny.mp3")
+    shell(f"i=0; while [ $i -lt 3000 ]; do cp /data/local/tmp/tiny.mp3 \"{MUSIC}/Singer $((i%150)) - Track number $i.mp3\"; i=$((i+1)); done", timeout=300)
+    note("songs on the phone", shell(f"ls {MUSIC} | wc -l").strip())
+    start(); time.sleep(5); crashed("3000 songs")
+    speed("3000 songs")
+    for v in ("Artists", "Albums", "Genres"):
+        home_base("Library"); tap(v); time.sleep(2); shot(f"3000 songs {v}")
+    crashed("3000 songs views")
+
+
+def random_taps():
+    shell("logcat -b crash -c")
+    for seed in (7, 42, 2026):
+        start()
+        out = shell(f"monkey -p {PKG} -s {seed} --throttle 90 --pct-touch 55 --pct-motion 20 --pct-nav 8 --pct-majornav 7 --pct-appswitch 4 --pct-syskeys 0 --pct-anyevent 0 --pct-trackball 0 --pct-flip 0 "
+                    f"--pct-rotation 2 --pct-pinchzoom 4 --ignore-crashes --ignore-timeouts --ignore-security-exceptions 3500", timeout=600)
+        lines = out.strip().splitlines()
+        note(f"random taps {seed}", lines[:3] + ["..."] + lines[-2:])
+        crashed(f"random taps {seed}")
+        d.set_orientation("natural")
+    shell("svc wifi enable; svc data enable")
+    shot("after random taps")
+
+
+def app_log():
+    print("\n== what the app wrote down itself")
+    print(shell(f"tail -c 9000 /data/data/{PKG}/files/crash.log"))
+    print("\n== crash buffer")
+    print(shell("logcat -b crash -d")[-12000:])
+    print("\n== warnings of the app")
+    p = shell("logcat -d '*:E'")
+    print("\n".join(l for l in p.splitlines() if PKG in l or "AndroidRuntime" in l or "StrictMode" in l)[-5000:])
+
+
+def sheets():
+    from PIL import Image, ImageDraw
+    for i in range(0, len(shots), 5):
+        part = shots[i:i + 5]
+        ims = []
+        for name, p in part:
+            try:
+                im = Image.open(p).convert("RGB")
+            except Exception:
+                continue
+            im.thumbnail((360, 800))
+            ims.append((name, im))
+        if not ims:
+            continue
+        s = Image.new("RGB", (sum(im.width + 8 for _, im in ims), 824), "white")
+        x = 0
+        for name, im in ims:
+            s.paste(im, (x, 24))
+            ImageDraw.Draw(s).text((x + 4, 6), name.encode("ascii", "replace").decode(), fill="black")
+            x += im.width + 8
+        s.save(f"{OUT}/sheets/{i // 5 + 1:02d}.jpg", quality=62)
+
+
+sh("root"); time.sleep(3); sh("wait-for-device")
+import uiautomator2 as u2
+d = u2.connect()
+d.settings["wait_timeout"] = 3
+shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+shell("logcat -G 8M; logcat -b all -c")
+
+PARTS = {
+    "player": [playback, counting, hears_the_songs, phone_call, full_player, broken_songs, killed, tabs, library_views],
+    "pages": [more_pages, ask, settings, search_online, rotate, big_text, small_phone, offline],
+    "edge": [more_pages, ask, big_text],       # the newer Android draws dialogs under the bars
+    "strain": [speed, idle_battery, big_library, random_taps],
+}
+PART = sys.argv[3] if len(sys.argv) > 3 else ""
+for s in [first_run, load_songs] + (PARTS[PART] if PART else sum(PARTS.values(), [])):
+    step(s.__name__, s)
+app_log()
+sheets()
+
+print("\n== RESULT")
+for ok, n, det in results:
+    print(("PASS " if ok else "FAIL ") + n + (f"  [{det[:200]}]" if det and not ok else ""))
+sys.exit(0 if all(ok for ok, _, _ in results) else 1)

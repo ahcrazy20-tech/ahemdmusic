@@ -178,7 +178,7 @@ fun AlbumsDialog(app: AsMusicApp, artistName: String, onClose: () -> Unit) {
     var tracks by remember { mutableStateOf<List<Catalog.Track>?>(null) }
     var loadingTracks by remember { mutableStateOf(false) }
     val status by AlbumStore.status.collectAsState()
-    val owned = remember { ForYou.Owned(app.library) }
+    val owned = rememberOwned(app, Unit)
 
     LaunchedEffect(artistName) {
         val a = withContext(Dispatchers.IO) { Catalog.findArtist(artistName) }

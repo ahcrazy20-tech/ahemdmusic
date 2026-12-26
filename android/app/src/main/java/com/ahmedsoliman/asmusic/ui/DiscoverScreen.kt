@@ -308,7 +308,7 @@ fun DiscoverScreen(app: AsMusicApp) {
                 Box(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     if (text.isEmpty()) {
                         Text(
-                            if (aiMode) "شغّل حاجة هادية · download El Ayam" else "Songs, artists, أغاني…",
+                            if (aiMode) "شغّل حاجة هادية · download El Ayam" else "Songs or singers…",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -612,7 +612,7 @@ private fun StartPanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Or use Ask AI: \"شغّل حاجة هادية\", \"radio Amr Diab\".",
+                        "Or ask in your own words: \"play something calm\".",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

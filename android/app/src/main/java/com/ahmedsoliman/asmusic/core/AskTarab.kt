@@ -144,7 +144,13 @@ object AskTarab {
             // more than one request in it: only the AI can tell them apart
             is Ask.SaveCurrent -> if (mixed(a.how)) agent(app, q) else saveCurrent(app, a.how)
             is Ask.Download -> if (mixed(a.how)) agent(app, q) else download(app, a.query, a.how)
-            is Ask.MakePlaylist -> if (ai && app.ai.isConfigured()) agent(app, q, asked) else makePlaylist(app, a.request)
+            is Ask.MakePlaylist -> if (ai && app.ai.isConfigured()) agent(app, q, asked) else {
+                // only singers named: their own songs, and nothing guessed
+                val named = ListPick.asked(a.request)
+                val sure = named.isNotEmpty() && withContext(Dispatchers.IO) { val mine = Ears.singers(app); named.all { NameGuess.known(it, mine) } }
+                if (sure) buildList(app, Acts.Act("playlist_make", artist = named.joinToString("، ") { ArabArtists.shown(it) }), q)
+                else makePlaylist(app, a.request)
+            }
             Ask.MyTaste -> {
                 _busy.value = "Reading your taste…"
                 Msg(false, withContext(Dispatchers.IO) { AiBrain.tasteSummary(app.ai) })

@@ -1511,3 +1511,57 @@ I don't know yet who made most of your songs. I'm reading about them now, ask me
 I found no songs of "{}" on your phone|ملقتش أغاني لـ "{}" على موبايلك
 AI requests today|طلبات الذكاء النهارده
 {} in all. The free allowance starts over every day|{} في المجموع. الرصيد المجاني بيتجدد كل يوم
+Calm songs|أغاني هادية
+Quiet by their sound|هادية فعلًا من صوتها
+Lively songs|أغاني حماسية
+Strong beat, high energy|إيقاع قوي وطاقة عالية
+Running|للجري
+Your steps land on the beat|خطوتك على الإيقاع
+Sounds like this|شبه الأغنية دي
+Your own songs with the same feel, works offline|من أغانيك إنت بنفس الإحساس، شغال من غير نت
+How it feels|إحساسها
+In between|في النص
+Lively|حماسية
+{} beats a minute|{} دقة في الدقيقة
+This file can't be played: {}|الملف ده مش راضي يشتغل: {}
+Nothing in your library sounds like that|مفيش عندك أغاني بالإحساس ده
+I'm still listening to your songs ({} left). Ask me again in a few minutes|لسه بسمع أغانيك (فاضل {}). اسألني تاني بعد كام دقيقة
+Playing songs at a running pace|شغلتلك أغاني على سرعة الجري
+Playing your lively songs|شغلتلك أغانيك الحماسية
+Playing your calm songs|شغلتلك أغانيك الهادية
+Next: {} of your songs that sound like "{}"|اللي جاي: {} من أغانيك شبه "{}"
+Egyptian|مصري
+Gulf|خليجي
+Levantine|شامي
+Iraqi|عراقي
+Maghreb|مغاربي
+Classics|كلاسيك
+Shaabi|شعبي
+Mahraganat|مهرجانات
+Rap|راب
+Indie|إندي
+International|أجنبي
+working|شغال
+dead|واقف
+Default|الأساسية
+Mono|أبيض وأسود
+Singles (no album tag)|أغاني من غير ألبوم
+Last 30 days|آخر 30 يوم
+This year|السنة دي
+All time|من البداية
+Songs or singers…|أغاني أو مطربين…
+Or ask in your own words: "play something calm".|أو اطلب بكلامك: "شغل حاجة هادية".
+You have {} songs on this phone|عندك {} أغنية على الموبايل
+You have {} songs by {}|عندك {} أغنية لـ {}
+TARAB WRAPPED|ملخص طرب
+Top song|أكتر أغنية
+minutes|دقيقة
+plays|مرة
+artists|مطرب
+Listening style|طريقة سمعك
+Night owl|سهران
+Early riser|بتاع الصبح
+Explorer|مستكشف
+True fan|معجب مخلص
+All-day listener|سمّيع طول اليوم
+Just getting started|لسه في البداية

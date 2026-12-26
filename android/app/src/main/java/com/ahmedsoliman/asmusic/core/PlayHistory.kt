@@ -10,16 +10,22 @@ import java.util.Calendar
  * A timestamped log of what was played, which is what the old play *counters* could
  * never give: streaks, "this week", time-of-day habits and a year in review.
  *
- * Deliberately tiny — one line per play, capped at 5 000 entries (~months of use),
+ * Deliberately tiny — one line per play, capped at 12 000 entries (a year of use),
  * stored as JSON next to the library so a backup carries it too.
  */
 object PlayHistory {
 
-    private const val MAX = 5000
+    private const val MAX = 12_000
     private lateinit var file: File
     private val entries = ArrayList<Entry>()
 
-    data class Entry(val songId: String, val title: String, val artist: String, val at: Long)
+    /** [at] = when it started, [ms] = how long it was really heard (0 = from before that was measured). */
+    data class Entry(val songId: String, val title: String, val artist: String, val at: Long, val ms: Long = 0L) {
+        val online: Boolean get() = songId.startsWith("stream:")
+    }
+
+    /** Minutes really heard; plays from before listening time was measured count as 3.5 minutes. */
+    fun minutes(list: List<Entry>): Int = (list.sumOf { if (it.ms > 0) it.ms else 210_000L } / 60_000L).toInt()
 
     data class Stats(
         val totalPlays: Int,
@@ -46,7 +52,8 @@ object PlayHistory {
                         o.optString("id"),
                         o.optString("t"),
                         o.optString("a"),
-                        o.optLong("at")
+                        o.optLong("at"),
+                        o.optLong("ms")
                     )
                 )
             }
@@ -54,15 +61,20 @@ object PlayHistory {
     }
 
     @Synchronized
-    fun note(song: Song) {
+    fun note(song: Song, heardMs: Long = 0L) {
         if (!::file.isInitialized) return
-        if (song.id.startsWith("stream:")) return          // streams don't count
-        val last = entries.lastOrNull()
-        // ignore double-fires from the player within 20 s
-        if (last != null && last.songId == song.id && System.currentTimeMillis() - last.at < 20_000) return
-        entries.add(Entry(song.id, song.title, song.artist, System.currentTimeMillis()))
+        entries.add(Entry(song.id, song.title, song.artist, System.currentTimeMillis() - heardMs, heardMs))
         while (entries.size > MAX) entries.removeAt(0)
         persist()
+    }
+
+    /** The play noted last went on: [ms] is what was heard of it in all. */
+    @Synchronized
+    fun heard(songId: String, ms: Long, save: Boolean) {
+        val last = entries.lastOrNull() ?: return
+        if (last.songId != songId) return
+        if (ms > last.ms) entries[entries.lastIndex] = last.copy(ms = ms)
+        if (save) persist()
     }
 
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -80,7 +92,7 @@ object PlayHistory {
         snapshot.forEach {
             arr.put(
                 JSONObject().put("id", it.songId).put("t", it.title)
-                    .put("a", it.artist).put("at", it.at)
+                    .put("a", it.artist).put("at", it.at).apply { if (it.ms > 0) put("ms", it.ms) }
             )
         }
         AtomicFile.write(file, arr.toString())
@@ -104,11 +116,11 @@ object PlayHistory {
             bySong[key] = (bySong[key] ?: 0) + 1
             val c = Calendar.getInstance().apply { timeInMillis = e.at }
             byHour[c.get(Calendar.HOUR_OF_DAY)]++
-            days.add(e.at / (24L * 3600 * 1000))
+            days.add(localDay(e.at))
         }
 
         // consecutive-day streak ending today or yesterday
-        val today = now / (24L * 3600 * 1000)
+        val today = localDay(now)
         var streak = 0
         var d = if (days.contains(today)) today else today - 1
         while (days.contains(d)) { streak++; d-- }
@@ -122,9 +134,12 @@ object PlayHistory {
             topSongs = bySong.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
             peakHour = byHour.indices.maxByOrNull { byHour[it] } ?: 0,
             firstPlay = entries.firstOrNull()?.at ?: 0L,
-            minutesEstimate = (entries.size * 3.5).toInt()      // ~3.5 min per track
+            minutesEstimate = minutes(entries)
         )
     }
+
+    /** Days change at midnight here, not in London. */
+    private fun localDay(at: Long) = (at + java.util.TimeZone.getDefault().getOffset(at)) / (24L * 3600 * 1000)
 
     /** Compact text the model can reason about without blowing the token budget. */
     @Synchronized

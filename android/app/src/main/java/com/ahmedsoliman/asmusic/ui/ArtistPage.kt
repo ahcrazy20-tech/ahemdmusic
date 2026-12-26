@@ -72,7 +72,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
     val followed by app.follow.followed.collectAsState()
     val songs by app.library.songs.collectAsState()
     val mine = remember(songs, name) { songs.filter { Catalog.sameName(it.artist, name) || it.artist.equals(name, true) } }
-    val owned = remember(songs) { ForYou.Owned(app.library) }
+    val owned = rememberOwned(app, songs)
     val following = followed.any { Catalog.sameName(it, name) }
 
     LaunchedEffect(name) {

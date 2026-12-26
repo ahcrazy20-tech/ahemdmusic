@@ -17,6 +17,12 @@ object ListPick {
         said.split(Regex("\\s*[,،;&+|]\\s*|\\s+(?:و|and|with|مع)\\s+|\\s+و(?=(?:تامر|عمرو|محمد|احمد|أحمد|شيرين|انغام|أنغام|رامي|حماقي)(?:\\s|$))"))
             .map { it.trim() }.filter { it.length >= 2 }.distinctBy { NameGuess.person(it) }.take(8)
 
+    /** "لعمرو دياب وتامر حسني", "songs by Wegz" → the names alone, for a playlist asked for in a few words. */
+    fun asked(request: String): List<String> =
+        singers(ASK_WORDS.replace(request.trim(), "")).map { Acts.singer(it) }
+
+    private val ASK_WORDS = Regex("^(?:(?:ل|من |ب)?(?:ال)?(?:اغاني|اغانى|أغاني)|(?:the )?(?:best )?songs?)\\s+(?:(?:by|of|from|بتاعت|بتاع)\\s+)?")
+
     fun names(text: String, singer: String): Boolean =
         (" " + DupMatch.normalize(text) + " ").contains(" " + DupMatch.normalize(singer) + " ")
 

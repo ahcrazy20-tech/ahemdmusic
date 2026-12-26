@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -246,7 +247,12 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 if (view == 1) item {
-                    val unknown = songs.count { com.ahmedsoliman.asmusic.core.TagFixer.suspicious(it.artist, it.title) }
+                    var unknown by remember { mutableStateOf(0) }
+                    LaunchedEffect(songs) {
+                        unknown = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            songs.count { com.ahmedsoliman.asmusic.core.TagFixer.suspicious(it.artist, it.title) }
+                        }
+                    }
                     androidx.compose.material3.Surface(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -295,7 +301,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                     ) {
                         SongArt(song = list.first(), size = 52, rounded = if (view == 1) 26 else 10)
                         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            RawText(name, maxLines = 1, fontWeight = FontWeight.SemiBold,
+                            RawText(if (name == "No genre" || name == com.ahmedsoliman.asmusic.core.Albums.SINGLES) com.ahmedsoliman.asmusic.core.tr(name) else name, maxLines = 1, fontWeight = FontWeight.SemiBold,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(
                                 "${list.size} song${if (list.size == 1) "" else "s"}",
@@ -593,6 +599,18 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 SheetTile(AsIcons.PlaylistAdd, "Queue") { app.player.addToQueue(song); close() }
                 SheetTile(AsIcons.Heart, if (fav) "Loved" else "Love", on = fav) { app.library.toggleFavorite(song) }
                 SheetTile(AsIcons.Playlist, "Playlist") { addingTo = song; close() }
+            }
+            SheetItem(AsIcons.Equalizer, "Sounds like this", "Your own songs with the same feel, works offline") {
+                val s = song
+                scope.launch {
+                    val like = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.ahmedsoliman.asmusic.core.SongSense.learnOne(s)
+                        com.ahmedsoliman.asmusic.core.Smart.soundsLike(s, app.library)
+                    }
+                    if (like.isEmpty()) android.widget.Toast.makeText(app, com.ahmedsoliman.asmusic.core.tr(com.ahmedsoliman.asmusic.core.SongSense.wait(app)), android.widget.Toast.LENGTH_LONG).show()
+                    else app.player.playAfterThis(s, like)
+                }
+                close()
             }
             SheetItem(AsIcons.Radio, "Play similar songs", "Online radio that keeps going") {
                 close()

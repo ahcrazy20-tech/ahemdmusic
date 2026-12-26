@@ -138,7 +138,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.zxing:core:3.5.3")
     // Gets a song's audio address on the phone itself (core/DeviceExtractor.kt). GPL-3.0.
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.0")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Installs baseline-prof.txt, so screens are compiled before their first use
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")

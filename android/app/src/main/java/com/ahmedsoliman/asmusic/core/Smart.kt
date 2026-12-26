@@ -83,6 +83,11 @@ object Smart {
         val night = mix(byHours(setOf(22, 23, 0, 1, 2, 3)), byWords(NIGHT))
         val driving = mix(byHours(setOf(7, 8, 9, 16, 17, 18, 19)), songs.sortedByDescending { counts[it.id] ?: 0 }.take(25))
         val gym = mix(byWords(ENERGY), emptyList())
+        val bySound = soundLists(library)
+        if (bySound.isNotEmpty()) return bySound + listOfNotNull(
+            morning.takeIf { it.size >= 5 }?.let { SmartList("morning", "Morning", "Easy start to the day", it) },
+            driving.takeIf { it.size >= 5 }?.let { SmartList("drive", "Driving", "Your road songs", it) }
+        )
         return listOfNotNull(
             morning.takeIf { it.size >= 5 }?.let { SmartList("morning", "Morning", "Easy start to the day", it) },
             gym.takeIf { it.size >= 5 }?.let { SmartList("gym", "Gym", "High energy", it) },
@@ -90,6 +95,34 @@ object Smart {
             night.takeIf { it.size >= 5 }?.let { SmartList("night", "Late night", "Slow and deep", it) }
         )
     }
+
+    /** Lists made from how the songs sound ([SongSense]), once enough of them were listened to. */
+    private fun soundLists(library: Library): List<SmartList> {
+        val byId = library.songs.value.associateBy { it.id }
+        val sounds = SongSense.all().filterKeys { it in byId }
+        if (sounds.size < 12 || sounds.size < byId.size / 3) return emptyList()
+        val moods = SoundSense.moods(sounds)
+        fun of(ids: Collection<String>) = ids.shuffled().take(40).let { SoundSense.flow(it, sounds) }.mapNotNull { byId[it] }
+        val calm = of(moods.filterValues { it == SoundSense.Mood.CALM }.keys)
+        val lively = of(moods.filterValues { it == SoundSense.Mood.LIVELY }.keys)
+        val run = of(sounds.filterValues { SoundSense.runs(it) }.keys)
+        return listOfNotNull(
+            calm.takeIf { it.size >= 5 }?.let { SmartList("calm", "Calm songs", "Quiet by their sound", it) },
+            lively.takeIf { it.size >= 5 }?.let { SmartList("lively", "Lively songs", "Strong beat, high energy", it) },
+            run.takeIf { it.size >= 5 }?.let { SmartList("run", "Running", "Your steps land on the beat", it) }
+        )
+    }
+
+    /** Your own songs that sound most like [song], in an order that flows. Empty when it wasn't listened to yet. */
+    fun soundsLike(song: Song, library: Library, take: Int = 30): List<Song> {
+        val byId = library.songs.value.associateBy { it.id }
+        val sounds = SongSense.all().filterKeys { it in byId }
+        val of = sounds[song.id] ?: return emptyList()
+        return SoundSense.like(of, sounds - song.id, take).mapNotNull { byId[it] }
+    }
+
+    private val WANT_CALM = Regex("calm|chill|sleep|relax|mellow|soft|slow|quiet|focus|study|هاد|رايق|نوم|استرخ|مذاكر|تركيز")
+    private val WANT_LIVELY = Regex("party|dance|hype|energy|energetic|gym|workout|upbeat|run|حماس|فرفش|رقص|جيم|حفل|تمرين|جري|طاق")
 
     /** Songs by one artist, used by the library's artist chips. */
     fun byArtist(library: Library, artist: String): List<Song> =
@@ -109,11 +142,13 @@ object Smart {
             onNote("Asking the DJ…")
             // the favourites of a big library, and some of everything else
             val pool = if (songs.size <= 150) songs else songs.sortedByDescending { counts[it.id] ?: 0 }.let { it.take(80) + it.drop(80).shuffled().take(70) }
-            val catalog = pool.mapIndexed { i, s -> "$i. ${s.artist} — ${s.title}" }
+            // how each song really sounds, so the model doesn't have to guess from the name
+            val catalog = pool.mapIndexed { i, s -> "$i. ${s.artist} — ${s.title}" + SongSense.tag(s.id) }
                 .joinToString("\n")
             val reply = ai.chat(
                 system = "You are a music DJ. From the numbered library you are given, choose 15-25 tracks " +
                     "that fit the user's mood and order them into a set with a good flow. " +
+                    "Some have [energy 0-10, bpm] measured from the audio: trust it over the title. " +
                     "Reply with ONLY the numbers, comma separated. No text.",
                 user = "Mood: $mood\n" +
                     TasteStore.digest().takeIf { it.isNotBlank() }?.let { "Listener reactions (skips, replays, likes, time of day): $it\n" }.orEmpty() +
@@ -144,6 +179,10 @@ object Smart {
                 .forEach { k -> if (m.contains(k) && hay.contains(k)) score += 6 }
             if (m.split(" ").any { it.length > 3 && hay.contains(it) }) score += 5
             score += Math.random() * 3
+            SongSense.of(s.id)?.let { snd ->
+                if (WANT_CALM.containsMatchIn(m)) score += 14 * (0.6 - snd.energy)
+                else if (WANT_LIVELY.containsMatchIn(m)) score += 14 * (snd.energy - 0.4)
+            }
             // what you finish and replay, and what you usually play at this hour
             score += 3 * TasteModel.score(taste, TasteModel.songKey(s.title, s.artist), TasteModel.artistKey(s.artist), part)
             s to score

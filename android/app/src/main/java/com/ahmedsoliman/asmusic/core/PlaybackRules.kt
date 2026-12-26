@@ -102,6 +102,19 @@ object PlaybackRules {
     fun skipBrokenLocal(errorsInARow: Int, hasNext: Boolean): Boolean = hasNext && errorsInARow <= MAX_LOCAL_SKIPS
     const val MAX_LOCAL_SKIPS = 5
 
+    /**
+     * A song counts as played once it was really heard: half a minute, or half of a short
+     * one. Opening the app, skipping through a list or a tap by mistake is not a play.
+     */
+    fun countsAsPlay(heardMs: Long, durMs: Long): Boolean =
+        heardMs >= PLAY_MS || (durMs > 0 && heardMs >= durMs / 2 && heardMs >= 3000)
+    const val PLAY_MS = 30_000L
+
+    /** An online song no server could find: move on by itself, but not through a whole dead list. */
+    fun skipDeadStream(failsInARow: Int, byItself: Boolean, connected: Boolean): Boolean =
+        byItself && connected && failsInARow <= MAX_STREAM_SKIPS
+    const val MAX_STREAM_SKIPS = 3
+
     /** "Previous" restarts the song unless it has only just begun. */
     fun previousGoesBack(posMs: Long): Boolean = posMs < 4000
 

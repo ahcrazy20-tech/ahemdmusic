@@ -116,6 +116,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.SongFacts.init(this)
         mark("prefs")
         com.ahmedsoliman.asmusic.core.PlayHistory.init(this)
+        com.ahmedsoliman.asmusic.core.SongSense.init(this)
         com.ahmedsoliman.asmusic.core.TasteStore.init(this)
         mark("history")
         com.ahmedsoliman.asmusic.core.AudioFingerprint.init(this)
@@ -292,5 +293,7 @@ class AsMusicApp : Application() {
         runCatching { com.ahmedsoliman.asmusic.core.TripMix.warm(library) }
         runCatching { com.ahmedsoliman.asmusic.core.ForYou.refresh(library, ai, follow) }
         runCatching { com.ahmedsoliman.asmusic.core.ArtistDiscovery.refresh(library, ai, follow) }
+        // last, because it is the longest: how each new song sounds
+        if (!prefs.saver.value) com.ahmedsoliman.asmusic.core.SongSense.learnAll(library)
     }
 }

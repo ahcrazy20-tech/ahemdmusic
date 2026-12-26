@@ -58,6 +58,12 @@ object AppControl {
                 val f = lib.songs.value.filter { lib.isFavorite(it) }
                 if (f.isEmpty()) Step("No favourites yet") else { p.play(f.shuffled(), 0); Step("Playing your favourites") }
             }
+            "play_sound" -> playSound(app, a.value)
+            "count_songs" -> {
+                val all = lib.songs.value
+                if (a.artist.isBlank()) Step("You have ${all.size} songs on this phone")
+                else Step("You have ${AgentTools.bySinger(all, a.artist).size} songs by ${ArabArtists.shown(a.artist)}")
+            }
             "play_playlist" -> withList(lib, a.list) { pl ->
                 val songs = lib.songsOf(pl)
                 if (songs.isEmpty()) Step("\"${pl.name}\" is empty") else { p.play(songs, 0); Step("Playing the playlist \"${pl.name}\"") }
@@ -197,6 +203,37 @@ object AppControl {
     }
 
     // ------------------------------------------------------------------- parts
+
+    private suspend fun playSound(app: AsMusicApp, kind: String): Step {
+        val lib = app.library
+        val now = app.player.current.value
+        if (kind == "like") {
+            if (now == null) return Step("Nothing playing")
+            val like = withContext(Dispatchers.IO) { SongSense.learnOne(now); Smart.soundsLike(now, lib) }
+            if (like.isEmpty()) return Step(SongSense.wait(app))
+            app.player.playAfterThis(now, like)
+            return Step("Next: ${like.size} of your songs that sound like \"${now.title}\"", like.take(5))
+        }
+        val byId = lib.songs.value.associateBy { it.id }
+        val heard = withContext(Dispatchers.Default) {
+            val sounds = SongSense.all().filterKeys { it in byId }
+            val moods = SoundSense.moods(sounds)
+            val ids = when (kind) {
+                "run" -> sounds.filterValues { SoundSense.runs(it) }.keys
+                "lively" -> moods.filterValues { it == SoundSense.Mood.LIVELY }.keys
+                else -> moods.filterValues { it == SoundSense.Mood.CALM }.keys
+            }
+            SoundSense.flow(ids.shuffled().take(50), sounds).mapNotNull { byId[it] }
+        }
+        // not listened to yet: the DJ goes by names and habits meanwhile
+        val pick = heard.ifEmpty {
+            if (kind == "run" || SongSense.all().size >= byId.size / 2) emptyList()
+            else withContext(Dispatchers.IO) { Smart.dj(if (kind == "lively") "party, dance, high energy" else "calm, relaxed, slow", lib, app.ai) }
+        }
+        if (pick.isEmpty()) return Step(SongSense.wait(app))
+        app.player.play(pick, 0)
+        return Step(when (kind) { "run" -> "Playing songs at a running pace"; "lively" -> "Playing your lively songs"; else -> "Playing your calm songs" }, pick.take(5))
+    }
 
     /** What is in the queue now, as a playlist. Only songs that are on the phone can be in one. */
     fun saveQueue(app: AsMusicApp, name: String): Step {
