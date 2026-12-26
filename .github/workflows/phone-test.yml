@@ -48,9 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [player, pages, strain]
+        part: [player, pages, strain, edge]
     env:
-      API: "34"
+      API: ${{ matrix.part == 'edge' && '35' || '34' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

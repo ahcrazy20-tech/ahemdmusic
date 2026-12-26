@@ -29,10 +29,10 @@ fun FullDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
         SideEffect {
             window?.let {
                 if (edge) coverScreen(it)
-                // the keyboard makes room below; left to itself the phone pushed the whole page
-                // up as well, and the title and the last answers went off the top
-                @Suppress("DEPRECATION")
-                it.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                // the padding below makes room for the keyboard; left to itself the phone pushed the
+                // whole page up as well, and the title and the last answers went off the top.
+                // (Before Android 11 only the phone can do it: there the padding stays empty.)
+                if (Build.VERSION.SDK_INT >= 30) it.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             }
         }
         Box(Modifier.imePadding(), propagateMinConstraints = true) { content() }

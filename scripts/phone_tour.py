@@ -420,6 +420,8 @@ def ask():
             d.press("enter")
         time.sleep(7)
         shot(f"ask {q}")
+        b = d(packageName=PKG, className="android.widget.EditText")
+        report(b.exists and find("Ask Tarab", 1) is not None, f"title and text box stay in view: {q}")
         note(f"asked '{q}'", media())
         crashed(f"ask {q}")
 
@@ -501,7 +503,7 @@ def offline():
     shell("svc wifi disable; svc data disable"); time.sleep(3)
     shell(f"am force-stop {PKG}"); start()
     crashed("open without internet")
-    report(bool(play()), "plays without internet", str(media()))
+    report(bool(play("Ah Ya Leil")), "plays without internet", str(media()))
     home_base("Discover"); time.sleep(3); shot("offline discover")
     home_base("Home"); shot("offline home")
     crashed("offline")
@@ -627,6 +629,7 @@ shell("logcat -G 8M; logcat -b all -c")
 PARTS = {
     "player": [playback, counting, hears_the_songs, phone_call, full_player, broken_songs, killed, tabs, library_views],
     "pages": [more_pages, ask, settings, search_online, rotate, big_text, small_phone, offline],
+    "edge": [more_pages, ask, big_text],       # the newer Android draws dialogs under the bars
     "strain": [speed, idle_battery, big_library, random_taps],
 }
 PART = sys.argv[3] if len(sys.argv) > 3 else ""

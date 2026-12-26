@@ -12,7 +12,7 @@ are about to change it. Keep this map current when you add/rename a file.
   `extractServers`. Editing it on main changes servers without a new APK.
 - `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI; its `sources` job (`scripts/source_check.py`, `JoinCheck.kt`) downloads whole songs from the phone lane and SoundCloud.
 - `scripts/facts_check.py` + workflow "Facts check": what YouTube descriptions, Deezer and Wikipedia really say about 12 Arabic songs and singers (Wikipedia answers 429 after a few quick requests).
-- **Virtual phone**: workflow "Phone test" (`.github/workflows/phone-test.yml`, every `claude/**` push that touches `android/**`, or by hand) installs the app on an Android 14 emulator and uses it like a person: `scripts/phone_tour.py` (parts `player`, `pages`, `strain`; makes its own songs, prints PASS/FAIL, app log, freeze stack). Screenshots are in the log of the step "Pictures" as base64 JPEG sheets. New screen or player rule → add a step there.
+- **Virtual phone**: workflow "Phone test" (`.github/workflows/phone-test.yml`, every `claude/**` push that touches `android/**`, or by hand) installs the app on an Android 14 emulator and uses it like a person: `scripts/phone_tour.py` (parts `player`, `pages`, `strain`, and `edge` = Android 15; makes its own songs, prints PASS/FAIL, app log, freeze stack). Screenshots are in the log of the step "Pictures" as base64 JPEG sheets. New screen or player rule → add a step there.
 - `.github/workflows/build.yml` = iOS IPA (main/arena only). Ignore for Android.
 - Root `*.md` files (UPGRADES, PACK_*, SETUP_ONCE...) are old iOS notes.
 
