@@ -89,7 +89,7 @@ object SongSense {
                     if (snd != null) sounds[s.id] = snd else unreadable.add(s.id)
                     if (++n % 10 == 0) save()
                     val took = android.os.SystemClock.elapsedRealtime() - work
-                    Thread.sleep((took * 2).coerceIn(100, 4000))
+                    Thread.sleep((took * 2).coerceIn(100, 20_000))
                 }
                 save()
                 CrashLog.note("song sense: listened to $n songs in ${(android.os.SystemClock.elapsedRealtime() - t0) / 1000}s")

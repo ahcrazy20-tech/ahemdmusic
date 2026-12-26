@@ -413,7 +413,7 @@ def ask():
         tap("Ask Tarab", scroll=True)
         time.sleep(1)
         box = d(packageName=PKG, className="android.widget.EditText")
-        if not box.exists:
+        if not box.wait(timeout=8):
             note("ask", "no text box"); shot("ask without box"); return
         box.click(); box.set_text(q); time.sleep(0.5)
         if not tap("Send", 1.5):
@@ -461,7 +461,7 @@ def texts():
 def search_online():
     home_base("Discover")
     box = d(packageName=PKG, className="android.widget.EditText")
-    if not box.exists:
+    if not box.wait(timeout=8):
         shot("discover without box"); report(False, "search box in Discover"); return
     box.click(); box.set_text("حمزة نمرة داري يا قلبي"); d.press("enter")
     time.sleep(12)
