@@ -1,0 +1,19 @@
+name: Facts check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["scripts/facts_check.py", ".github/workflows/facts-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: What the free sources say about Arabic songs and singers
+        run: python3 scripts/facts_check.py
