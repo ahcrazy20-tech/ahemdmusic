@@ -142,7 +142,12 @@ def tap(s, seconds=3, scroll=False):
     if e is None:
         note("not found", s)
         return False
-    e.click()
+    try:
+        e.click()
+    except u2.exceptions.UiObjectNotFoundError:
+        # the short test songs end by themselves: the name in the mini player was there a moment ago
+        note("gone before the tap", s)
+        return False
     time.sleep(1.3)
     return True
 
