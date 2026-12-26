@@ -477,7 +477,7 @@ def search_online():
 
 
 def rotate():
-    play()
+    play("Ah W Noss")       # not the song of the bar below: a tap there opens the player instead
     for o in ("left", "natural"):
         d.set_orientation(o); time.sleep(3)
         shot(f"rotated {o}")
