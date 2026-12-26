@@ -417,6 +417,8 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
             try {
                 // the attempt before this one may be in the middle of a read: let it close its file
                 kotlinx.coroutines.withTimeoutOrNull(8_000) { before?.join() }
+                // it was already saving the song when it was stopped: then there is nothing left to do
+                if (_tasks.value.firstOrNull { it.id == taskId }?.state == DlState.DONE) return@launch
                 // An exception here (disk full, a bad tag, a broken file) used to escape the
                 // coroutine and close the app, and left the task stuck as "Downloading"
                 // forever, which kept the download service and the widget line alive.
