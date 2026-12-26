@@ -14,17 +14,21 @@ object HearRules {
     val GEMINI = listOf("gemini-transcribe-1", "gemini-3.5-transcribe")
     const val WHISPER = "whisper-large-v3"
 
+    private val FAMOUS: List<String> by lazy { ArabArtists.all.take(20).map { it.ar } }
+
     /** Google takes 1,000 and says about 100 work best. Lists come most important first. */
-    fun vocabulary(playlists: List<String>, artists: List<String>, titles: List<String>, max: Int = 100): List<String> {
+    fun vocabulary(playlists: List<String>, artists: List<String>, titles: List<String>, max: Int = 100, famous: List<String> = FAMOUS): List<String> {
         val out = LinkedHashMap<String, String>()
         fun add(raw: String) {
             val w = raw.replace(Regex("[(\\[{].*?[)\\]}]"), " ").replace(Regex("\\s+"), " ").trim()
             if (w.length in 2..40 && w.any { it.isLetter() } && out.size < max) out.putIfAbsent(DupMatch.normalize(w), w)
         }
         listOf("طرب", "كاريوكي", "بلايليست").forEach { add(it) }
-        playlists.take(15).forEach { add(it) }
+        playlists.take(12).forEach { add(it) }
         // the library may hold "Amr Diab" while what is said is "عمرو دياب"
-        artists.take(35).forEach { a -> ArabArtists.find(a)?.let { add(it.ar) }; add(a) }
+        artists.take(25).forEach { a -> ArabArtists.find(a)?.let { add(it.ar) }; add(a) }
+        // with only their own singers in the list, a famous one who isn't was heard as one of them
+        famous.forEach { add(it) }
         titles.forEach { add(it) }
         return out.values.toList()
     }

@@ -123,7 +123,10 @@ class AiCore(ctx: Context) {
 
     private data class Attempt(val provider: AiProvider, val model: String, val key: String)
 
-    /** [strong] = a question worth one of the few answers of the strong models; otherwise those come last. */
+    /**
+     * [strong] = a question worth one of the few answers of the strong models; otherwise those come last.
+     * The strong ones often hang for half a minute when Google is busy, so a small quick one is always second.
+     */
     private fun buildChain(strong: Boolean = false): List<Attempt> {
         val out = ArrayList<Attempt>()
         fun push(pr: AiProvider) {
@@ -168,21 +171,27 @@ class AiCore(ctx: Context) {
             // the fastest first
             listOf(AiProvider.GROQ, AiProvider.GEMINI, AiProvider.APINEX).filter { it != _provider.value }.forEach { push(it) }
         }
-        if (!strong) out.sortBy { it.provider == AiProvider.GEMINI && AiModels.scarce(it.model, _geminiModel.value) }   // stable
+        fun scarce(a: Attempt) = a.provider == AiProvider.GEMINI && AiModels.scarce(a.model, _geminiModel.value)
+        if (!strong) out.sortBy { scarce(it) }   // stable
+        else out.indexOfFirst { !scarce(it) }.let { quick -> if (quick > 1) out.add(1, out.removeAt(quick)) }
         return out.take(8) // same hard cap as iOS
     }
 
     /** Returns the model reply, or null when everything failed (caller falls back on-device). */
     fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700, strong: Boolean = false): String? =
-        ask(chosen(buildChain(strong)), system, user, temperature, maxTokens, gapMs = 12_000, budgetMs = 65_000).text
+        ask(chosen(buildChain(strong)), system, user, temperature, maxTokens, gapMs = if (strong) 6_000 else 12_000, budgetMs = 65_000).text
 
     /** For someone waiting on a short command: gives up in seconds, because there are word rules to fall back on. */
     fun quick(system: String, user: String, maxTokens: Int): String? =
         ask(chosen(buildChain()), system, user, 0.1, maxTokens, gapMs = 3_500, budgetMs = 10_000).text
 
-    /** One round of [Agent]: an answer in JSON from a model that may think a little first. */
-    fun reason(system: String, user: String): String? =
-        ask(chosen(buildChain()), system, user, 0.1, 900, gapMs = 5_000, budgetMs = 16_000, reason = true).text
+    /**
+     * One round of [Agent]: an answer in JSON from a model that may think a little first.
+     * It gets words, never the recording: tried with real speech on 2026-12-26, the small models heard the
+     * singer of the song before instead of the one named, while the speech model ([Ears]) got every name right.
+     */
+    fun reason(system: String, user: String, budgetMs: Long = 12_000, strong: Boolean = false): String? =
+        ask(chosen(buildChain(strong)), system, user, 0.1, 900, gapMs = 2_500, budgetMs = budgetMs, reason = true).text
 
     /** One yes/no or pick-one round with Google's decision model ([Decide]). null = couldn't ask, or no clear answer. */
     fun decide(body: String): Decide.Verdict? {
@@ -361,7 +370,7 @@ class AiCore(ctx: Context) {
         )
         var (status, raw) = send(plain = false)
         val badKey = { raw.orEmpty().contains("API_KEY_INVALID") || status == 401 }
-        // a future model may refuse one of these options: ask once more without them
+        // a model may refuse one of these options, ask once more without them
         if (status == 400 && !badKey()) send(plain = true).let { status = it.first; raw = it.second }
         val why = error?.javaClass?.simpleName
             ?: raw?.let { Net.parseObj(it) }?.optJSONObject("error")?.optString("message")?.take(120)?.ifBlank { null }

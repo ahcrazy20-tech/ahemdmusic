@@ -347,7 +347,7 @@ object AppControl {
             if (next || !busy) p.playNext(mine) else p.addToQueue(mine)
             return Step(if (next) "\"${mine.title}\" plays next" else "\"${mine.title}\" is in the queue")
         }
-        val hit = withContext(Dispatchers.IO) { SearchEngine.search(q, budgetSec = 12) }.firstOrNull() ?: return Step("Found nothing for \"$q\"")
+        val hit = withContext(Dispatchers.IO) { SearchEngine.searchFast(q) { it.size >= 6 } }.firstOrNull() ?: return Step("Found nothing for \"$q\"")
         // the two kinds of queue don't mix: adding an online song would cut off the library one playing now
         if (busy && !p.streaming.value) return Step("\"${hit.title}\" is online, and what's playing is from your library. Download it first")
         if (next || !busy) p.playNextOnline(hit) else p.appendOnline(listOf(hit))
@@ -419,6 +419,26 @@ object AppControl {
             ?: return Step("That's as far as it goes")
         put(to)
         return Step(done, undo = { put(was) })
+    }
+
+    /** Everything [setting] and the player can change, as it is now, for the AI. */
+    fun state(app: AsMusicApp): String {
+        val s = app.prefs
+        val p = app.player
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val volume = am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val on = listOf(
+            "smart_mix" to s.smartMix.value, "gapless" to s.gapless.value, "same_volume" to s.replayGain.value, "night_sound" to s.nightSound.value,
+            "surround" to s.spatial.value, "wifi_only" to s.wifiOnly.value, "night_downloads" to s.nightOnly.value, "battery_saver" to s.saver.value,
+            "moving_background" to s.animBg.value, "auto_tags" to s.autoTag.value, "skip_owned" to s.skipExisting.value, "auto_keep" to s.autoKeep.value,
+            "resume_after_call" to s.resumeAfterCall.value, "stop_on_swipe" to s.stopOnSwipe.value, "cover_colors" to s.coverColors.value,
+            "phone_colors" to s.dynamicColor.value, "dj_voice" to DjVoice.enabled
+        )
+        return "${if (p.isPlaying.value) "playing" else "paused"}, volume $volume%, speed ${p.speed.value}, repeat ${p.repeat.value.name.lowercase()}, " +
+            "shuffle ${if (p.shuffle.value) "on" else "off"}, sleep timer ${p.sleepLeft.value.let { if (it > 0) "$it min left" else "off" }}, " +
+            "sound ${s.eq.value.name}, karaoke ${if (Karaoke.on.value) "on" else "off"}, theme ${s.themeMode.value.lowercase()}, language ${s.lang.value}, " +
+            "crossfade ${s.crossfade.value}s, louder ${s.loudness.value}, ${app.library.songs.value.size} songs on the phone. " +
+            "On: ${on.filter { it.second }.joinToString(", ") { it.first }}. Off: ${on.filter { !it.second }.joinToString(", ") { it.first }}"
     }
 
     private suspend fun setting(app: AsMusicApp, a: Act): Step {

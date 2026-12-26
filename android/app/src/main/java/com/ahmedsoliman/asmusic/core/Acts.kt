@@ -23,7 +23,7 @@ object Acts {
     val KNOWN: Map<String, String> = linkedMapOf(
         "play" to "a song, an artist, or a mood (short English mood in value); n=1 for only old songs, n=2 for only new ones",
         "play_latest" to "artist: their newest release, for last/latest/newest song (آخر/أحدث اغنية); value=all for several new songs, value=album for the newest album",
-        "download_latest" to "artist: download their newest song", "latest_info" to "artist: they only ask what is new, nothing plays",
+        "download_latest" to "artist: download their newest song; value=album for the whole new album, value=all for several", "latest_info" to "artist: they only ask what is new, nothing plays",
         "play_songs" to "refs: exactly these songs in this order", "play_minutes" to "n: songs that fill this many minutes",
         "play_playlist" to "list",
         "play_favourites" to "",
@@ -197,7 +197,7 @@ object Acts {
         // the newest song: found by its release date, not by the word "آخر" in a title
         Rule("(?:ايه|ايه هي|ما هي|ما|قولي|قول لي|what is|what's|whats) (?:the )?(?:$LAST|latest|newest|last) (?:$WORK)s? (?:(?:نزلت|نزل|by|from|of) )?(.+)") { Act("latest_info", artist = singer(it.g(1))) },
         Rule("(?:$LAST) (?:$WORK) (.+?) (?:اسمها ايه|نزلت امتي|ايه)") { Act("latest_info", artist = singer(it.g(1))) },
-        Rule("(?:ت?حمل|ت?نزل|download)(?:لي)? (?:لي )?(?:the )?(?:$LAST|latest|newest|last) (?:$WORK)(?: (?:نزلت|جديده|by|from|of))? (.+)") { Act("download_latest", artist = singer(it.g(1))) },
+        Rule("(?:ت?حمل|ت?نزل|download)(?:لي)? (?:لي )?(?:the )?(?:$LAST|latest|newest|last) ($WORK)(?: (?:نزلت|جديده|by|from|of))? (.+)") { latest(it.g(1), it.g(2)).copy(name = "download_latest") },
         Rule("(?:$PLAYV )?(?:لي )?(?:$LAST) ($WORK)(?: (?:جديده|جديد|نزلت|نزل|عملها|عمله|موجوده|عند))* (?:(?:ل|لل|من|بتاعه|بتاعت|بتاع|عند) )?(.+)") { latest(it.g(1), it.g(2)) },
         Rule("(?:$PLAYV )?(?:لي )?($WORK) (.+?) (?:الجديد|الجديده|الاخيره|الاخير|الاخرانيه|الاخراني)") { latest(it.g(1), it.g(2)) },
         Rule("(?:play |play me )?(?:the )?(?:latest|newest|last|new) ($WORK)s? (?:by|from|of|for) (.+)") { latest(it.g(1), it.g(2)) },

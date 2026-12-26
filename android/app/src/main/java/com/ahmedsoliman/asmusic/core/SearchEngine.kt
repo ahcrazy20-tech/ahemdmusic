@@ -33,12 +33,21 @@ object SearchEngine {
     fun search(query: String, budgetSec: Long = 12): List<SearchResult> {
         val key = query.trim().lowercase()
         searchCache[key]?.let { (at, r) -> if (System.currentTimeMillis() - at < 5 * 60_000L) return r }
-        val r = searchProgressive(query, budgetSec, null)
+        val r = searchProgressive(query, budgetSec, onPartial = null)
         if (r.isNotEmpty()) {
             if (searchCache.size > 40) searchCache.clear()
             searchCache[key] = System.currentTimeMillis() to r
         }
         return r
+    }
+
+    /**
+     * For someone waiting for music: goes on as soon as [enough] says so, plus a moment for a
+     * better answer. [search] waits for the slowest server, which is often a dead one.
+     */
+    fun searchFast(query: String, budgetSec: Long = 10, enough: (List<SearchResult>) -> Boolean): List<SearchResult> {
+        searchCache[query.trim().lowercase()]?.let { (at, r) -> if (System.currentTimeMillis() - at < 5 * 60_000L) return r }
+        return searchProgressive(query, budgetSec, enough, onPartial = null)
     }
 
     /**
@@ -49,6 +58,7 @@ object SearchEngine {
     fun searchProgressive(
         query: String,
         budgetSec: Long = 12,
+        enough: ((List<SearchResult>) -> Boolean)? = null,
         onPartial: ((List<SearchResult>) -> Unit)?
     ): List<SearchResult> {
         val q = query.trim()
@@ -79,7 +89,7 @@ object SearchEngine {
             return emptyList()
         }
 
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(budgetSec)
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(budgetSec)
         repeat(jobs.size) {
             val left = deadline - System.nanoTime()
             if (left <= 0) return@repeat
@@ -90,6 +100,7 @@ object SearchEngine {
                 val partial = rank(q, slots.filterNotNull())
                 runCatching { onPartial(partial) }
             }
+            if (enough != null && list.isNotEmpty() && enough(rank(q, slots.filterNotNull()))) deadline = minOf(deadline, System.nanoTime() + 600_000_000L)
         }
         futures.forEach { if (!it.isDone) it.cancel(true) }
         return rank(q, slots.filterNotNull())

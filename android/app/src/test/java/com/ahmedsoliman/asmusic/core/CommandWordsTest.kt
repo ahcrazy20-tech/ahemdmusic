@@ -31,4 +31,9 @@ class CommandWordsTest {
         assertEquals(Kind.FAVOURITES, p("شغل المفضلة").kind)
         assertEquals(Kind.SHUFFLE, p("شغل أغاني").kind)
     }
+
+    @Test fun `the full stop of the speech service is not part of the name`() {
+        assertEquals("عمرو دياب", CommandWords.parse("شغل لي عمرو دياب.").query)
+        assertEquals("عمرو دياب", CommandWords.parse("شغلي عمرو دياب؟").query)
+    }
 }

@@ -57,11 +57,13 @@ object CommandWords {
     private val prev = regex(PREV); private val shuffle = regex(SHUFFLE); private val favs = regex(FAVS)
     private val old = regex(OLD); private val new = regex(NEW)
     private val moods = MOODS.map { it.first to regex(it.second) }
+    private val STOPS = Regex("[.!،,؛؟?]+(?=\\s|$)")
     private val playWord = Regex("شغل|play")
 
     /** Words-only reading of [text]; no network. */
     fun parse(text: String): Command {
-        val t = AskRules.fold(text)
+        // speech comes with a full stop, and "عمرو دياب." is nobody
+        val t = AskRules.fold(text).replace(STOPS, " ").trim()
         fun has(r: Regex) = r.containsMatchIn(t)
         return when {
             has(next) -> Command(Kind.NEXT, heard = text)

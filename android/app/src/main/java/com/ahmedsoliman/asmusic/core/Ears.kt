@@ -85,7 +85,7 @@ object Ears {
             val w64 = Base64.encodeToString(wav, Base64.NO_WRAP)
             fun send(plain: Boolean) = Net.postFull(
                 "https://generativelanguage.googleapis.com/v1beta/interactions", HearRules.geminiBody(m, w64, Tr.arabic, words, plain),
-                timeoutMs = 9_000, headers = mapOf("x-goog-api-key" to app.ai.geminiKey.value)
+                timeoutMs = 6_000, headers = mapOf("x-goog-api-key" to app.ai.geminiKey.value)
             )
             app.ai.count(m)
             var (status, raw) = send(plain = false)

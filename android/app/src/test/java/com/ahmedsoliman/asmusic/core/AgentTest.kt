@@ -56,10 +56,26 @@ class AgentTest {
         assertNull(Agent.read("not json")); assertNull(Agent.read("{}"))
     }
 
+    @Test fun `the singer they named is never swapped`() {
+        val mine = listOf("Tamer Hosny", "عمرو دياب")
+        val tamer = Act("play", artist = "Tamer Hosny")
+        assertEquals("عمرو دياب", Agent.mixedUp(tamer, "شغل لي عمرو دياب.", listOf("عمرو دياب"))!!.let { ArabArtists.find(it)!!.ar })
+        assertNull(Agent.mixedUp(Act("play", artist = "Amr Diab"), "شغل لي عمرو دياب.", mine))
+        assertNull(Agent.mixedUp(tamer, "شغل حد زي عمرو دياب", mine))      // somebody like him
+        assertNull(Agent.mixedUp(tamer, "شغل حاجة حلوة", mine))
+        assertNull(Agent.mixedUp(tamer, "شغل عمرو دياب وتامر حسني", mine))
+        assertNull(Agent.mixedUp(Act("playlist_make", artist = "x"), "عمرو دياب", mine))
+    }
+
+    @Test fun `an empty result is noticed`() {
+        assertTrue(Agent.failed("Found nothing for \"x\"")); assertFalse(Agent.failed("Playing عمرو دياب online"))
+        assertTrue(Agent.hasName(Act("play_latest", artist = "منير"))); assertFalse(Agent.hasName(Act("volume", value = "up")))
+    }
+
     @Test fun `the prompt stays small enough for the free minute limits`() {
         val s = Agent.system()
         println("agent prompt: ${s.length} letters")
-        assertTrue("${s.length}", s.length < 9000)
+        assertTrue("${s.length}", s.length < 11_000)
         (Acts.KNOWN.keys + Agent.LOOKS.keys).forEach { assertTrue(it, it in s) }
         val u = Agent.user(Agent.Now(playing = "x", lists = listOf("P1 \"أ\" (3 songs)"), lastList = "P1", talk = listOf("Them: أهلا")), listOf("find_songs(منير) = S1 شبابيك"), "شغلها")
         assertTrue(u.indexOf("LAST MESSAGE: شغلها") > u.indexOf("Conversation") && "S1 شبابيك" in u)

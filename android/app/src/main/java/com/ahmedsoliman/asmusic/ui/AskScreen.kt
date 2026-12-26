@@ -53,6 +53,7 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
     LaunchedEffect(Unit) { AskTarab.load(app) }
     val chat by AskTarab.chat.collectAsState()
     val busy by AskTarab.busy.collectAsState()
+    val meant by AskTarab.meant.collectAsState()
     var text by remember { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(chat.size, busy != null) { if (chat.isNotEmpty()) list.animateScrollToItem(chat.size) }
@@ -131,7 +132,10 @@ fun AskScreen(app: AsMusicApp, onClose: () -> Unit) {
                     item(key = "busy") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text(b, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column {
+                                Text(b, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (meant.isNotBlank()) Text("Understood: $meant", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
@@ -271,6 +275,8 @@ fun TalkCard(app: AsMusicApp, onTalk: () -> Unit, onOpenApp: () -> Unit, onClose
 /** What the conversation is doing, and the words as they are heard. Tap it to cut an answer short. */
 @Composable
 private fun TalkBar(state: Talk.State, heard: String) {
+    val busy by AskTarab.busy.collectAsState()
+    val meant by AskTarab.meant.collectAsState()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).bounceClick { Talk.interrupt() }.glass(RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -281,12 +287,13 @@ private fun TalkBar(state: Talk.State, heard: String) {
             Text(
                 when (state) {
                     Talk.State.LISTENING -> "I'm listening. Tap when you finish, or say \"that's all\" to close"
-                    Talk.State.THINKING -> "Thinking…"
+                    Talk.State.THINKING -> busy ?: "Thinking…"
                     else -> "Tap to interrupt"
                 },
                 style = MaterialTheme.typography.labelLarge
             )
-            if (heard.isNotBlank()) RawText(heard, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state == Talk.State.THINKING && meant.isNotBlank()) Text("Understood: $meant", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (heard.isNotBlank()) RawText(heard, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
