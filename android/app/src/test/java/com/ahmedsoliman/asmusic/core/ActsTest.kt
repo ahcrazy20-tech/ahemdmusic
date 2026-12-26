@@ -161,4 +161,9 @@ class ActsTest {
         assertEquals(listOf("عمرو دياب", "تامر حسني"), ListPick.asked("لعمرو دياب وتامر حسني"))
         assertEquals(listOf("Wegz"), ListPick.asked("songs by Wegz"))
     }
+
+    @Test fun `a whole new album can be downloaded`() {
+        assertEquals(Acts.Act("download_latest", artist = "عمرو دياب", value = "album"), Acts.local("نزل اخر البوم لعمرو دياب"))
+        assertEquals(Acts.Act("download_latest", artist = "عمرو دياب"), Acts.local("حمل اخر اغنيه لعمرو دياب"))
+    }
 }

@@ -49,8 +49,8 @@ object AskTarab {
     private val _meant = MutableStateFlow("")
     val meant: StateFlow<String> = _meant
 
-    /** Said aloud: the recording, or the other guesses of the phone's speech service. The written words may be wrong. */
-    class Voice(val wav: ByteArray? = null, val guesses: List<String> = emptyList())
+    /** Said aloud, so the written words may be wrong; with the other guesses of the phone's speech service. */
+    class Voice(val guesses: List<String> = emptyList())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("ask tarab"))
 
@@ -128,7 +128,7 @@ object AskTarab {
             if (o?.act?.name == "nothing") return Msg(false, "OK, I left it as it is")
             if (o != null) return if (o.act != null) perform(app, listOf(o.act), q, asked = true) else single(app, o.label, asked = true)
         }
-        // spoken, with a name in it: the AI hears it for itself, puts it right, and only then is it done
+        // spoken, with a name in it: the AI puts it right first, and only then is it done
         if (voice != null && app.ai.isConfigured() && !plain(q)) return decide(app, q) ?: agent(app, q, voice = voice)
         // it leans on the conversation or on their lists: the words alone would be misread
         if (app.ai.isConfigured() && Agent.needsContext(q)) {
@@ -222,7 +222,6 @@ object AskTarab {
         var nudged = false
         var doubted = false
         var failed: Msg? = null
-        var said = q
         val mine = withContext(Dispatchers.Default) { Ears.singers(app) }
         // when the words alone make sense there is less reason to wait for a slow model
         val clear = Agent.singersIn(q, mine).size == 1
@@ -231,9 +230,8 @@ object AskTarab {
             val left = deadline - System.currentTimeMillis()
             if (left < 2_500) return null
             val now = situation(app).copy(guesses = voice?.guesses.orEmpty())
-            val wav = voice?.wav?.takeIf { seen.isEmpty() }
             return withContext(Dispatchers.IO) {
-                app.ai.reason(Agent.system(), Agent.user(now, seen, said), wav, minOf(left, if (clear) 7_000L else 12_000L), strong)
+                app.ai.reason(Agent.system(), Agent.user(now, seen, q), minOf(left, if (strong) 6_000L else if (clear) 7_000L else 12_000L), strong)
             }?.let { Agent.read(it) }
         }
         for (round in 1..Agent.ROUNDS) {
@@ -245,12 +243,11 @@ object AskTarab {
                 _busy.value = "Making sure I got it right…"
                 think(strong = true)?.let { r = it }
             }
-            if (voice?.wav != null && r.heard.isNotBlank() && seen.isEmpty()) { said = r.heard; correct(q, said) }
             _meant.value = r.meant
             CrashLog.note("ask: round $round, ${r.acts.joinToString { it.name }.ifEmpty { "words" }}${if (r.sure) "" else ", unsure"}")
-            val acts = r.acts.filter { Agent.allowed(it, said) }.map { a ->
+            val acts = r.acts.filter { Agent.allowed(it, q) }.map { a ->
                 // the AI may not replace the singer they named
-                Agent.mixedUp(a, said, mine)?.let { CrashLog.note("ask: singer put right"); a.copy(artist = it) } ?: a
+                Agent.mixedUp(a, q, mine)?.let { CrashLog.note("ask: singer put right"); a.copy(artist = it) } ?: a
             }
             val looks = acts.filter { it.name in Agent.LOOKS }
             if (looks.isNotEmpty() && round < Agent.ROUNDS) {
@@ -265,14 +262,8 @@ object AskTarab {
             val doing = acts.filter { it.name !in Agent.LOOKS }
             val real = doing.filter { it.name != "ask" }
             if (!r.sure && r.say.isNotBlank() && real.none { it.name == "clarify" }) return Msg(false, r.say)
-            // two pairs of ears heard two different singers: ask, don't guess
-            val other = if (said != q && !asked && real.size == 1) Agent.mixedUp(real[0], q, mine) else null
-            if (other != null) {
-                _options.value = listOf(real[0].artist, other).map { Option(ArabArtists.shown(it), real[0].copy(artist = it)) }
-                return Msg(false, "Did you mean \"${ArabArtists.shown(real[0].artist)}\" or \"${ArabArtists.shown(other)}\"?")
-            }
             if (real.isNotEmpty()) {
-                val done = perform(app, real, r.meant.ifBlank { said }, asked = asked)
+                val done = perform(app, real, r.meant.ifBlank { q }, asked = asked)
                 if (real.size == 1 && !asked && Agent.failed(done.text) && _options.value.isEmpty()) {
                     // it came to nothing: the AI hears about it and tries another way
                     failed = done
@@ -280,13 +271,14 @@ object AskTarab {
                     _busy.value = "Trying another way…"
                     continue
                 }
-                return if (r.say.isBlank() || _waiting.value.isNotEmpty() || _options.value.isNotEmpty()) done else merge(Msg(false, r.say), done)
+                // after a plain order the AI only repeats what the app says anyway
+                return if (r.say.isBlank() || (real.size == 1 && seen.isEmpty()) || _waiting.value.isNotEmpty() || _options.value.isNotEmpty()) done else merge(Msg(false, r.say), done)
             }
-            if (doing.isNotEmpty()) return question(app, r.meant.ifBlank { said }, seen)
+            if (doing.isNotEmpty()) return question(app, r.meant.ifBlank { q }, seen)
             if (r.acts.isNotEmpty() && r.say.isBlank()) return Msg(false, "I didn't get what you want. Say it again in other words")
             if (r.say.isNotBlank()) {
                 // words instead of deeds: once more, with a reminder
-                if (r.sure && !nudged && Agent.wantsDoing(said)) { nudged = true; seen.add("You only answered in words. They want it done: send the actions, or clarify."); continue }
+                if (r.sure && !nudged && Agent.wantsDoing(q)) { nudged = true; seen.add("You only answered in words. They want it done: send the actions, or clarify."); continue }
                 return Msg(false, r.say)
             }
             break
@@ -294,12 +286,6 @@ object AskTarab {
         failed?.let { return it }
         if (Agent.needsContext(q)) return Msg(false, "The AI didn't answer. Try again in a moment.")
         return single(app, q, ai = false, asked = asked)
-    }
-
-    /** The words in the chat become what was really said. */
-    private fun correct(old: String, heard: String) {
-        if (heard == old) return
-        _chat.update { l -> l.indexOfLast { it.mine }.let { i -> if (i < 0 || l[i].text != old) l else l.toMutableList().also { it[i] = it[i].copy(text = heard) } } }
     }
 
     /** What the AI has to know to understand the next sentence. */
@@ -486,9 +472,15 @@ object AskTarab {
             if (hits.isEmpty()) return Msg(false, "Found nothing for \"$who\"")
             return Msg(false, "I couldn't check the release dates, but these look new. Tap the one you want:", songs = hits.take(5))
         }
-        if (a.name == "play_latest" && a.value.isNotEmpty()) {
+        if (a.name != "latest_info" && a.value.isNotEmpty()) {
             val set = if (a.value == "album") Newest.album(drops) else drops.take(12)
             if (set.isEmpty()) return Msg(false, "I found no new album, only single songs")
+            if (a.name == "download_latest") {
+                val need = withContext(Dispatchers.IO) { set.filter { app.downloads.ownedCopy(it.shortTitle, it.artist) == null } }
+                if (need.isEmpty()) return Msg(false, "They are all in your library already")
+                fetch(app, with(AgentTools) { need.map { it.track().asResult() } }, null)
+                return Msg(false, "Downloading ${need.size} songs")
+            }
             com.ahmedsoliman.asmusic.ui.AlbumPageStore.listen(app, set.map { it.track() }, 0)
             return if (a.value == "album") Msg(false, "Playing the newest album: \"${set.first().album}\" (${set.first().day})")
             else Msg(false, "Playing the newest songs of ${set.first().artist}")

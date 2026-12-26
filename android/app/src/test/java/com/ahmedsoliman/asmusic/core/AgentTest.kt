@@ -67,8 +67,7 @@ class AgentTest {
         assertNull(Agent.mixedUp(Act("playlist_make", artist = "x"), "عمرو دياب", mine))
     }
 
-    @Test fun `what was heard comes back, and an empty result is noticed`() {
-        assertEquals("شغل عمرو دياب", Agent.read("""{"heard":"شغل عمرو دياب","meant":"شغل عمرو دياب","actions":[{"do":"play","artist":"عمرو دياب"}]}""")!!.heard)
+    @Test fun `an empty result is noticed`() {
         assertTrue(Agent.failed("Found nothing for \"x\"")); assertFalse(Agent.failed("Playing عمرو دياب online"))
         assertTrue(Agent.hasName(Act("play_latest", artist = "منير"))); assertFalse(Agent.hasName(Act("volume", value = "up")))
     }

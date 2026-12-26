@@ -102,7 +102,7 @@ object Talk {
                     DjVoice.onDuck(0.2f)
                     val text = withContext(Dispatchers.IO) { Ears.understand(a, take.wav) }
                     if (t != turn) return@launch
-                    if (text != null) return@launch understood(text, AskTarab.Voice(take.wav))
+                    if (text != null) return@launch understood(text)
                     // the sound can't be handed to the phone's service, so it has to be said once more
                     if (!SpeechRecognizer.isRecognitionAvailable(a)) return@launch end("Speech needs a connection. Check the internet")
                     _note.value = "I missed that. Say it again"
@@ -132,7 +132,7 @@ object Talk {
                             }
                         }
                     }
-                    if (t == turn) understood(best, AskTarab.Voice(guesses = guesses.filter { it != best }.take(4)))
+                    if (t == turn) understood(best, AskTarab.Voice(guesses.filter { it != best }.take(4)))
                 }
             }
             override fun onPartialResults(r: Bundle?) { if (t == turn) words(r).takeIf { it.isNotBlank() }?.let { _heard.value = it } }

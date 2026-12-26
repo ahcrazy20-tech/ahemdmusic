@@ -125,9 +125,9 @@ class AiCore(ctx: Context) {
 
     /**
      * [strong] = a question worth one of the few answers of the strong models; otherwise those come last.
-     * [hearing] = there is a recording to listen to, which only Gemini can: it goes first.
+     * The strong ones often hang for half a minute when Google is busy, so a small quick one is always second.
      */
-    private fun buildChain(strong: Boolean = false, hearing: Boolean = false): List<Attempt> {
+    private fun buildChain(strong: Boolean = false): List<Attempt> {
         val out = ArrayList<Attempt>()
         fun push(pr: AiProvider) {
             when (pr) {
@@ -171,14 +171,15 @@ class AiCore(ctx: Context) {
             // the fastest first
             listOf(AiProvider.GROQ, AiProvider.GEMINI, AiProvider.APINEX).filter { it != _provider.value }.forEach { push(it) }
         }
-        if (hearing) out.sortBy { it.provider != AiProvider.GEMINI }
-        if (!strong) out.sortBy { it.provider == AiProvider.GEMINI && AiModels.scarce(it.model, _geminiModel.value) }   // stable
+        fun scarce(a: Attempt) = a.provider == AiProvider.GEMINI && AiModels.scarce(a.model, _geminiModel.value)
+        if (!strong) out.sortBy { scarce(it) }   // stable
+        else out.indexOfFirst { !scarce(it) }.let { quick -> if (quick > 1) out.add(1, out.removeAt(quick)) }
         return out.take(8) // same hard cap as iOS
     }
 
     /** Returns the model reply, or null when everything failed (caller falls back on-device). */
     fun chat(system: String, user: String, temperature: Double = 0.7, maxTokens: Int = 700, strong: Boolean = false): String? =
-        ask(chosen(buildChain(strong)), system, user, temperature, maxTokens, gapMs = 12_000, budgetMs = 65_000).text
+        ask(chosen(buildChain(strong)), system, user, temperature, maxTokens, gapMs = if (strong) 6_000 else 12_000, budgetMs = 65_000).text
 
     /** For someone waiting on a short command: gives up in seconds, because there are word rules to fall back on. */
     fun quick(system: String, user: String, maxTokens: Int): String? =
@@ -186,13 +187,11 @@ class AiCore(ctx: Context) {
 
     /**
      * One round of [Agent]: an answer in JSON from a model that may think a little first.
-     * [wav] = what they said, so the model hears it itself instead of trusting the written words.
+     * It gets words, never the recording: tried with real speech on 2026-12-26, the small models heard the
+     * singer of the song before instead of the one named, while the speech model ([Ears]) got every name right.
      */
-    fun reason(system: String, user: String, wav: ByteArray? = null, budgetMs: Long = 12_000, strong: Boolean = false): String? {
-        // a minute of talking is not a request, and too much to send
-        val sound = wav?.takeIf { it.size < 1_500_000 && _geminiKey.value.isNotBlank() }?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
-        return ask(chosen(buildChain(strong, sound != null)), system, user, 0.1, 900, gapMs = 2_500, budgetMs = budgetMs, reason = true, sound = sound).text
-    }
+    fun reason(system: String, user: String, budgetMs: Long = 12_000, strong: Boolean = false): String? =
+        ask(chosen(buildChain(strong)), system, user, 0.1, 900, gapMs = 2_500, budgetMs = budgetMs, reason = true).text
 
     /** One yes/no or pick-one round with Google's decision model ([Decide]). null = couldn't ask, or no clear answer. */
     fun decide(body: String): Decide.Verdict? {
@@ -231,7 +230,7 @@ class AiCore(ctx: Context) {
      * more instead of failing, so after [gapMs] of silence the next one is asked as well and
      * the first answer wins. Waiting for each in turn used to spend all the time on two.
      */
-    private fun ask(chain: List<Attempt>, system: String, user: String, temp: Double, maxTokens: Int, gapMs: Long, budgetMs: Long, reason: Boolean = false, sound: String? = null): Outcome {
+    private fun ask(chain: List<Attempt>, system: String, user: String, temp: Double, maxTokens: Int, gapMs: Long, budgetMs: Long, reason: Boolean = false): Outcome {
         val began = System.currentTimeMillis()
         var last = Outcome(null, 0)
         var todo = chain
@@ -247,7 +246,7 @@ class AiCore(ctx: Context) {
                     a.provider in refused -> Outcome(null, 401, keyRejected = true)   // rotating models can't fix a bad key
                     a.provider == AiProvider.APINEX -> callApinex(a, system, user, temp, maxTokens, left.toInt())
                     a.provider == AiProvider.GROQ -> callGroq(a, system, user, temp, maxTokens, left.toInt(), reason)
-                    a.provider == AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, left.toInt(), reason, sound)
+                    a.provider == AiProvider.GEMINI -> callGemini(a, system, user, temp, maxTokens, left.toInt(), reason)
                     else -> Outcome(null, 0)
                 }
                 if (o.keyRejected) refused.add(a.provider)
@@ -348,11 +347,8 @@ class AiCore(ctx: Context) {
         return Outcome(text?.ifBlank { null }, status, why = j.optJSONObject("error")?.optString("message")?.take(120)?.ifBlank { null })
     }
 
-    private fun callGemini(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int, reason: Boolean, sound: String? = null): Outcome {
+    private fun callGemini(a: Attempt, system: String, user: String, temp: Double, maxTokens: Int, timeoutMs: Int, reason: Boolean): Outcome {
         fun body(plain: Boolean): String {
-            val parts = JSONArray()
-            if (sound != null && !plain) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", sound)))
-            parts.put(JSONObject().put("text", user))
             // room for the model's own thinking on top of the answer (see AiModels.thinking)
             val config = JSONObject().put("maxOutputTokens", maxTokens + 2048)
             if (!plain) {
@@ -361,7 +357,7 @@ class AiCore(ctx: Context) {
                 AiModels.thinking(a.model, reason)?.let { config.put("thinkingConfig", JSONObject().put("thinkingLevel", it)) }
             }
             return JSONObject()
-                .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+                .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                 .put("generationConfig", config)
                 .toString()
@@ -374,7 +370,7 @@ class AiCore(ctx: Context) {
         )
         var (status, raw) = send(plain = false)
         val badKey = { raw.orEmpty().contains("API_KEY_INVALID") || status == 401 }
-        // a model may refuse one of these options, or have no ears: ask once more without them
+        // a model may refuse one of these options, ask once more without them
         if (status == 400 && !badKey()) send(plain = true).let { status = it.first; raw = it.second }
         val why = error?.javaClass?.simpleName
             ?: raw?.let { Net.parseObj(it) }?.optJSONObject("error")?.optString("message")?.take(120)?.ifBlank { null }

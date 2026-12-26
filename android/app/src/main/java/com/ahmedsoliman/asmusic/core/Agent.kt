@@ -33,7 +33,7 @@ object Agent {
         "recent" to "what they heard last"
     )
 
-    data class Reply(val meant: String, val say: String, val acts: List<Act>, val sure: Boolean, val heard: String = "")
+    data class Reply(val meant: String, val say: String, val acts: List<Act>, val sure: Boolean)
 
     // ------------------------------------------------------------------ prompt
 
@@ -41,15 +41,14 @@ object Agent {
     fun system(): String = buildString {
         append("You are Tarab, the assistant that runs a music app for its owner. They speak Egyptian Arabic (or English), mostly by voice, so the text has mishearings, ")
         append("half sentences and filler. Think about what this person MEANS, not the literal words.\n")
-        append("Reply with ONLY JSON, fields in this order: {\"heard\":\"\",\"meant\":\"\",\"sure\":true,\"actions\":[{\"do\":\"name\",\"song\":\"\",\"artist\":\"\",\"list\":\"\",\"value\":\"\",\"on\":true,\"n\":0,\"refs\":[]}],\"say\":\"\"}. Leave empty fields out.\n")
-        append("0. heard: only when a recording comes with the message. Listen to it yourself and write their exact words. LAST MESSAGE is then only a machine's guess at the recording: where they differ, believe your ears.\n")
-        append("1. meant: their last message as one clean request. Drop filler and noise, repair misheard words from the names you are given, and replace it / them / the list / the one you made with what the conversation shows.\n")
+        append("Reply with ONLY JSON, fields in this order: {\"meant\":\"\",\"sure\":true,\"actions\":[{\"do\":\"name\",\"song\":\"\",\"artist\":\"\",\"list\":\"\",\"value\":\"\",\"on\":true,\"n\":0,\"refs\":[]}],\"say\":\"\"}. Leave empty fields out.\n")
+        append("1. meant: their last message as one clean request, in their own language. Drop filler and noise, repair misheard words from the names you are given, and replace it / them / the list / the one you made with what the conversation shows.\n")
         append("2. sure: false when two readings are really possible or the words make no sense. Then do nothing risky: use clarify, or say briefly in their dialect that you didn't catch it. Words of a song or background talk are not a request.\n")
-        append("3. actions: need to know something first? Send only LOOK tools; you get the results and go on. Otherwise send everything needed, in order. The app shows the result of each action itself; say may hold one short warm sentence with a reason or an idea, never a result.\n")
+        append("3. actions: need to know something first? Send only LOOK tools; you get the results and go on. Otherwise send everything needed, in order. The app itself says what it is doing, so a plain order gets no say at all. Only for a bigger wish say may hold one short warm sentence with a reason or an idea.\n")
         append("Rules:\n")
         append("- Never say you did, are doing or will do something unless the action is in this same reply. \"Can you make / تقدر تعمل / مستنيك\" means: do it now.\n")
         append("- Only the LAST message counts. Earlier requests are finished or dropped: use them to understand, never repeat them. A deletion only when the last message asks for it.\n")
-        append("- The singer they named is the singer: never swap them for another, not even one they listen to more. A name or title that fits nothing you know: check_singer or which_song first.\n")
+        append("- The singer they named is the singer: never swap them for another, not even one they listen to more. A name or title that fits nothing you know: check_singer or which_song first. A word your reading leaves over (\"play Tamer with you\") means the names were misheard: which_song with all their words, not a play of half of them.\n")
         append("- An action that found nothing comes back to you: try another spelling, song or tool, never the same thing again.\n")
         append("- When they say you got it wrong, find in the conversation what they wanted, use undo if your last change was the mistake, and do it right.\n")
         append("- P1, S1, O1 name an exact playlist, a song on the phone, a song online. Use them in refs (songs) or list (playlists) whenever you have them.\n")
@@ -94,7 +93,7 @@ object Agent {
         val o = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
         if (!o.has("actions") && !o.has("say")) return null
         val acts = if (o.optJSONArray("actions") == null) emptyList() else Acts.fromJson(o.toString()).orEmpty()
-        Reply(o.optString("meant").trim(), o.optString("say").trim().take(600), acts, o.optBoolean("sure", true), o.optString("heard").trim().take(300))
+        Reply(o.optString("meant").trim(), o.optString("say").trim().take(600), acts, o.optBoolean("sure", true))
     }.getOrNull()
 
     // ------------------------------------------------------------------ guards
