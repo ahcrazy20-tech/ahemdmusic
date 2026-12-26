@@ -415,7 +415,10 @@ def ask():
         box = d(packageName=PKG, className="android.widget.EditText")
         if not box.wait(timeout=8):
             note("ask", "no text box"); shot("ask without box"); return
-        box.click(); box.set_text(q); time.sleep(0.5)
+        try:
+            box.click(); box.set_text(q); time.sleep(0.5)
+        except Exception as e:
+            shot("ask box gone"); report(False, "typing to Ask Tarab", str(e)); return
         if not tap("Send", 1.5):
             d.press("enter")
         time.sleep(7)
