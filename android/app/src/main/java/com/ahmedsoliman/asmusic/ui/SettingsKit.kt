@@ -249,7 +249,7 @@ private val keepArrangement = Arrangement.Center
 
 /** Find a setting by name; tapping a result opens its page. */
 private val settingsIndex = listOf(
-    "Equalizer presets" to "sound", "Gapless · trim silence" to "sound", "Resume after a call" to "sound", "Step aside when idle" to "sound",
+    "Equalizer presets" to "sound", "Night sound" to "sound", "Gapless · trim silence" to "sound", "Resume after a call" to "sound", "Step aside when idle" to "sound",
     "Stop when swiped away" to "sound", "Volume levelling (ReplayGain)" to "sound", "Level volume across the library" to "sound",
     "Keep what I keep playing" to "downloads", "Auto-tag finished downloads" to "downloads", "Parallel streams per track" to "downloads",
     "Recently deleted" to "library", "What song is this?" to "library", "Clean up song names with AI" to "library", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",

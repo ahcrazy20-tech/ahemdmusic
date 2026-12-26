@@ -2,6 +2,34 @@ package com.ahmedsoliman.asmusic.core
 
 enum class DlState { QUEUED, RESOLVING, DOWNLOADING, DONE, FAILED, CANCELLED }
 
+data class DownloadTask(
+    val id: String,
+    val vid: String,
+    val title: String,
+    val artist: String,
+    val thumbnail: String?,
+    val directUrl: String? = null,
+    val referer: String? = null,
+    val state: DlState = DlState.QUEUED,
+    val progress: Float = 0f,
+    val message: String = "Queued",
+    val backend: String = "",
+    val bytesDone: Long = 0,
+    val bytesTotal: Long = 0,
+    val speedBps: Long = 0,
+    val threads: Int = 1,
+    /** When set, the finished song is filed into this playlist automatically. */
+    val playlistId: String? = null,
+    val attempt: Int = 0,
+    /** Known length from the search result, for duplicate matching. */
+    val durationSec: Int = 0,
+    /** "Download anyway": the person asked for a second copy, keep it. */
+    val force: Boolean = false
+) {
+    val etaSeconds: Long
+        get() = if (speedBps > 0 && bytesTotal > bytesDone) (bytesTotal - bytesDone) / speedBps else -1
+}
+
 /**
  * The download queue's decisions, kept free of Android so they are unit-tested:
  * whether a request is new, already in the library, already queued, or should

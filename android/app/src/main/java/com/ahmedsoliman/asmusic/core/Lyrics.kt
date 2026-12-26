@@ -4,7 +4,8 @@ import java.io.File
 import java.net.URLEncoder
 
 /**
- * Synced lyrics, from LRCLIB (free, keyless, no account) with an on-disk cache and
+ * Synced lyrics, from LRCLIB (free, keyless, no account), else the plain words the label
+ * wrote under the official video ([SongFacts]), with an on-disk cache and
  * support for a hand-dropped `.lrc` sitting next to the audio file.
  *
  * Returned as a list of (timestampMs, line); a plain unsynced lyric sheet comes back
@@ -61,7 +62,8 @@ object Lyrics {
 
     /** Saves hand-edited lyrics (plain text or `[mm:ss.xx]` lines). Blank text removes them. */
     fun saveRaw(songId: String, text: String) {
-        runCatching { cacheFile(songId).writeText(text.trim()) }
+        // a line break = "no words, and that is how they want it"; an empty file is only a miss
+        runCatching { cacheFile(songId).writeText(text.trim().ifEmpty { "\n" }) }
         runCatching { trFile(songId).delete() }
     }
 
@@ -72,9 +74,14 @@ object Lyrics {
         setOffset(songId, 0)
     }
 
-    /** Blocking: call from a background thread. Returns null when nothing was found. */
-    fun fetch(song: Song, durationMs: Long): List<Line>? {
-        cached(song.id)?.let { return it }
+    /**
+     * Blocking: call from a background thread. Returns null when nothing was found.
+     * [deep] = false keeps it to a few requests, for downloads and widgets; a miss is then
+     * looked for properly the next time somebody opens the lyrics.
+     */
+    fun fetch(song: Song, durationMs: Long, deep: Boolean = true): List<Line>? {
+        val missed = cacheFile(song.id).let { it.exists() && it.length() == 0L }
+        if (!missed || !deep) cached(song.id)?.let { return it }
 
         // 1. A .lrc file next to the track wins — the user's own copy.
         val sidecar = File(song.path.substringBeforeLast('.') + ".lrc")
@@ -94,8 +101,10 @@ object Lyrics {
             if (seconds > 0) "&duration=$seconds" else ""
         val body = Net.getString(exact, 12000)
             ?: Net.getString("https://lrclib.net/api/search?q=$artist%20$track", 12000)
-        val text = extract(body, seconds) ?: run {
-            runCatching { cacheFile(song.id).writeText("") }   // remember the miss
+        // 3. LRCLIB has few Arabic songs; the text under the official video often has the words.
+        val text = extract(body, seconds) ?: runCatching { SongFacts.words(song, durationMs, deep) }.getOrNull() ?: run {
+            // remember the miss, unless nobody answered: that was the connection
+            if (body != null) runCatching { cacheFile(song.id).writeText(if (deep) "\n" else "") }
             return null
         }
         runCatching { cacheFile(song.id).writeText(text) }
@@ -103,6 +112,11 @@ object Lyrics {
     }
 
     // ----------------------------------------------------------- translation
+
+    /** The song's file was replaced and has a new id: its words, timing and translation go along. */
+    fun copy(from: String, to: String) = listOf(::cacheFile, ::offFile, ::trFile).forEach { f ->
+        runCatching { f(from).takeIf { it.exists() }?.copyTo(f(to), overwrite = true) }
+    }
 
     private fun trFile(songId: String) = File(dir, "$songId.tr.txt")
 

@@ -327,7 +327,9 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             var dragging by remember { mutableStateOf(false) }
             var dragValue by remember { mutableStateOf(0f) }
             val total = if (duration > 0) duration.toFloat() else 1f
+            val part by app.player.part.collectAsState()
             SeekBar(
+                part = part?.let { (it.start / total).coerceIn(0f, 1f)..((if (it.end > 0) it.end else position).coerceAtLeast(it.start) / total).coerceIn(0f, 1f) },
                 progress = if (dragging) dragValue / total else (position.toFloat() / total).coerceIn(0f, 1f),
                 accent = accent,
                 accent2 = accent2,
@@ -341,6 +343,21 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatTime(if (dragging) dragValue.toLong() else position), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                 Text("-" + formatTime((duration - position).coerceAtLeast(0)), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+            }
+
+            part?.let { p ->
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (p.end > 0) "Repeating ${formatTime(p.start)} to ${formatTime(p.end)}" else "Starts at ${formatTime(p.start)}",
+                        color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge
+                    )
+                    if (p.end <= 0) SheetChip("End it here", accent, on = true) { app.player.partEnd() }
+                    else SheetChip("New start", accent) { app.player.partStart() }
+                    SheetChip("Stop", Color.White) { app.player.partOff() }
+                }
             }
 
             // ---- transport
@@ -604,7 +621,9 @@ private fun SeekBar(
     accent2: Color,
     onDrag: (Float) -> Unit,
     onDone: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The part being repeated, drawn as a brighter stretch with two marks. */
+    part: ClosedFloatingPointRange<Float>? = null
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val drag by androidx.compose.runtime.rememberUpdatedState(onDrag)
@@ -641,6 +660,15 @@ private fun SeekBar(
                 topLeft = androidx.compose.ui.geometry.Offset(0f, cy - h / 2),
                 size = androidx.compose.ui.geometry.Size(size.width, h), cornerRadius = r
             )
+            part?.let { q ->
+                val w = size.width * (q.endInclusive - q.start)
+                val px = if (rtl) size.width * (1f - q.endInclusive) else size.width * q.start
+                val tall = h + 8.dp.toPx()
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.30f), topLeft = androidx.compose.ui.geometry.Offset(px, cy - tall / 2),
+                    size = androidx.compose.ui.geometry.Size(w.coerceAtLeast(3.dp.toPx()), tall), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+            }
             val fill = size.width * p
             val x0 = if (rtl) size.width - fill else 0f
             if (fill > 0f) drawRoundRect(
@@ -701,6 +729,16 @@ private fun PlayerMoreSheet(
         if (!s.artist.startsWith("Unknown")) SheetItem(AsIcons.Person, "Go to artist", s.artist) {
             ArtistPageStore.open.value = s.artist; onDismiss(); onClosePlayer()
         }
+        val part by app.player.part.collectAsState()
+        if (!app.player.casting) SheetItem(
+            AsIcons.Repeat, "Repeat a part", if (part != null) "On. Tap to stop" else "Tap where it starts, then where it ends"
+        ) {
+            if (part != null) app.player.partOff()
+            else if (!app.player.partStart()) android.widget.Toast.makeText(ctx, com.ahmedsoliman.asmusic.core.tr("Nothing playing"), android.widget.Toast.LENGTH_SHORT).show()
+            onDismiss()
+        }
+        // a station or a surah has no composer
+        if (!streaming || com.ahmedsoliman.asmusic.core.SongFacts.vidOf(s).isNotEmpty()) SheetItem(AsIcons.Info, "About this song", "Who wrote and composed it, album, meaning") { SongInfoStore.open.value = s; onDismiss() }
         SheetItem(AsIcons.Equalizer, "Equalizer", eq.label) { eqOpen = !eqOpen }
         // stays open while you try them, the sound changes at once
         androidx.compose.animation.AnimatedVisibility(eqOpen) {

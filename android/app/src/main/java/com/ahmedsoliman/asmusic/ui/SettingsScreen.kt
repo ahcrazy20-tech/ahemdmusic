@@ -314,6 +314,11 @@ fun SettingsScreen(app: AsMusicApp) {
                 )
                 Switch(checked = cloudEars, onCheckedChange = { app.prefs.setCloudEars(it) })
             }
+            val used by app.ai.used.collectAsState()
+            SettingText("AI requests today", if (used.isEmpty()) "None yet" else "${used.values.sum()} in all. The free allowance starts over every day", Modifier.fillMaxWidth())
+            used.entries.sortedByDescending { it.value }.take(6).forEach { (m, n) ->
+                RawText("${AiModels.label(m)}: $n", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             androidx.compose.runtime.LaunchedEffect(Unit) { com.ahmedsoliman.asmusic.core.AskTarab.load(app) }
             val notes by com.ahmedsoliman.asmusic.core.AskMemory.notes.collectAsState()
             SettingText(
@@ -562,6 +567,13 @@ fun SettingsScreen(app: AsMusicApp) {
         }
         SectionHeader("Sound engine")
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val night by app.prefs.nightSound.collectAsState()
+                SettingText("Night sound", if (android.os.Build.VERSION.SDK_INT >= 28) "Loud parts get softer and quiet parts clearer" else "Needs Android 9 or newer", Modifier.weight(1f))
+                Switch(checked = night, enabled = android.os.Build.VERSION.SDK_INT >= 28, onCheckedChange = {
+                    app.prefs.setNightSound(it); app.player.applyAudioSettings()
+                })
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Gapless · trim silence", "Remove silence between tracks", Modifier.weight(1f))
                 Switch(checked = gapless, onCheckedChange = {

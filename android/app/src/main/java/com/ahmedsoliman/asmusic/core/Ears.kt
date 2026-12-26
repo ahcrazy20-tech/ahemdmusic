@@ -87,6 +87,7 @@ object Ears {
                 "https://generativelanguage.googleapis.com/v1beta/interactions", HearRules.geminiBody(m, w64, Tr.arabic, words, plain),
                 timeoutMs = 9_000, headers = mapOf("x-goog-api-key" to app.ai.geminiKey.value)
             )
+            app.ai.count(m)
             var (status, raw) = send(plain = false)
             if (status == 400) send(plain = true).let { status = it.first; raw = it.second }
             val text = if (status in 200..299) raw?.let { HearRules.fromGemini(it) } else null
@@ -96,6 +97,7 @@ object Ears {
             if (status == 0) { HearRules.GEMINI.forEach { resting[it] = System.currentTimeMillis() + 60_000L }; break }
         }
         if (whisper(app)) {
+            app.ai.count(HearRules.WHISPER)
             val (status, raw) = Net.postForm(
                 "https://api.groq.com/openai/v1/audio/transcriptions",
                 mapOf(

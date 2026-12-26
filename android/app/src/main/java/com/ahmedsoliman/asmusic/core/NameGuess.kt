@@ -36,6 +36,17 @@ object NameGuess {
         return Guess(ask = close.take(2).map { it.first })
     }
 
+    /** What is kept after "did you mean…?", in words they can read and delete, and that the AI understands too. */
+    fun lesson(heard: String, meant: String) = "لما أقول \"${heard.trim()}\" أقصد \"${meant.trim()}\""
+    private val LESSON = Regex("^لما (?:أقول|اقول) \"(.+)\" (?:أقصد|اقصد) \"(.+)\"$")
+
+    /** Whom they mean by [heard], from the [notes]; the name itself when they said it was right. null = never asked. */
+    fun learned(heard: String, notes: List<String>): String? {
+        val k = ArabArtists.key(heard)
+        return notes.asReversed().firstNotNullOfOrNull { n -> LESSON.matchEntire(n)?.takeIf { ArabArtists.key(it.groupValues[1]) == k }?.groupValues?.get(2) }
+            ?.let { if (ArabArtists.key(it) == k) heard else it }
+    }
+
     private val PLACES = listOf(
         setOf("الاول", "الاولي", "الاولاني", "الاولانيه", "اول واحد", "اول واحده", "اول حاجه", "1", "first", "the first", "the first one", "اي حاجه", "اي واحد", "اي واحده", "either", "any"),
         setOf("التاني", "التانيه", "الثاني", "الثانيه", "تاني واحد", "تاني واحده", "2", "second", "the second", "the second one"),

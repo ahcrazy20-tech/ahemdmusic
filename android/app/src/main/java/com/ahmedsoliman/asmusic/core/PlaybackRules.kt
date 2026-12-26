@@ -36,6 +36,22 @@ object PlaybackRules {
     /** Minutes shown on the sleep timer chip: rounds up, so "0" only when it is over. */
     fun sleepMinutesShown(secondsLeft: Int): Int = if (secondsLeft <= 0) 0 else (secondsLeft + 59) / 60
 
+    // ------------------------------------------------- repeating one part
+
+    /**
+     * The part between two marks, put in order; the end keeps clear of the end of the song,
+     * where the player would already move on. null = too short to be a part.
+     */
+    fun part(from: Long, to: Long, durMs: Long): Pair<Long, Long>? {
+        val a = minOf(from, to).coerceAtLeast(0L)
+        val b = maxOf(from, to).let { if (durMs > 0) minOf(it, durMs - 500) else it }
+        return if (b - a < 1000) null else a to b
+    }
+
+    /** How long to sleep before looking again: precise near the end, lazy far from it (they may jump). */
+    fun partWaitMs(posMs: Long, endMs: Long, speed: Float): Long =
+        ((endMs - posMs) / speed.coerceAtLeast(0.1f)).toLong().coerceIn(15L, 500L)
+
     // ------------------------------------------------------------- queue
 
     sealed class Step {

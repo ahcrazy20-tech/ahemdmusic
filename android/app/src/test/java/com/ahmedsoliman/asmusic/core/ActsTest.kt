@@ -101,4 +101,35 @@ class ActsTest {
         val a = Acts.fromJson("""{"actions":[{"do":"clarify","value":"تقصد إيه؟","options":["شغل حبيبي","حمل حبيبي",""]}]}""")!!.single()
         assertEquals(listOf("شغل حبيبي", "حمل حبيبي"), a.options)
     }
+
+    @Test fun aboutTheSong() {
+        fun info(s: String) = Acts.local(s)?.takeIf { it.name == "song_info" }?.value
+        assertEquals("composer", info("مين ملحن الأغنية دي؟"))
+        assertEquals("composer", info("مين اللي لحن الأغنية دي"))
+        assertEquals("composer", info("الأغنية دي ألحان مين؟"))
+        assertEquals("writer", info("مين كتب الأغنية دي"))
+        assertEquals("writer", info("كلمات مين؟"))
+        assertEquals("arranger", info("الأغنية دي توزيع مين"))
+        assertEquals("meaning", info("الأغنية دي بتتكلم عن إيه؟"))
+        assertEquals("meaning", info("what is this song about?"))
+        assertEquals("date", info("الأغنية دي نزلت إمتى"))
+        assertEquals("all", info("معلومات عن الأغنية دي"))
+        assertEquals("composer", info("who composed this song?"))
+    }
+
+    @Test fun songsOfAComposer() {
+        assertEquals(Act("play_credits", artist = "عمرو مصطفي", value = "composer"), Acts.local("شغل أغاني ألحان عمرو مصطفى"))
+        assertEquals(Act("play_credits", artist = "ايمن بهجت قمر", value = "writer"), Acts.local("شغلي أغاني من كلمات أيمن بهجت قمر"))
+        assertEquals("play_credits", Acts.local("play songs composed by Amr Mostafa")?.name)
+        // a plain singer is still a plain singer
+        assertEquals(null, Acts.local("شغل أغاني عمرو دياب")?.takeIf { it.name == "play_credits" })
+    }
+
+    @Test fun partsAndQueue() {
+        assertEquals("start", Acts.local("كرر الجزء ده من هنا")?.value)
+        assertEquals("end", Acts.local("لحد هنا")?.takeIf { it.name == "repeat_part" }?.value)
+        assertEquals("off", Acts.local("وقف تكرار الجزء")?.takeIf { it.name == "repeat_part" }?.value)
+        assertEquals(Act("queue_save", list = "سهره"), Acts.local("احفظ الطابور في قايمة اسمها سهرة"))
+        assertEquals(Act("queue_save"), Acts.local("احفظ الطابور"))
+    }
 }

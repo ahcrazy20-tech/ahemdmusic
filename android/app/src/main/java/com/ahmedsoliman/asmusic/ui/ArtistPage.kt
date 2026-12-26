@@ -67,6 +67,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
     var similar by remember(name) { mutableStateOf<List<Catalog.Artist>>(emptyList()) }
     var allTop by remember(name) { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
+    var bio by remember(name) { mutableStateOf<com.ahmedsoliman.asmusic.core.SongFacts.Bio?>(null) }
     val scope = rememberCoroutineScope()
     val followed by app.follow.followed.collectAsState()
     val songs by app.library.songs.collectAsState()
@@ -75,6 +76,7 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
     val following = followed.any { Catalog.sameName(it, name) }
 
     LaunchedEffect(name) {
+        launch(Dispatchers.IO) { bio = runCatching { com.ahmedsoliman.asmusic.core.SongFacts.bio(name) }.getOrNull() }
         withContext(Dispatchers.IO) {
             val a = Catalog.findArtist(name)
             artist = a
@@ -145,6 +147,8 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                             if (note.isNotBlank()) Text(note, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
+
+                    bio?.let { b -> item { BioCard(b, Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp)) } }
 
                     if (mine.isNotEmpty()) item {
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {

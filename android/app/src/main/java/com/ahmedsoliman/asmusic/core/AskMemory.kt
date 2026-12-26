@@ -81,6 +81,11 @@ object AskMemory {
         put((_notes.value + n).takeLast(40)); return true
     }
 
+    /** They were asked "did you mean…?": from now on [heard] is [meant]. A newer answer replaces the older one. */
+    fun learn(heard: String, meant: String) {
+        put((_notes.value.filterNot { NameGuess.learned(heard, listOf(it)) != null } + NameGuess.lesson(heard, meant)).takeLast(40))
+    }
+
     /** The note itself, or the one that has all these words. */
     fun forget(words: String): String? {
         val hit = _notes.value.firstOrNull { it == words } ?: _notes.value.lastOrNull { LibraryFind.within(words, it) } ?: return null

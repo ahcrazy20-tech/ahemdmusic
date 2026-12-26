@@ -32,4 +32,12 @@ class NameGuessTest {
         assertEquals(-1, NameGuess.pick("التالت", o.take(2)))
         assertEquals(1, NameGuess.pick("بتاعة عمرو دياب", listOf("حبيبي · Tamer Hosny", "حبيبي · Amr Diab")))
     }
+
+    @Test fun learnsFromTheAnswer() {
+        val notes = listOf("بحب الأغاني القديمة", NameGuess.lesson("عمر دياب", "عمرو دياب"), NameGuess.lesson("مروان", "مروان"))
+        assertEquals("عمرو دياب", NameGuess.learned("عمر دياب", notes))
+        assertEquals("said it was right", "مروان", NameGuess.learned("مروان", notes))
+        assertEquals(null, NameGuess.learned("تامر عاشور", notes))
+        assertEquals("the newest answer counts", "X", NameGuess.learned("عمر دياب", notes + NameGuess.lesson("عمر دياب", "X")))
+    }
 }

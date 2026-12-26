@@ -105,6 +105,9 @@ object AskTarab {
                 false -> opts.firstOrNull { it.asSaid } ?: return Msg(false, "OK, say it again in other words")
                 null -> null        // a new request
             }
+            // what a word of theirs means is worth keeping, so the same question never comes twice
+            val heard = opts.firstOrNull { it.asSaid }?.act?.artist.orEmpty()
+            if (o?.act != null && o.act.name in ABOUT_SINGERS && heard.isNotBlank() && o.act.artist.isNotBlank()) AskMemory.learn(heard, o.act.artist)
             // asked once is enough: from here on no second question
             if (o?.act?.name == "nothing") return Msg(false, "OK, I left it as it is")
             if (o != null) return if (o.act != null) perform(app, listOf(o.act), q, asked = true) else single(app, o.label, asked = true)
@@ -295,7 +298,11 @@ object AskTarab {
     /** A singer's name that was probably misheard, or null when it is fine. */
     private suspend fun heardName(app: AsMusicApp, a: Acts.Act): NameGuess.Guess? =
         if (a.artist.isBlank() || a.name !in ABOUT_SINGERS) null
-        else withContext(Dispatchers.IO) { NameGuess.near(a.artist, Ears.singers(app)) }
+        else when (val meant = NameGuess.learned(a.artist, AskMemory.notes.value)) {
+            null -> withContext(Dispatchers.IO) { NameGuess.near(a.artist, Ears.singers(app)) }
+            a.artist -> null
+            else -> NameGuess.Guess(fixed = meant)
+        }
 
     private val ABOUT_SINGERS = setOf("play", "download", "play_latest", "download_latest", "latest_info", "follow", "artist_page", "queue_next", "queue_add")
 
@@ -335,8 +342,55 @@ object AskTarab {
                 else Msg(false, tr("Downloading ${need.size} songs") + if (here.isEmpty()) "" else "\n" + tr("${here.size} are in your library already"))
             }
             "similar" -> similar(app)
+            "song_info" -> info(app, a)
+            "play_credits" -> credits(app, a)
             else -> Msg(false, "I didn't catch that")
         }
+    }
+
+    /** Who made a song, or what it says. */
+    private suspend fun info(app: AsMusicApp, a: Acts.Act): Msg {
+        val s = withContext(Dispatchers.IO) { AgentTools.about(app, a) } ?: return Msg(false, "Nothing playing")
+        if (a.value == "meaning") {
+            if (!app.ai.isConfigured()) return Msg(false, "Add a free AI key in Settings > AI and I'll explain it")
+            _busy.value = "Reading the words…"
+            return Msg(false, withContext(Dispatchers.IO) { SongFacts.meaning(app, s) } ?: tr("I couldn't read the words of this song, so I can't explain it"))
+        }
+        _busy.value = "Looking up who made this song…"
+        val playing = app.player.current.value?.id == s.id
+        val f = withContext(Dispatchers.IO) { SongFacts.of(s, if (playing) app.player.duration.value else 0L) }
+            ?: return Msg(false, "I found nothing about \"${s.title}\"")
+        fun people(r: Credits.Role) = f.sheet.people[r]?.joinToString("، ") { it.show(Tr.arabic) }?.let { "${tr(r.label)}: $it" }
+        fun fact(label: String, v: String) = v.ifEmpty { null }?.let { "${tr(label)}: $it" }
+        val everything = Credits.Role.entries.mapNotNull { people(it) } + listOfNotNull(fact("Album", f.sheet.album), fact("Released", f.sheet.date), fact("Label", f.sheet.label))
+        val asked = when (a.value) {
+            "writer" -> people(Credits.Role.WRITER)
+            "composer" -> people(Credits.Role.COMPOSER)
+            "arranger" -> people(Credits.Role.ARRANGER)
+            "album" -> fact("Album", f.sheet.album)
+            "date" -> fact("Released", f.sheet.date)
+            else -> everything.joinToString("\n")
+        }
+        val name = "♪ ${s.title}"
+        return Msg(false, if (asked != null) "$name\n$asked" else (listOf(name, tr("I couldn't find that, but here is what I know:")) + everything).joinToString("\n"))
+    }
+
+    /** Songs on the phone by their composer, lyricist or arranger. */
+    private suspend fun credits(app: AsMusicApp, a: Acts.Act): Msg {
+        val who = a.artist.trim()
+        if (who.isEmpty()) return Msg(false, "Whose songs?")
+        val role = when (a.value) { "writer" -> Credits.Role.WRITER; "composer" -> Credits.Role.COMPOSER; "arranger" -> Credits.Role.ARRANGER; else -> null }
+        val all = app.library.songs.value
+        val hits = withContext(Dispatchers.IO) { SongFacts.by(who, all, role) }
+        val unread = withContext(Dispatchers.IO) { all.count { SongFacts.cached(it.title, it.artist) == null } }
+        if (hits.isEmpty()) {
+            if (unread > all.size / 10) { SongFacts.learnAll(all); return Msg(false, "I don't know yet who made most of your songs. I'm reading about them now, ask me again in a while") }
+            return Msg(false, "I found no songs of \"$who\" on your phone")
+        }
+        val plays = app.library.playCounts.value
+        val list = hits.sortedByDescending { plays[it.id] ?: 0 }
+        app.player.play(list, 0)
+        return Msg(false, "Playing ${list.size} songs", local = list.take(6))
     }
 
     /** The newest song or album of a singer, by release date; heard and downloaded from the usual servers. */
@@ -539,6 +593,9 @@ object AskTarab {
         }
     }
 
+    /** Worth looking the song up for, which takes some seconds. */
+    private val ABOUT_SONG = Regex("لحن|الحان|كلمات|كتب|مولف|وزع|توزيع|البوم|نزلت|compos|wrote|writ|lyric|arrang|album|releas")
+
     private suspend fun question(app: AsMusicApp, q: String, seen: List<String> = emptyList()): Msg {
         if (!app.ai.isConfigured()) {
             // no AI key: a search is still more useful than "I can't"
@@ -557,12 +614,13 @@ object AskTarab {
                 Catalog.newest(s).take(6).joinToString("; ") { "${it.shortTitle} by ${it.artist}, album ${it.album}, released ${it.date}" }
                     .ifEmpty { null }?.let { "Facts from the music catalogue, newest releases of $s: $it\n" }
             }.orEmpty()
+            val made = now?.let { n -> if (ABOUT_SONG.containsMatchIn(AskRules.fold(q))) runCatching { SongFacts.of(n, app.player.duration.value) }.getOrNull() else SongFacts.cached(n.title, n.artist)?.takeIf { it.known } }?.let { "Facts about the song playing: ${SongFacts.line(it)}\n" }.orEmpty()
             app.ai.chat(
                 system = "You are Tarab, a friendly music expert inside a music app. Answer in the user's own language and dialect " +
                     "(Egyptian Arabic for Arabic), in at most 4 short sentences, plain text. You cannot do anything in the app in this answer, so never promise to make, play or download something. Trust the catalogue facts over your memory. If you are not sure of a fact, say so. " +
                     "If songs would help, end with one line per song in the form ♪ Title - Artist (real songs only, at most 5).",
                 user = (if (now != null) "Playing now: ${now.title} by ${now.artist}\n" else "") +
-                    facts + (if (seen.isEmpty()) "" else "Looked up: " + seen.joinToString("\n") + "\n") + TasteStore.digest().take(500) + "\n" +
+                    made + facts + (if (seen.isEmpty()) "" else "Looked up: " + seen.joinToString("\n") + "\n") + TasteStore.digest().take(500) + "\n" +
                     (if (AskMemory.notes.value.isEmpty()) "" else "Remember: " + AskMemory.notes.value.joinToString("; ") + "\n") + history(8).joinToString("\n") + "\nThem: " + q,
                 temperature = 0.6, maxTokens = 500, strong = true
             )

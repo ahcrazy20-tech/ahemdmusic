@@ -21,6 +21,7 @@ object Agent {
         "new_songs" to "artist: their newest songs with dates",
         "search_online" to "song, artist: what can be streamed or downloaded",
         "lyrics" to "words of the song playing now",
+        "song_facts" to "who wrote, composed and arranged a song, album, date: song and artist, or nothing for the one playing",
         "listening" to "what they listen to most, and when",
         "downloads" to "what is downloading, waiting or failed"
     )
