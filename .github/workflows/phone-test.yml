@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: phone-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false      # a finished report of the older code is worth more than none
 
 jobs:
   phone:

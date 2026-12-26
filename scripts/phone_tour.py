@@ -218,7 +218,11 @@ def make_songs():
             ImageDraw.Draw(im).ellipse((90, 90, 410, 410), fill=tuple(random.Random(n + 99).choices(range(40, 230), k=3)))
             im.save(cover)
             f = f"{OUT}/songs/{artist} - {t}.mp3"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency={180 + n * 23}:duration=60",
+            # every second song has a beat, the others are one soft tone: the app should hear the difference
+            bpm = 100 + n
+            sound = (f"aevalsrc=0.7*sin(2*PI*70*t)*exp(-14*mod(t\\,{60 / bpm:.5f}))+0.5*(random(0)*2-1)*exp(-40*mod(t+{30 / bpm:.5f}\\,{60 / bpm:.5f})):d=60:s=44100"
+                     if n % 2 else f"aevalsrc=0.06*sin(2*PI*{180 + n * 23}*t):d=60:s=44100")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", sound,
                             "-i", cover, "-map", "0:a", "-map", "1:v", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3",
                             "-b:a", "96k", "-metadata", f"title={t}", "-metadata", f"artist={artist}", "-metadata", f"album={artist} 2020", f], check=True)
             made.append(f)
@@ -295,6 +299,53 @@ def playback():
     shell("input keyevent KEYCODE_SLEEP"); time.sleep(8)
     report(media()[0] == 3, "keeps playing with the screen off", str(media()))
     shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); time.sleep(1)
+
+
+def app_file(name):
+    import json
+    try:
+        return json.loads(shell(f"cat /data/data/{PKG}/files/{name}"))
+    except Exception:
+        return {}
+
+
+def counting():
+    """Opening the app or tapping past songs is no play; half a minute of listening is one."""
+    total = lambda: sum(app_file("library.json").get("plays", {}).values())
+    a = total()
+    shell(f"am force-stop {PKG}"); start(); time.sleep(3)
+    play("قمرين"); time.sleep(3)
+    shell("input keyevent KEYCODE_MEDIA_NEXT"); time.sleep(5)
+    b = total()
+    report(b == a, "opening the app and skipping don't count as plays", f"{a} -> {b}")
+    time.sleep(32)
+    c = total()
+    report(c == b + 1, "half a minute of listening is one play", f"{b} -> {c}")
+
+
+def hears_the_songs():
+    """The app listens to the library by itself: songs with a beat must come out livelier."""
+    wait(lambda: len(app_file("song_sense.json")) >= 26, 150, 5)
+    sense, meta = app_file("song_sense.json"), {}
+    import uuid, hashlib
+    def ident(name):                                      # Java's UUID.nameUUIDFromBytes
+        h = bytearray(hashlib.md5(name.encode()).digest()); h[6] = h[6] & 0x0F | 0x30; h[8] = h[8] & 0x3F | 0x80
+        return str(uuid.UUID(bytes=bytes(h)))
+    n, beat, soft, speeds = 0, [], [], []
+    for artist, titles in SONGS:
+        for t in titles:
+            n += 1
+            v = sense.get(ident(f"{artist} - {t}.mp3"), "")
+            if not v:
+                continue
+            v = [float(x) for x in v.split(",")]
+            (beat if n % 2 else soft).append(v[1])
+            if n % 2: speeds.append((100 + n, int(v[0])))
+    note("energy with a beat / soft", f"{beat} / {soft}")
+    note("speed made / heard", speeds)
+    report(bool(beat) and bool(soft) and min(beat) > max(soft), "tells lively songs from calm ones", f"{len(sense)} songs heard")
+    ok = sum(abs(a - b) <= 2 or abs(a / 2 - b) <= 2 for a, b in speeds)
+    report(speeds and ok >= len(speeds) * 0.8, "hears the speed of a song", f"{ok} of {len(speeds)}")
 
 
 def phone_call():
@@ -558,7 +609,7 @@ d.settings["wait_timeout"] = 3
 shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
 shell("logcat -G 8M; logcat -b all -c")
 
-STEPS = [first_run, load_songs, tabs, library_views, playback, phone_call, full_player, broken_songs, more_pages, ask,
+STEPS = [first_run, load_songs, tabs, library_views, playback, counting, hears_the_songs, phone_call, full_player, broken_songs, more_pages, ask,
          settings, search_online, rotate, big_text, small_phone, offline, killed, lambda: speed("24 songs"), idle_battery, big_library, random_taps]
 for s in STEPS:
     step("speed" if s.__name__ == "<lambda>" else s.__name__, s)
