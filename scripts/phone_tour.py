@@ -86,7 +86,9 @@ def crashed(where):
         for l in ev[seen_crashes:]:
             report(False, f"crash or freeze: {where}", l.split("am_", 1)[-1][:400])
         seen_crashes = len(ev)
-        time.sleep(1)
+        time.sleep(4)
+        # where the main thread was stuck: the phone's own record of the freeze
+        print(shell("f=$(ls -t /data/anr/* 2>/dev/null | head -1); [ -n \"$f\" ] && grep -A45 '\"main\" prio' \"$f\" | cut -c1-170"))
         tap_system()
         return True
     return False
@@ -154,12 +156,18 @@ def nav(tab):
     for w in words(tab):
         for q in (dict(text=w), dict(description=w)):
             for e in d(packageName=PKG, **q):
-                y = e.info["bounds"]["top"]
+                try:
+                    y = e.info["bounds"]["top"]
+                except Exception:          # gone between the look and the question
+                    continue
                 if best is None or y > best[0]:
                     best = (y, e)
     if best is None or best[0] < d.window_size()[1] * 0.75:
         return False
-    best[1].click()
+    try:
+        best[1].click()
+    except Exception:
+        return False
     time.sleep(1.5)
     return True
 
@@ -540,6 +548,12 @@ def idle_battery():
     start(); time.sleep(5)
     a = ticks(); time.sleep(15); b = ticks()
     note("processor time with the home page open and nothing touched", f"{(b - a) / 100 / 15 * 100:.1f}% of one core")
+    time.sleep(45)      # the online part of the page has settled by now
+    shell(f"dumpsys gfxinfo {PKG} reset")
+    a = ticks(); time.sleep(15); b = ticks()
+    drawn = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {PKG}"))
+    note("the same a minute later", f"{(b - a) / 100 / 15 * 100:.1f}% of one core, {drawn.group(1) if drawn else '?'} pictures drawn in 15 s")
+    print(shell(f"top -H -b -n 1 -p {pid()} | head -16"))
 
 
 def big_library():
@@ -560,9 +574,10 @@ def random_taps():
     shell("logcat -b crash -c")
     for seed in (7, 42, 2026):
         start()
-        out = shell(f"monkey -p {PKG} -s {seed} --throttle 90 --pct-touch 55 --pct-motion 20 --pct-nav 8 --pct-majornav 7 --pct-appswitch 4 --pct-syskeys 0 --pct-anyevent 0 --pct-trackball 0 "
+        out = shell(f"monkey -p {PKG} -s {seed} --throttle 90 --pct-touch 55 --pct-motion 20 --pct-nav 8 --pct-majornav 7 --pct-appswitch 4 --pct-syskeys 0 --pct-anyevent 0 --pct-trackball 0 --pct-flip 0 "
                     f"--pct-rotation 2 --pct-pinchzoom 4 --ignore-crashes --ignore-timeouts --ignore-security-exceptions 3500", timeout=600)
-        note(f"random taps {seed}", out.strip().splitlines()[-1:] )
+        lines = out.strip().splitlines()
+        note(f"random taps {seed}", lines[:3] + ["..."] + lines[-2:])
         crashed(f"random taps {seed}")
         d.set_orientation("natural")
     shell("svc wifi enable; svc data enable")

@@ -43,6 +43,10 @@ object DupMatch {
     private val MARKS = Regex("\\p{Mn}+")
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val SPACES = Regex("\\s+")
+    private val TOPIC = Regex("(?i)\\s*-\\s*topic$")
+    private val VEVO = Regex("(?i)vevo$")
+    private val SINGERS = Regex("\\s(?:feat|ft|featuring|x|and|with|و|مع)\\s|,|&|/|\\+")
+    private val SPED = Regex("(?i)sped\\s*up")
 
     /** Lowercase, no diacritics or harakat, one form per Arabic letter, single spaces. */
     fun normalize(text: String): String {
@@ -128,16 +132,16 @@ object DupMatch {
     )
 
     fun isWeakArtist(artist: String): Boolean {
-        val n = normalize(artist.replace(Regex("(?i)\\s*-\\s*topic$"), ""))
+        val n = normalize(artist.replace(TOPIC, ""))
         return n in GENERIC_ARTISTS || CHANNEL_WORDS.containsMatchIn(n)
     }
 
     private fun cleanArtist(a: String): String =
-        a.replace(Regex("(?i)\\s*-\\s*topic$"), "").replace(Regex("(?i)vevo$"), "").trim()
+        a.replace(TOPIC, "").replace(VEVO, "").trim()
 
     private fun splitArtists(a: String): List<String> =
         normalize(cleanArtist(a))
-            .split(Regex("\\s(?:feat|ft|featuring|x|and|with|و|مع)\\s|,|&|/|\\+"))
+            .split(SINGERS)
             .map { it.trim() }.filter { it.isNotBlank() }
 
     private fun artistKeySet(artist: String): Set<String> {
@@ -169,7 +173,7 @@ object DupMatch {
 
         // version markers anywhere (brackets included) before brackets are dropped
         val versions = normalize(title).split(' ').mapNotNull { VERSIONS[it] }.toMutableSet()
-        if (Regex("(?i)sped\\s*up").containsMatchIn(title)) versions.add("speed")
+        if (SPED.containsMatchIn(title)) versions.add("speed")
         title = BRACKETS.replace(title, " ")
         title = FEAT.replace(title, " ")
 

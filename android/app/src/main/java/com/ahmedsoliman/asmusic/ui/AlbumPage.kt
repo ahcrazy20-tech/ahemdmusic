@@ -96,7 +96,7 @@ fun AlbumPage(app: AsMusicApp, album: Catalog.Album, onClose: () -> Unit) {
     val rel = album.release
     var tracks by remember(rel.id) { mutableStateOf<List<Catalog.Track>?>(null) }
     val songs by app.library.songs.collectAsState()
-    val owned = remember(songs) { ForYou.Owned(app.library) }
+    val owned = rememberOwned(app, songs)
     val note by AlbumPageStore.note.collectAsState()
     val status by AlbumStore.status.collectAsState()
 

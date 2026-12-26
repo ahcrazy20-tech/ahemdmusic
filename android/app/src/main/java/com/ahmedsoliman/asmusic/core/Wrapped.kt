@@ -96,8 +96,8 @@ object Wrapped {
             return "$t…"
         }
         var y = 150f
-        c.drawText("TARAB WRAPPED", 80f, y, p(44f, true, 220)); y += 70
-        c.drawText(s.period.label, 80f, y, p(40f, false, 190)); y += 60
+        c.drawText(tr("TARAB WRAPPED"), 80f, y, p(44f, true, 220)); y += 70
+        c.drawText(tr(s.period.label), 80f, y, p(40f, false, 190)); y += 60
 
         // cover of the most played song
         val cover = s.topSongId?.let { id -> runCatching { BitmapFactory.decodeFile(Artwork.file(id).absolutePath) }.getOrNull() }
@@ -115,15 +115,15 @@ object Wrapped {
         }
         val tx = if (cover != null) box.left + 520 else box.left + 50
         val tw = box.right - tx - 40
-        c.drawText("Top song", tx, box.top + 110, p(36f, false, 200))
+        c.drawText(tr("Top song"), tx, box.top + 110, p(36f, false, 200))
         s.topSongs.firstOrNull()?.let { (t, a, n) ->
             c.drawText(fit(t, p(54f, true), tw), tx, box.top + 190, p(54f, true))
             c.drawText(fit(a, p(40f), tw), tx, box.top + 250, p(40f, false, 220))
-            c.drawText("$n plays", tx, box.top + 320, p(36f, false, 200))
+            c.drawText(tr("$n plays"), tx, box.top + 320, p(36f, false, 200))
         }
         y = box.bottom + 110
 
-        c.drawText("Top artists", 80f, y, p(40f, true, 210)); y += 20
+        c.drawText(tr("Top artists"), 80f, y, p(40f, true, 210)); y += 20
         s.topArtists.forEachIndexed { i, (a, n) ->
             y += 78
             c.drawText("${i + 1}", 80f, y, p(56f, true, 160))
@@ -136,11 +136,11 @@ object Wrapped {
         stats.forEachIndexed { i, (v, l) ->
             val x = 80f + i * 320f
             c.drawText(v, x, y, p(72f, true))
-            c.drawText(l, x, y + 52, p(34f, false, 200))
+            c.drawText(tr(l), x, y + 52, p(34f, false, 200))
         }
         y += 170
-        c.drawText("Listening style", 80f, y, p(36f, false, 200)); y += 72
-        c.drawText(s.personality, 80f, y, p(64f, true))
+        c.drawText(tr("Listening style"), 80f, y, p(36f, false, 200)); y += 72
+        c.drawText(tr(s.personality), 80f, y, p(64f, true))
         c.drawText("Made with Tarab · by A.SOLIMAN", 80f, h - 90f, p(32f, false, 170))
         return bmp
     }

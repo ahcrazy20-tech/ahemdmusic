@@ -246,7 +246,12 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 if (view == 1) item {
-                    val unknown = songs.count { com.ahmedsoliman.asmusic.core.TagFixer.suspicious(it.artist, it.title) }
+                    var unknown by remember { mutableStateOf(0) }
+                    LaunchedEffect(songs) {
+                        unknown = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            songs.count { com.ahmedsoliman.asmusic.core.TagFixer.suspicious(it.artist, it.title) }
+                        }
+                    }
                     androidx.compose.material3.Surface(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -295,7 +300,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                     ) {
                         SongArt(song = list.first(), size = 52, rounded = if (view == 1) 26 else 10)
                         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            RawText(name, maxLines = 1, fontWeight = FontWeight.SemiBold,
+                            RawText(if (name == "No genre" || name == com.ahmedsoliman.asmusic.core.Albums.SINGLES) com.ahmedsoliman.asmusic.core.tr(name) else name, maxLines = 1, fontWeight = FontWeight.SemiBold,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(
                                 "${list.size} song${if (list.size == 1) "" else "s"}",

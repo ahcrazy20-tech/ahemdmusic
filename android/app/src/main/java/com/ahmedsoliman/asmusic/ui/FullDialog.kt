@@ -2,8 +2,11 @@ package com.ahmedsoliman.asmusic.ui
 
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -22,11 +25,17 @@ fun FullDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !edge)
     ) {
-        if (edge) {
-            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-            SideEffect { window?.let { coverScreen(it) } }
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.let {
+                if (edge) coverScreen(it)
+                // the keyboard makes room below; left to itself the phone pushed the whole page
+                // up as well, and the title and the last answers went off the top
+                @Suppress("DEPRECATION")
+                it.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
         }
-        content()
+        Box(Modifier.imePadding(), propagateMinConstraints = true) { content() }
     }
 }
 

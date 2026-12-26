@@ -180,6 +180,10 @@ ElGrandeToto|الغراندي طوطو|El Grande Toto|MAG|rap
         m
     }
 
+    /** How a singer's name is shown: in Arabic for the ones we know when the app speaks Arabic. */
+    fun shown(name: String): String =
+        if (!Tr.arabic) name else byKey[key(name)]?.ar ?: name
+
     /** The entry for any spelling of the name, or null. */
     fun find(name: String): Entry? {
         val k = key(name)

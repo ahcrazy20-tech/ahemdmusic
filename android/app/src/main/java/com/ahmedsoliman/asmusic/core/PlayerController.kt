@@ -237,6 +237,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 pokeTicker()                    // a new song may start with a fade-in
+                shareCover(mediaItem?.mediaMetadata?.artworkUri)
                 // how the previous song ended (finished, partly heard or skipped) feeds the taste model
                 closeListen(
                     endedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -1231,8 +1232,16 @@ class PlayerController(private val ctx: Context, private val library: Library, p
      */
     private fun coverUri(s: Song): Uri? {
         val f = Artwork.file(s.id)
-        if (f.exists()) return Uri.fromFile(f)
+        // a content:// address: the lock screen runs outside the app and can't open its files
+        if (f.exists()) return Uri.Builder().scheme("content").authority("${ctx.packageName}.art").appendPath("art").appendPath(f.name).build()
         return s.artworkUrl?.let { Uri.parse(it) }
+    }
+
+    /** Lets the lock screen and the car read the cover of the song that is on. */
+    private fun shareCover(uri: Uri?) {
+        if (uri?.scheme != "content") return
+        for (pkg in listOf("com.android.systemui", "com.google.android.projection.gearhead", "com.android.bluetooth"))
+            runCatching { ctx.grantUriPermission(pkg, uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     private fun itemFor(s: Song): MediaItem {

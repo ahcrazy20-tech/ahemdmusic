@@ -59,6 +59,11 @@ object AppControl {
                 if (f.isEmpty()) Step("No favourites yet") else { p.play(f.shuffled(), 0); Step("Playing your favourites") }
             }
             "play_sound" -> playSound(app, a.value)
+            "count_songs" -> {
+                val all = lib.songs.value
+                if (a.artist.isBlank()) Step("You have ${all.size} songs on this phone")
+                else Step("You have ${AgentTools.bySinger(all, a.artist).size} songs by ${ArabArtists.shown(a.artist)}")
+            }
             "play_playlist" -> withList(lib, a.list) { pl ->
                 val songs = lib.songsOf(pl)
                 if (songs.isEmpty()) Step("\"${pl.name}\" is empty") else { p.play(songs, 0); Step("Playing the playlist \"${pl.name}\"") }

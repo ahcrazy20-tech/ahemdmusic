@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -361,13 +362,13 @@ fun SettingsScreen(app: AsMusicApp) {
         SizeSettings(app)
         SectionHeader("Accent colour")
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AsThemes.forEachIndexed { i, t ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clickable { app.prefs.setAccent(i) }
+                    modifier = Modifier.width(72.dp).clickable { app.prefs.setAccent(i) }
                 ) {
                     Box(
                         modifier = Modifier
@@ -386,6 +387,7 @@ fun SettingsScreen(app: AsMusicApp) {
                     )
                     Text(
                         t.name,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (accent == i) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -909,7 +911,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "GET {base}/extract?v={id} -> {\"url\":\"…\",\"ext\":\"m4a\"} — same contract as CustomExtractor.swift.",
+                "GET {base}/extract?v={id} -> {\"url\":\"…\",\"ext\":\"m4a\"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

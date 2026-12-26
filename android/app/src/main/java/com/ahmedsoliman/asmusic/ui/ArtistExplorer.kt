@@ -116,6 +116,18 @@ internal fun downloadArtistsStarter(
     }
 }
 
+/** "Do I have it?" for a page. It reads the whole library, so it is built off the main thread; until then the answer is no. */
+internal class OwnedCheck(private val o: ForYou.Owned?) {
+    fun has(title: String, artist: String) = o?.has(title, artist) == true
+}
+
+@Composable
+internal fun rememberOwned(app: AsMusicApp, key: Any?): OwnedCheck {
+    var now by remember { mutableStateOf(OwnedCheck(null)) }
+    LaunchedEffect(key) { now = withContext(Dispatchers.Default) { OwnedCheck(ForYou.Owned(app.library)) } }
+    return now
+}
+
 /** Library + live queue + hidden songs, as one "do I have it" check. Blocking. */
 internal fun ownedNow(app: AsMusicApp): ForYou.Owned {
     val live = app.downloads.tasks.value.filter { it.state != DlState.FAILED && it.state != DlState.CANCELLED }
@@ -269,7 +281,7 @@ private fun ArtistRow(
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RawText(
-                    c.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    com.ahmedsoliman.asmusic.core.ArabArtists.shown(c.name), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -363,7 +375,7 @@ fun ArtistSuggestionsRow(app: AsMusicApp, onNote: (String) -> Unit) {
                     }
                 }
                 RawText(
-                    c.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    com.ahmedsoliman.asmusic.core.ArabArtists.shown(c.name), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 4.dp)
                 )

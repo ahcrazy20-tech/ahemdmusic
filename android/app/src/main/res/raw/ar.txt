@@ -1530,3 +1530,38 @@ Playing songs at a running pace|شغلتلك أغاني على سرعة الجر
 Playing your lively songs|شغلتلك أغانيك الحماسية
 Playing your calm songs|شغلتلك أغانيك الهادية
 Next: {} of your songs that sound like "{}"|اللي جاي: {} من أغانيك شبه "{}"
+Egyptian|مصري
+Gulf|خليجي
+Levantine|شامي
+Iraqi|عراقي
+Maghreb|مغاربي
+Classics|كلاسيك
+Shaabi|شعبي
+Mahraganat|مهرجانات
+Rap|راب
+Indie|إندي
+International|أجنبي
+working|شغال
+dead|واقف
+Default|الأساسية
+Mono|أبيض وأسود
+Singles (no album tag)|أغاني من غير ألبوم
+Last 30 days|آخر 30 يوم
+This year|السنة دي
+All time|من البداية
+Songs or singers…|أغاني أو مطربين…
+Or ask in your own words: "play something calm".|أو اطلب بكلامك: "شغل حاجة هادية".
+You have {} songs on this phone|عندك {} أغنية على الموبايل
+You have {} songs by {}|عندك {} أغنية لـ {}
+TARAB WRAPPED|ملخص طرب
+Top song|أكتر أغنية
+minutes|دقيقة
+plays|مرة
+artists|مطرب
+Listening style|طريقة سمعك
+Night owl|سهران
+Early riser|بتاع الصبح
+Explorer|مستكشف
+True fan|معجب مخلص
+All-day listener|سمّيع طول اليوم
+Just getting started|لسه في البداية

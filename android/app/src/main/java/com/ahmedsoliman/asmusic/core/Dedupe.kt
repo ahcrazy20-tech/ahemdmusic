@@ -16,14 +16,18 @@ import java.io.File
  */
 object Dedupe {
 
+    // kept ready: these run for every song in the library, sometimes while a page is drawn
+    private val MARKS = Regex("[\\u064B-\\u065F\\u0670\\u0640]")   // harakat + tatweel
+    private val ALEFS = Regex("[أإآٱ]")
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+
     /** Arabic-aware normalisation: diacritics, tatweel, alef/ya/ta-marbuta variants. */
     fun normalize(text: String): String {
         var t = text.lowercase()
-        t = t.replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")   // harakat + tatweel
-        t = t.replace(Regex("[أإآٱ]"), "ا")
+        t = t.replace(MARKS, "")
+        t = t.replace(ALEFS, "ا")
         t = t.replace('ى', 'ي').replace('ة', 'ه').replace('ؤ', 'و').replace('ئ', 'ي')
-        t = t.replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-        return t.trim().replace(Regex("\\s+"), " ")
+        return t.replace(NON_WORD, " ").trim()
     }
 
     /** The identity of a song, independent of junk words and source. */

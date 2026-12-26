@@ -240,9 +240,16 @@ fun SectionHeader(text: String) {
 }
 
 
-/** Three dancing bars: marks the song that is playing. */
+/** Three bars that mark the current song: they dance while it plays and stand still while it is paused. */
 @Composable
 fun MiniBars(modifier: Modifier = Modifier, color: Color = Color.White) {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.ahmedsoliman.asmusic.AsMusicApp
+    val playing = app?.player?.isPlaying?.collectAsState()?.value ?: true
+    if (!playing) {
+        // an endless animation redraws the page 60 times a second for nothing
+        androidx.compose.foundation.Canvas(modifier) { listOf(0.45f, 0.8f, 0.6f).forEachIndexed { i, h -> miniBar(i, h, color) } }
+        return
+    }
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "mb")
     val hs = (0 until 3).map { i ->
         t.animateFloat(
@@ -254,16 +261,18 @@ fun MiniBars(modifier: Modifier = Modifier, color: Color = Color.White) {
         )
     }
     androidx.compose.foundation.Canvas(modifier) {
-        val w = size.width / 5
-        hs.forEachIndexed { i, h ->
-            val bh = size.height * h.value
-            drawRoundRect(
-                color, topLeft = androidx.compose.ui.geometry.Offset(w * (i * 2), size.height - bh),
-                size = androidx.compose.ui.geometry.Size(w, bh),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2, w / 2)
-            )
-        }
+        hs.forEachIndexed { i, h -> miniBar(i, h.value, color) }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.miniBar(i: Int, h: Float, color: Color) {
+    val w = size.width / 5
+    val bh = size.height * h
+    drawRoundRect(
+        color, topLeft = androidx.compose.ui.geometry.Offset(w * (i * 2), size.height - bh),
+        size = androidx.compose.ui.geometry.Size(w, bh),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2, w / 2)
+    )
 }
 
 /**

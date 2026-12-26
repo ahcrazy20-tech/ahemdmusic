@@ -224,11 +224,13 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
                             Text(
                                 "Sleep timer on · music stops in $sleepLeft min",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                // with big letters the sentence wraps and the button keeps its line
+                                modifier = Modifier.weight(1f).padding(end = 10.dp)
                             )
-                            Spacer(Modifier.weight(1f))
                             Text(
                                 "TAP TO CANCEL",
+                                maxLines = 1,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary

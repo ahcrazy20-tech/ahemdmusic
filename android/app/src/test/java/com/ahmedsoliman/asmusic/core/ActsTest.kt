@@ -144,4 +144,21 @@ class ActsTest {
         assertEquals(Act("queue_save", list = "سهره"), Acts.local("احفظ الطابور في قايمة اسمها سهرة"))
         assertEquals(Act("queue_save"), Acts.local("احفظ الطابور"))
     }
+
+    @Test fun countsSongs() {
+        fun l(s: String) = Acts.local(s)
+        assertEquals(Act("count_songs"), l("كم اغنية عندي"))
+        assertEquals(Act("count_songs"), l("عندي كام أغنية؟"))
+        assertEquals(Act("count_songs"), l("how many songs do I have"))
+        assertEquals(Act("count_songs", artist = "عمرو دياب"), l("عندي كام اغنية لعمرو دياب"))
+        assertEquals(Act("count_songs", artist = "عمرو دياب"), l("كم اغنية لعمرو دياب عندي"))
+        assertEquals(null, l("كام سنة عمرو دياب"))
+    }
+
+    @Test fun singersOfAPlaylist() {
+        assertEquals(listOf("عمرو دياب"), ListPick.asked("لعمرو دياب"))
+        assertEquals(listOf("عمرو دياب"), ListPick.asked("اغاني عمرو دياب"))
+        assertEquals(listOf("عمرو دياب", "تامر حسني"), ListPick.asked("لعمرو دياب وتامر حسني"))
+        assertEquals(listOf("Wegz"), ListPick.asked("songs by Wegz"))
+    }
 }

@@ -39,6 +39,11 @@ object TitleDoctor {
         "توزيع", "بدون حقوق", "نسخة اصلية", "جديد", "حصري"
     )
 
+    /** Longest first, each with its pattern ready: this runs for every song in the library. */
+    private val JUNK_RX = JUNK.sortedByDescending { it.length }
+        .map { it to Regex("(?i)(?<![\\p{L}])${Regex.escape(it)}(?![\\p{L}])") }
+
+    private val DASH = Regex("^\\s*(.{2,40}?)\\s+[-–]\\s+(.{2,})$")
     private val BRACKETS = Regex("[\\[(（【]([^\\])）】]*)[\\])）】]")
     private val SEPARATORS = Regex("\\s*[|•·–—]\\s*")
     private val MULTISPACE = Regex("\\s{2,}")
@@ -68,12 +73,10 @@ object TitleDoctor {
         }
 
         // strip bare junk words left over
-        JUNK.sortedByDescending { it.length }.forEach { j ->
-            title = Regex("(?i)(?<![\\p{L}])${Regex.escape(j)}(?![\\p{L}])").replace(title, " ")
-        }
+        for ((j, rx) in JUNK_RX) if (title.contains(j, ignoreCase = true)) title = rx.replace(title, " ")
 
         // "Artist - Title" inside the title itself
-        val dash = Regex("^\\s*(.{2,40}?)\\s+[-–]\\s+(.{2,})$").find(title.trim())
+        val dash = DASH.find(title.trim())
         if (dash != null) {
             val left = dash.groupValues[1].trim()
             val right = dash.groupValues[2].trim()
@@ -86,7 +89,7 @@ object TitleDoctor {
         }
 
         // the artist repeated at the end of the title
-        if (artist.isNotBlank()) {
+        if (artist.isNotBlank() && title.trimEnd().endsWith(artist, ignoreCase = true)) {
             title = Regex("(?i)\\s*[-–|]?\\s*${Regex.escape(artist)}\\s*$").replace(title, "")
         }
 
