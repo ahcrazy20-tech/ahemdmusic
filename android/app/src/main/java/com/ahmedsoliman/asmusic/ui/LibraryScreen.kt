@@ -594,6 +594,18 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 SheetTile(AsIcons.Heart, if (fav) "Loved" else "Love", on = fav) { app.library.toggleFavorite(song) }
                 SheetTile(AsIcons.Playlist, "Playlist") { addingTo = song; close() }
             }
+            SheetItem(AsIcons.Equalizer, "Sounds like this", "Your own songs with the same feel, works offline") {
+                val s = song
+                scope.launch {
+                    val like = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.ahmedsoliman.asmusic.core.SongSense.learnOne(s)
+                        com.ahmedsoliman.asmusic.core.Smart.soundsLike(s, app.library)
+                    }
+                    if (like.isEmpty()) android.widget.Toast.makeText(app, com.ahmedsoliman.asmusic.core.tr(com.ahmedsoliman.asmusic.core.SongSense.wait(app)), android.widget.Toast.LENGTH_LONG).show()
+                    else app.player.playAfterThis(s, like)
+                }
+                close()
+            }
             SheetItem(AsIcons.Radio, "Play similar songs", "Online radio that keeps going") {
                 close()
                 startRadio(app, scope, "${song.artist} ${song.title}") { smartNote = it }

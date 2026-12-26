@@ -25,6 +25,18 @@ class ActsTest {
         assertEquals(Act("karaoke"), l("شيل صوت المطرب"))
     }
 
+    @Test fun `songs by how they sound`() {
+        assertEquals(Act("play_sound", value = "calm"), l("شغل حاجة هادية"))
+        assertEquals(Act("play_sound", value = "calm"), l("شغّل لي أغاني رايقة"))
+        assertEquals(Act("play_sound", value = "lively"), l("هات حاجة فرفشة"))
+        assertEquals(Act("play_sound", value = "run"), l("شغل أغاني للجري"))
+        assertEquals(Act("play_sound", value = "like"), l("شغل حاجة من عندي زي دي"))
+        assertEquals(Act("play_sound", value = "lively"), l("play something upbeat"))
+        // these may be names of songs, so they are not settled here
+        assertNull(l("شغل هادي"))
+        assertNull(l("play calm"))
+    }
+
     @Test fun `lists, favourites, singers`() {
         assertEquals(Act("like"), l("ضيفها في المفضلة"))
         assertEquals(Act("like", on = false), l("شيلها من المفضلة"))
@@ -61,7 +73,7 @@ class ActsTest {
     }
 
     @Test fun `songs and questions are not orders`() {
-        for (s in listOf("شغل عمرو دياب", "تملي معاك", "افتح قلبك", "حمل تملي معاك", "مين أحسن مطرب؟", "play stop crying your heart out", "وقف الزمن يا حبيبي شوية", "شغل حاجة هادية"))
+        for (s in listOf("شغل عمرو دياب", "تملي معاك", "افتح قلبك", "حمل تملي معاك", "مين أحسن مطرب؟", "play stop crying your heart out", "وقف الزمن يا حبيبي شوية", "شغل حاجة حزينة"))
             assertNull(s, l(s))
     }
 

@@ -251,7 +251,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 // play/pause. The flow watcher below also catches it; this is belt and braces.
                 com.ahmedsoliman.asmusic.widget.AsWidget.refreshAsync(ctx)
                 song?.let { s ->
-                    if (!s.id.startsWith("stream:")) library.notePlayed(s)
+                    // on the TV the phone can't hear how long it plays, so the song itself counts
+                    if (casting && !s.id.startsWith("stream:")) library.notePlayed(s)
                     // Reading ID3 ReplayGain tags opens the file and scans up to 512 KB —
                     // never on the UI thread. Volume snaps in when it is ready.
                     trackVolume = 1f
@@ -272,6 +273,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 if (!_streaming.value) {
                     // a broken or deleted file used to stop the whole queue; skip it instead
                     // (bounded, so a folder of bad files can't loop forever)
+                    say("This file can't be played: ${_current.value?.title.orEmpty()}")
+                    // paused (the app just opened on its last song): don't burst into the next one
+                    if (!player.playWhenReady) return
                     if (PlaybackRules.skipBrokenLocal(++localErrors, player.hasNextMediaItem())) {
                         player.seekToNextMediaItem()
                         player.prepare()
@@ -284,10 +288,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 // this phone's own link was refused: let the servers answer the retry
                 if (streamBackend == StreamPick.DEVICE) BackendHealth.park(StreamPick.DEVICE, 10 * 60)
                 if (streamAttempt == 0) startStream(r, attempt = 1)
-                else if (!streamNext(1)) {
-                    _buffering.value = "Could not play that track"
-                    scope.launch { delay(2500); _buffering.value = null }
-                }
+                else if (!streamNext(1)) say("Could not play that track")
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -296,6 +297,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 if (state == Player.STATE_ENDED && _streaming.value && !blendWaiting) streamNext(1)
                 if (state == Player.STATE_READY) {
                     localErrors = 0
+                    if (_streaming.value) streamFails = 0
                     _duration.value = player.duration.coerceAtLeast(0L)
                     attachEffects()
                 }
@@ -330,12 +332,17 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     if (listenSong != null && listenSong?.id == _current.value?.id) {
                         listenMs += heardMs
                         if (d > 0) listenDur = d
+                        countPlay()
                     }
                     applyVolumeCurve()
                     planMix()
                     resyncCurrent()
                     val now = System.currentTimeMillis()
-                    if (PlaybackRules.shouldSaveSession(now, lastSaved)) { lastSaved = now; saveSession() }
+                    if (PlaybackRules.shouldSaveSession(now, lastSaved)) {
+                        lastSaved = now
+                        saveSession()
+                        if (playCounted) listenSong?.let { PlayHistory.heard(it.id, listenMs, save = false) }
+                    }
                     if (_streaming.value && keepCountedToken != listenToken && _position.value >= AutoKeep.MIN_LISTEN_MS) countListen()
                     // widgets can't be seen with the screen off: don't redraw them
                     if (screenOn()) runCatching {
@@ -797,6 +804,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         radioSession.clear()
         sessionMuted.clear()
         reseed = null
+        ++station
+        streamFails = 0
         _streamQueue.value = results
         streamIndex = index.coerceIn(0, results.lastIndex)
         if (casting) {
@@ -809,6 +818,28 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }
         startStream(results[streamIndex])
     }
+
+    /** Online songs in a row that no server had. */
+    private var streamFails = 0
+
+    /** An online song still being looked up must not barge in on what was chosen after it. */
+    private fun dropStreamJob() {
+        ++streamGen
+        ++station
+        streamJob?.cancel()
+        _buffering.value = null
+    }
+
+    /** One line above the tab bar for a moment. */
+    private fun say(text: String) {
+        _buffering.value = text
+        scope.launch { delay(3500); if (_buffering.value == text) _buffering.value = null }
+    }
+
+    private fun connected(): Boolean = runCatching {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(true)
 
     private var streamAttempt = 0
     /** The engine that supplied the song now streaming. */
@@ -841,10 +872,26 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         listenSong = song
         listenMs = 0L
         listenDur = 0L
+        playCounted = false
+    }
+
+    private var playCounted = false
+
+    /** Counts the play once enough of the song was heard ([PlaybackRules.countsAsPlay]), online songs too. */
+    private fun countPlay() {
+        val s = listenSong ?: return
+        if (playCounted || !PlaybackRules.countsAsPlay(listenMs, listenDur)) return
+        playCounted = true
+        if (!s.id.startsWith("stream:")) library.notePlayed(s, listenMs)
+        // songs only: no radio stations, recitations or podcast episodes among the "top singers"
+        else if (currentStreamResult?.directUrl.let { it == null || it.startsWith("sc://") }) PlayHistory.note(s, listenMs)
+        else playCounted = false
     }
 
     private fun closeListen(endedNaturally: Boolean) {
         val s = listenSong ?: return
+        countPlay()
+        if (playCounted) PlayHistory.heard(s.id, listenMs, save = true)
         listenSong = null
         val l = runCatching { TasteStore.record(s.title, s.artist, listenMs, listenDur, endedNaturally) }.getOrNull() ?: return
         if (l.outcome == TasteModel.Outcome.SKIP) CrashLog.note("taste: skipped \"${s.title}\" after ${listenMs / 1000}s")
@@ -901,7 +948,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }.onFailure { CrashLog.note("auto-keep failed: ${it.message}") }
     }
 
-    private fun startStream(result: SearchResult, attempt: Int = 0, startAtMs: Long = 0L, autoPlay: Boolean = true) {
+    private fun startStream(result: SearchResult, attempt: Int = 0, startAtMs: Long = 0L, autoPlay: Boolean = true, byItself: Boolean = false) {
         _streaming.value = true
         if (casting) { currentStreamResult = result; cast?.reload(0L, true); return }
         if (attempt == 0) listenToken++
@@ -925,6 +972,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             }
             if (gen != streamGen) return@launch          // the user moved on
             if (resolved == null) {
+                // the station goes on without the one song nobody has; it used to go silent here
+                if (PlaybackRules.skipDeadStream(++streamFails, byItself || attempt > 0, connected()) &&
+                    _streamQueue.value.size > 1 && _repeat.value != RepeatMode.ONE
+                ) {
+                    CrashLog.note("stream: no server has \"${result.title}\", moving on ($streamFails)")
+                    _buffering.value = null
+                    if (streamNext(1)) return@launch
+                }
                 _buffering.value = "No server answered — check your connection, tap the song to retry or ↓ to download"
                 delay(5000)
                 if (gen == streamGen) _buffering.value = null
@@ -977,6 +1032,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun setRadioMode(on: Boolean) { _radioMode.value = on }
 
     private var extending = false
+    /** Changes with every new station, so songs found for the last one never land in this one. */
+    private var station = 0
 
     /** The AI picks what fits your taste; plain search is the safety net. */
     var aiForRadio: AiCore? = null
@@ -989,6 +1046,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val seed = reseed ?: currentStreamResult
         reseed = null
         val muted = sessionMuted.toSet()
+        val forStation = station
         scope.launch {
             val more = withContext(Dispatchers.IO) {
                 val owned = runCatching { ForYou.Owned(library) }.getOrNull()
@@ -1018,7 +1076,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                         }.getOrDefault(found)
                     }
             }
-            if (more.isNotEmpty()) {
+            if (more.isNotEmpty() && forStation == station) {
                 // endless radio must not grow the queue (and memory) without bound
                 var merged = _streamQueue.value + more
                 if (merged.size > 200) {
@@ -1047,14 +1105,15 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             PlaybackRules.Step.Stop -> return false
             is PlaybackRules.Step.WaitForRadio -> {
                 // the extension is still loading — wait briefly, then try once more
+                val gen = streamGen
                 scope.launch {
                     delay(2500)
                     val q2 = _streamQueue.value
-                    if (d.index in q2.indices) { streamIndex = d.index; startStream(q2[d.index]) }
+                    if (gen == streamGen && d.index in q2.indices) { streamIndex = d.index; startStream(q2[d.index], byItself = true) }
                 }
                 return true
             }
-            is PlaybackRules.Step.Play -> { streamIndex = d.index; startStream(q[d.index]) }
+            is PlaybackRules.Step.Play -> { streamIndex = d.index; startStream(q[d.index], byItself = true) }
         }
         return true
     }
@@ -1093,20 +1152,38 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     // ------------------------------------------------------------- resume
 
+    private var savedOnline: List<SearchResult>? = null
     private val sessionPrefs = ctx.getSharedPreferences("asmusic_session", android.content.Context.MODE_PRIVATE)
 
     /**
      * Remembers the local queue, the track and the position, so the next launch opens
-     * where you stopped (paused, not playing). Streams aren't saved: their links expire.
+     * where you stopped (paused, not playing). An online queue is kept too, as names and
+     * ids: links expire, so the song is looked up again when you press play.
      */
     fun saveSession() = runCatching {
-        if (_streaming.value) return@runCatching
+        if (_streaming.value) {
+            val q = _streamQueue.value
+            val r = currentStreamResult ?: return@runCatching
+            if (player.mediaItemCount == 0) return@runCatching      // brought back, not started yet: nothing new
+            val live = player.duration <= 0 || player.currentMediaItem?.mediaId != streamIdOf(r)
+            sessionPrefs.edit().apply {
+                if (savedOnline !== q || !sessionPrefs.contains("online")) {
+                    putString("online", OnlineQueue.write(q, streamIndex))
+                    savedOnline = q
+                }
+                putString("online_now", OnlineQueue.key(r))
+                putLong("pos", if (live) 0L else player.currentPosition.coerceAtLeast(0L))
+            }.apply()
+            return@runCatching
+        }
+        savedOnline = null
         val q = _queue.value
         val cur = _current.value ?: return@runCatching
         if (q.isEmpty() || cur.id.startsWith("stream:")) return@runCatching
         sessionPrefs.edit()
             .putString("ids", q.joinToString("\n") { it.id })
             .putString("current", cur.id)
+            .remove("online").remove("online_now")
             .putLong("pos", player.currentPosition.coerceAtLeast(0L))
             .apply()
     }
@@ -1114,6 +1191,23 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Loads the saved session paused. Does nothing if something is already playing. */
     fun restoreSession() = runCatching {
         if (_current.value != null) return@runCatching
+        val online = OnlineQueue.read(sessionPrefs.getString("online", null))
+        if (online.isNotEmpty()) {
+            val now = sessionPrefs.getString("online_now", null)
+            streamIndex = online.indexOfFirst { OnlineQueue.key(it) == now }.coerceAtLeast(0)
+            val r = online[streamIndex]
+            val song = Song(id = streamIdOf(r), title = r.title, artist = r.artist, path = "", artworkUrl = r.thumbnail)
+            streamSongs[song.id] = song
+            _streaming.value = true
+            _streamQueue.value = online
+            currentStreamResult = r
+            _current.value = song
+            _position.value = sessionPrefs.getLong("pos", 0L)
+            _duration.value = r.durationSec * 1000L
+            Artwork.ensure(song)
+            CrashLog.note("restored online queue at ${r.title} · ${_position.value / 1000}s")
+            return@runCatching
+        }
         val ids = sessionPrefs.getString("ids", null)?.split('\n')?.filter { it.isNotBlank() } ?: return@runCatching
         val songs = ids.mapNotNull { library.song(it) }
         if (songs.isEmpty()) return@runCatching
@@ -1188,8 +1282,22 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (casting) cast?.insertNext(song)
     }
 
+    /** [song] goes on without a break when it is the one playing; [next] replaces what came after it. */
+    fun playAfterThis(song: Song, next: List<Song>) {
+        val here = player.currentMediaItem?.mediaId
+        if (_streaming.value || casting || here != song.id || player.mediaItemCount == 0) { play(listOf(song) + next, 0); return }
+        endMix()
+        val at = player.currentMediaItemIndex
+        if (at + 1 < player.mediaItemCount) player.removeMediaItems(at + 1, player.mediaItemCount)
+        if (at > 0) player.removeMediaItems(0, at)
+        player.addMediaItems(next.map(::itemFor))
+        _queue.value = listOf(song) + next
+        if (!player.isPlaying) toggle()
+    }
+
     fun play(songs: List<Song>, startIndex: Int) {
         endMix()
+        dropStreamJob()
         _streaming.value = false
         currentStreamResult = null
         _streamQueue.value = emptyList()
@@ -1203,7 +1311,6 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         player.prepare()
         player.playWhenReady = true
         _current.value = songs[startIndex.coerceIn(0, songs.lastIndex)]
-        library.notePlayed(songs[startIndex.coerceIn(0, songs.lastIndex)])
         if (casting) { player.playWhenReady = false; cast?.reload(0L, true); return }
         startPlaybackService()
     }
@@ -1223,9 +1330,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             play(all.shuffled(), 0)
             return
         }
-        runCatching { ensureMediaSession() }
-        player.play()
-        startPlaybackService()
+        toggle()
     }
 
     /** Pause whatever the state is, also while the phone is holding the sound back for a moment. */
@@ -1236,7 +1341,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun toggle() {
         pausedByInterruption = false
         if (casting) { cast?.toggle(); return }
-        if (player.isPlaying) player.pause() else {
+        if (player.isPlaying) player.pause()
+        else if (_streaming.value && player.mediaItemCount == 0) {
+            // an online queue from last time: find the song again and go on from the same second
+            if (streamJob?.isActive == true) return
+            ensureMediaSession()
+            currentStreamResult?.let { startStream(it, startAtMs = _position.value) }
+        } else {
             // after the idle release nothing is bound: without this the song played with
             // no notification and Android killed it a minute later
             ensureMediaSession()
@@ -1254,6 +1365,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         endMix()
         if (_streaming.value && streamNext(1)) return
         player.seekToNextMediaItem()
+        // after a damaged file the player rests, and moving on alone stays silent
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
     }
 
     fun previous() {
@@ -1468,8 +1581,12 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun stopAndClear() {
         if (casting) cast?.stopPlayback()
+        dropStreamJob()
         player.stop()
         player.clearMediaItems()
+        _streaming.value = false
+        currentStreamResult = null
+        _streamQueue.value = emptyList()
         _current.value = null
         _queue.value = emptyList()
     }

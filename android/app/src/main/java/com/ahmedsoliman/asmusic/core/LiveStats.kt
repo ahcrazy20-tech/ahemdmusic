@@ -31,7 +31,9 @@ object LiveStats {
         return d
     }
 
-    fun moodOf(title: String, artist: String, hour: Int): String {
+    fun moodOf(title: String, artist: String, hour: Int, sound: SoundSense.Mood? = null): String {
+        // what the song sounds like beats any word in its name
+        when (sound) { SoundSense.Mood.LIVELY -> return "Energy"; SoundSense.Mood.CALM -> return "Calm"; else -> {} }
         val t = "$title $artist".lowercase()
         return when {
             Smart.ENERGY.any { t.contains(it) } -> "Energy"
@@ -59,6 +61,7 @@ object LiveStats {
         for ((i, e) in recent.withIndex()) {
             val next = recent.getOrNull(i + 1)?.at ?: now
             val gap = (next - e.at).coerceAtLeast(0L)
+            if (e.ms > 0) { listened[i] = e.ms; continue }          // measured, no guessing
             val dur = durationOf(library, e.songId).takeIf { it > 0 } ?: 210_000L
             listened[i] = minOf(gap, dur, 15 * 60_000L)
         }
@@ -76,12 +79,13 @@ object LiveStats {
         val moods = HashMap<String, Long>()
         val artists = HashMap<String, Long>()
         val hours = IntArray(24)
+        val bySound = SongSense.moods()
         val cal = Calendar.getInstance()
         for ((i, e) in recent.withIndex()) {
             if (e.at < week0) continue
             cal.timeInMillis = e.at
             val h = cal.get(Calendar.HOUR_OF_DAY)
-            moods.merge(moodOf(e.title, e.artist, h), listened[i], Long::plus)
+            moods.merge(moodOf(e.title, e.artist, h, bySound[e.songId]), listened[i], Long::plus)
             if (e.artist.isNotBlank() && e.artist != TagFixer.UNKNOWN) artists.merge(e.artist, listened[i], Long::plus)
             hours[h] += (listened[i] / 60_000L).toInt()
         }

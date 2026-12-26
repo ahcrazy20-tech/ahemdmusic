@@ -28,6 +28,7 @@ object Acts {
         "play_playlist" to "list",
         "play_favourites" to "",
         "similar" to "play songs like the current one",
+        "play_sound" to "songs on the phone chosen by how they really sound: value calm|lively|run (a running pace)|like (sound like the current one)",
         "pause" to "", "resume" to "", "next" to "", "previous" to "", "restart" to "the song from its start",
         "repeat_part" to "one part over and over: value start (it starts here), end (it ends here) or off",
         "seek" to "n seconds from the start, or value=by with n seconds forward (negative = back)",
@@ -124,6 +125,7 @@ object Acts {
     private const val THIS = "(?:دي|ده|الاغنيه دي|الاغنيه|this|it|this song)"
 
     private const val PLAYV = "(?:ت?شغل(?:ي|لي|ها)?|سمعني|هات(?:لي)?|حط(?:لي)?|افتح(?:لي)?)"
+    private const val SOUND_THING = "(?:حاجه|اغاني|اغنيه|مزيكا|موسيقي|حاجات)"
     private const val LAST = "اخر|احدث|اجدد"
     private const val WORK = "(?:ال)?(?:اغنيه|اغاني|اغنيات|حاجه|تراك|سينجل|البوم)|songs?|single|track|release|album"
 
@@ -182,6 +184,11 @@ object Acts {
             // "شغل اللي بعدها" is just "next"
             m.g(1).takeIf { it !in setOf("اللي", "الاغنيه اللي", "the") }?.let { Act("queue_next", song = it) }
         },
+        // by how the songs sound, from what is on the phone
+        Rule("$PLAYV (?:لي )?$SOUND_THING (?:ال)?(?:هاديه|هادي|هادئه|رايقه|رايق|بطيئه)|play (?:something (?:calm|quiet|chill|slow)|(?:some |my )?(?:calm|quiet|chill|slow) (?:songs|music))") { Act("play_sound", value = "calm") },
+        Rule("$PLAYV (?:لي )?$SOUND_THING (?:ال)?(?:حماسيه|حماسي|فرفشه|مفرفشه|سريعه|فيها طاقه|ترقص)|play (?:something (?:lively|upbeat|energetic|fast)|(?:some |my )?(?:lively|upbeat|energetic|fast) (?:songs|music))") { Act("play_sound", value = "lively") },
+        Rule("$PLAYV (?:لي )?$SOUND_THING (?:لل|ل)?(?:جري|للجري|رياضه|الجري)|play (?:something|some songs|songs|music)? ?(?:for running|to run to)") { Act("play_sound", value = "run") },
+        Rule("$PLAYV (?:لي )?(?:$SOUND_THING )?(?:من )?(?:عندي|اغانيا|مكتبتي) (?:زي|شبه) $THIS|$PLAYV (?:لي )?(?:$SOUND_THING )?(?:زي|شبه) $THIS (?:من )?(?:عندي|اغانيا|مكتبتي)") { Act("play_sound", value = "like") },
         // the newest song: found by its release date, not by the word "آخر" in a title
         Rule("(?:ايه|ايه هي|ما هي|ما|قولي|قول لي|what is|what's|whats) (?:the )?(?:$LAST|latest|newest|last) (?:$WORK)s? (?:(?:نزلت|نزل|by|from|of) )?(.+)") { Act("latest_info", artist = singer(it.g(1))) },
         Rule("(?:$LAST) (?:$WORK) (.+?) (?:اسمها ايه|نزلت امتي|ايه)") { Act("latest_info", artist = singer(it.g(1))) },

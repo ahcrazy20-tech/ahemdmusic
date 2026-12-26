@@ -212,4 +212,20 @@ class PlaybackRulesTest {
         assertEquals(100L, PlaybackRules.partWaitMs(59_800, 60_000, 2f))
         assertEquals(15L, PlaybackRules.partWaitMs(60_100, 60_000, 1f))
     }
+
+    @Test fun aPlayIsCountedOnlyWhenItWasHeard() {
+        assertFalse(PlaybackRules.countsAsPlay(0, 200_000))          // the app only opened on it
+        assertFalse(PlaybackRules.countsAsPlay(12_000, 200_000))     // skipped
+        assertTrue(PlaybackRules.countsAsPlay(30_000, 200_000))
+        assertTrue(PlaybackRules.countsAsPlay(21_000, 40_000))       // half of a short one
+        assertFalse(PlaybackRules.countsAsPlay(1_500, 3_000))
+        assertTrue(PlaybackRules.countsAsPlay(30_000, 0))            // length not known yet
+    }
+
+    @Test fun aDeadOnlineSongDoesNotStopTheStation() {
+        assertTrue(PlaybackRules.skipDeadStream(1, byItself = true, connected = true))
+        assertFalse(PlaybackRules.skipDeadStream(1, byItself = false, connected = true))   // they tapped it: say so
+        assertFalse(PlaybackRules.skipDeadStream(1, byItself = true, connected = false))   // no internet: wait
+        assertFalse(PlaybackRules.skipDeadStream(4, byItself = true, connected = true))
+    }
 }

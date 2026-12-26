@@ -162,6 +162,10 @@ fun SongInfoPage(app: AsMusicApp, s: Song, onClose: () -> Unit) {
                     if (local) Panel {
                         Text("On your phone", style = MaterialTheme.typography.titleMedium)
                         if (quality.isNotEmpty()) Fact("Quality", quality)
+                        com.ahmedsoliman.asmusic.core.SongSense.of(s.id)?.let { snd ->
+                            Fact("How it feels", com.ahmedsoliman.asmusic.core.tr(when { snd.energy < 0.35f -> "Calm"; snd.energy < 0.6f -> "In between"; else -> "Lively" }))
+                            if (snd.bpm > 0) Fact("Speed", com.ahmedsoliman.asmusic.core.tr("${snd.bpm} beats a minute"))
+                        }
                         Fact("Times played", "${app.library.playCounts.value[s.id] ?: 0}")
                         if (s.addedAt > 0) Fact("Added", remember(s.id) { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(s.addedAt)) })
                     }

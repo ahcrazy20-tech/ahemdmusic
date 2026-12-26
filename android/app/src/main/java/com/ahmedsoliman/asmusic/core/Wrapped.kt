@@ -68,7 +68,7 @@ object Wrapped {
             else -> "All-day listener"
         }
         return Summary(
-            period, list.size, (list.size * 3.5).toInt(), artist.size,
+            period, list.size, PlayHistory.minutes(list), artist.size,
             artist.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
             topSongs, song.entries.maxByOrNull { it.value }?.key, peak, personality
         )
