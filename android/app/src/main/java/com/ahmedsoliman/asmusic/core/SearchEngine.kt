@@ -33,7 +33,7 @@ object SearchEngine {
     fun search(query: String, budgetSec: Long = 12): List<SearchResult> {
         val key = query.trim().lowercase()
         searchCache[key]?.let { (at, r) -> if (System.currentTimeMillis() - at < 5 * 60_000L) return r }
-        val r = searchProgressive(query, budgetSec, null)
+        val r = searchProgressive(query, budgetSec, onPartial = null)
         if (r.isNotEmpty()) {
             if (searchCache.size > 40) searchCache.clear()
             searchCache[key] = System.currentTimeMillis() to r
@@ -47,7 +47,7 @@ object SearchEngine {
      */
     fun searchFast(query: String, budgetSec: Long = 10, enough: (List<SearchResult>) -> Boolean): List<SearchResult> {
         searchCache[query.trim().lowercase()]?.let { (at, r) -> if (System.currentTimeMillis() - at < 5 * 60_000L) return r }
-        return searchProgressive(query, budgetSec, null, enough)
+        return searchProgressive(query, budgetSec, enough, onPartial = null)
     }
 
     /**
@@ -58,8 +58,8 @@ object SearchEngine {
     fun searchProgressive(
         query: String,
         budgetSec: Long = 12,
-        onPartial: ((List<SearchResult>) -> Unit)?,
-        enough: ((List<SearchResult>) -> Boolean)? = null
+        enough: ((List<SearchResult>) -> Boolean)? = null,
+        onPartial: ((List<SearchResult>) -> Unit)?
     ): List<SearchResult> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
