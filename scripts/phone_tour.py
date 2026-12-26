@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Uses Tarab on a virtual phone like a person would, and reports what broke.
 
-  python3 scripts/phone_tour.py app-release.apk out
+  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain]
 
 Needs a booted emulator (root), ffmpeg, uiautomator2 and pillow. Each step runs on its
 own, so one that fails never hides the next. The result ends with a list of PASS / FAIL
@@ -513,7 +513,7 @@ def killed():
            "remembers the song after the system closes the app", f"{before} -> {after}")
 
 
-def speed(name):
+def speed(name="26 songs"):
     out = []
     for _ in range(4):
         shell(f"am force-stop {PKG}"); time.sleep(1.5)
@@ -609,10 +609,14 @@ d.settings["wait_timeout"] = 3
 shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
 shell("logcat -G 8M; logcat -b all -c")
 
-STEPS = [first_run, load_songs, tabs, library_views, playback, counting, hears_the_songs, phone_call, full_player, broken_songs, more_pages, ask,
-         settings, search_online, rotate, big_text, small_phone, offline, killed, lambda: speed("24 songs"), idle_battery, big_library, random_taps]
-for s in STEPS:
-    step("speed" if s.__name__ == "<lambda>" else s.__name__, s)
+PARTS = {
+    "player": [playback, counting, hears_the_songs, phone_call, full_player, broken_songs, killed, tabs, library_views],
+    "pages": [more_pages, ask, settings, search_online, rotate, big_text, small_phone, offline],
+    "strain": [speed, idle_battery, big_library, random_taps],
+}
+PART = sys.argv[3] if len(sys.argv) > 3 else ""
+for s in [first_run, load_songs] + (PARTS[PART] if PART else sum(PARTS.values(), [])):
+    step(s.__name__, s)
 app_log()
 sheets()
 
