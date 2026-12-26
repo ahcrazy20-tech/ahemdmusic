@@ -1248,6 +1248,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val b = MediaItem.Builder()
             .setMediaId(s.id)
             .setUri(Uri.fromFile(File(s.path)))
+            // without a type the player decodes every address to guess one, on the main thread:
+            // seconds of freeze when a queue has thousands of songs. It still reads the real format itself.
+            .setMimeType("audio/x-unknown")
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(s.title)
@@ -1306,6 +1309,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     fun play(songs: List<Song>, startIndex: Int) {
         endMix()
+        // another song of the list that is in the player already: go to it, don't load the whole list again
+        val loaded = !_streaming.value && songs.isNotEmpty() && player.mediaItemCount == songs.size && _queue.value == songs
         dropStreamJob()
         _streaming.value = false
         currentStreamResult = null
@@ -1315,8 +1320,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         ensureMediaSession()
         if (songs.isEmpty()) return
         _queue.value = songs
-        val items = songs.map { s -> itemFor(s) }
-        player.setMediaItems(items, startIndex.coerceIn(0, songs.lastIndex), 0L)
+        val at = startIndex.coerceIn(0, songs.lastIndex)
+        if (loaded) player.seekTo(at, 0L) else player.setMediaItems(songs.map(::itemFor), at, 0L)
         player.prepare()
         player.playWhenReady = true
         _current.value = songs[startIndex.coerceIn(0, songs.lastIndex)]
