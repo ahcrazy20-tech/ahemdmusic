@@ -21,8 +21,8 @@ import kotlin.concurrent.thread
 object SongSense {
 
     private lateinit var file: File
-    private val sounds = ConcurrentHashMap<String, SoundSense.Sound>()
-    private val unreadable = ConcurrentHashMap.newKeySet<String>()
+    private val sounds: MutableMap<String, SoundSense.Sound> = ConcurrentHashMap()
+    private val unreadable: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
     private val busy = AtomicBoolean(false)
     private val loaded: Boolean by lazy { load(); true }
 
