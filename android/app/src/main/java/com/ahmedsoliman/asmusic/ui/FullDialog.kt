@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
@@ -31,6 +33,8 @@ import androidx.core.view.WindowInsetsCompat
 @Composable
 fun FullDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     val edge = Build.VERSION.SDK_INT >= 35
+    // the very first dialog after opening the app sometimes missed that Arabic runs right to left
+    val way = LocalLayoutDirection.current
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !edge)
@@ -46,7 +50,7 @@ fun FullDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
             }
         }
         val room = if (!edge && Build.VERSION.SDK_INT >= 30) Modifier.padding(bottom = keyboardHeight(window)) else Modifier.imePadding()
-        Box(room, propagateMinConstraints = true) { content() }
+        Box(room, propagateMinConstraints = true) { CompositionLocalProvider(LocalLayoutDirection provides way, content = content) }
     }
 }
 

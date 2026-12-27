@@ -202,7 +202,7 @@ private fun StudioHome(app: AsMusicApp, onClose: () -> Unit) {
                             RawText(r.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (r.score >= 0) Text("Score ${r.score}", color = StudioGold, style = MaterialTheme.typography.labelMedium)
                         }
-                        IconButton(onClick = { scope.launch(Dispatchers.IO) { shareSung(app, r) } }) { Icon(AsIcons.Arrow, "Share", tint = Color.White) }
+                        IconButton(onClick = { scope.launch(Dispatchers.IO) { shareSung(app, r) } }) { Icon(AsIcons.Share, "Share", tint = Color.White) }
                         IconButton(onClick = {
                             playing = null
                             val s = app.library.song(r.songId) ?: Song(r.songId, r.title, r.artist, r.file.path)

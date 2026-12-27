@@ -786,11 +786,11 @@ def studio():
     if tap("Sing and record"):
         time.sleep(1); shot("studio countdown"); time.sleep(9); shot("studio singing")
         tap("I'm done"); time.sleep(5); shot("studio result")
-        ok = tap("Save", 6); time.sleep(8); shot("studio saved")
+        ok = tap("Save", 6) and find("Share", 60); shot("studio saved")
         n = shell(f"ls /sdcard/Android/data/{PKG}/files/Sung | grep -c m4a").strip()
         f = shell(f"ls /sdcard/Android/data/{PKG}/files/Sung/*.m4a").strip()
         length = len(pcm(pull(f, "sung.m4a"), 4000)) / 4000 if n == "1" else 0
-        report(ok and 4 < length < 16, "a recording is mixed and saved", f"{length:.1f} s")
+        report(bool(ok) and 4 < length < 16, "a recording is mixed and saved", f"{length:.1f} s")
     else:
         report(False, "the sing button is there")
     d.press("back"); time.sleep(1.5); shot("studio home after")
@@ -803,7 +803,11 @@ def video():
     home_base("Library"); tap("Songs", 1)
     e = find("سهرانة", 3)
     if e is None: tap("سهرانة", scroll=True); e = find("سهرانة", 3)
-    if e: e.long_click(); time.sleep(1.5)
+    if e:
+        # the three dots of the same row
+        y = e.info["bounds"]["top"]
+        dots = [m for w in words("More") for m in d(packageName=PKG, description=w)]
+        if dots: min(dots, key=lambda m: abs(m.info["bounds"]["top"] - y)).click(); time.sleep(1.5)
     shot("song menu")
     if not tap("Status video", scroll=True):
         return report(False, "the song menu offers the video")

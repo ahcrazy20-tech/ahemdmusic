@@ -239,10 +239,11 @@ class MixDeck(private val ctx: Context, private val music: String, private val v
 
     /** Writes the mix as it would play now, from [Take.from] to [Take.to]. Blocking. */
     fun render(target: File, take: Take, progress: (Float) -> Unit) {
+        val t0 = android.os.SystemClock.elapsedRealtime()
         val m = VoiceMix().also { it.voice = mix.voice; it.music = mix.music; it.guide = mix.guide; it.echo = mix.echo }
         val a = PcmReader(music)
         try {
-            val b = voice?.let { PcmReader(it) }
+            val b = voice?.takeIf { m.guide > 0f }?.let { PcmReader(it) }
             try {
                 M4aFile(target).use { f ->
                     val ms = take.from * 1000 / StemCutter.RATE
@@ -264,6 +265,7 @@ class MixDeck(private val ctx: Context, private val music: String, private val v
                         progress(((at - take.from).toFloat() / (take.to - take.from)).coerceIn(0f, 1f))
                     }
                     f.finish()
+                    CrashLog.note("studio: mixed ${(take.to - take.from) / StemCutter.RATE}s in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
                 }
             } finally { b?.close() }
         } finally { a.close() }

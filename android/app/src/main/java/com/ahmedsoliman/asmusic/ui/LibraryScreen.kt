@@ -461,7 +461,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("${selected.size} selected", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${selected.size} selected", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = { selected = visible.map { it.id }.toSet() }) { Text("All") }
                 TextButton(onClick = { bulkAdd = true }) { Text("Playlist") }
                 TextButton(onClick = { app.library.addFavorites(selected); selected = emptySet() }) { Text("♥") }

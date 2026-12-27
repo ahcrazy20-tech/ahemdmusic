@@ -74,9 +74,11 @@ class PcmReader(path: String) : Closeable {
     private fun more(): Boolean {
         var idle = 0
         while (!ended) {
-            if (!inputDone) {
+            // hand over everything the decoder has room for, so it never waits for us
+            while (!inputDone) {
                 val i = codec.dequeueInputBuffer(0)
-                if (i >= 0) {
+                if (i < 0) break
+                else {
                     val size = codec.getInputBuffer(i)?.let { ex.readSampleData(it, 0) } ?: -1
                     if (size < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true }
                     else { codec.queueInputBuffer(i, 0, size, ex.sampleTime, 0); ex.advance() }

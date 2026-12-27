@@ -275,7 +275,7 @@ private fun Stage(app: AsMusicApp, song: Song, stems: Studio.Stems) {
                                 }
                             }
                         } else {
-                            StudioChip("Share", true, AsIcons.Arrow) { scope.launch(Dispatchers.IO) { shareSung(app, s) } }
+                            StudioChip("Share", true, AsIcons.Share) { scope.launch(Dispatchers.IO) { shareSung(app, s) } }
                             StudioChip("Status video", false, AsIcons.Tv) { StudioStore.open.value = StudioPage.Video(song, 0, s) }
                         }
                     }

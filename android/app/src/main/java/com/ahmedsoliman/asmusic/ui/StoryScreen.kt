@@ -152,7 +152,7 @@ fun StoryScreen(app: AsMusicApp, page: StudioPage.Video, onClose: () -> Unit) {
                         if (made.isFailure) note = "Couldn't make the video"
                     }
                 } else {
-                    GradientButton("Share the video", icon = AsIcons.Arrow) { ShareKit.shareFile(app, f, "video/mp4") }
+                    GradientButton("Share the video", icon = AsIcons.Share) { ShareKit.shareFile(app, f, "video/mp4") }
                     StudioChip("Save to gallery", false, AsIcons.Download) {
                         scope.launch { note = if (withContext(Dispatchers.IO) { StoryVideo.toGallery(app, f, com.ahmedsoliman.asmusic.core.TitleCleaner.safeFileName(song.title)) }) "Saved in your gallery" else "Couldn't save it" }
                     }
