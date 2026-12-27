@@ -104,7 +104,7 @@ object Party {
             songs.forEachIndexed { i, s ->
                 _work.value = Work(Step.LISTENING, i.toFloat() / songs.size, false, s.title)
                 val k = runCatching { know(s, ear) }.onFailure { if (it is Stopped) throw it; CrashLog.note("party: ${s.title}: ${it.message}") }.getOrNull()
-                if (k != null && PartyPlan.danceable(k.beats)) tracks += PartyPlan.Track(s.id, k.beats!!, k.loud, Studio.stems(s.id)?.melody)
+                if (k != null && PartyPlan.danceable(k.beats)) tracks += PartyPlan.Track(s.id, k.beats!!, k.loud, k.colour.takeIf { Studio.stems(s.id) != null })
                 else out += s.title
             }
         }
@@ -180,7 +180,7 @@ object Party {
         val ba = ka.beats; val bb = kb.beats
         if (ba == null || bb == null || !PartyPlan.danceable(ba) || !PartyPlan.danceable(bb)) throw Say("One of these songs has no steady beat, so they can't be laid on each other")
         val plan = MashPlan.make(ba, sa.melody, bb, sb.melody)
-        val cents = key ?: KeyFit.shift(sa.melody, sb.melody).let { (it / 100f).roundToInt() * 100 }
+        val cents = key ?: KeyFit.shift(ka.colour, kb.colour).let { (it / 100f).roundToInt() * 100 }
         _work.value = Work(Step.MIXING, 0f, true)
         val dir = File(app.cacheDir, "mash").also { d -> d.mkdirs() }
         // the page may still be playing the last one
@@ -227,7 +227,7 @@ object Party {
     // ---------------------------------------------------------------- what is known about a song
 
     /** [beats] null = no beat was found. */
-    private class Known(val beats: BeatEar.Beats?, val loud: FloatArray)
+    private class Known(val beats: BeatEar.Beats?, val loud: FloatArray, /** [KeyFit.colour] */ val colour: FloatArray)
 
     /** Opens the network only when a song needs it. */
     private class Ears(private val file: () -> File) : Closeable {
@@ -245,8 +245,8 @@ object Party {
         val f = File(app.filesDir, "beats/${song.id.replace(Regex("[^A-Za-z0-9-]"), "_")}.bin")
         if (f.exists()) runCatching { return DataInputStream(f.inputStream().buffered()).use { d ->
             val n = d.readInt()
-            if (n == 0) Known(null, FloatArray(0))
-            else Known(BeatEar.Beats(DoubleArray(n) { d.readFloat().toDouble() }, d.readInt(), d.readDouble(), d.readFloat()), FloatArray(d.readInt()) { d.readFloat() })
+            if (n == 0) Known(null, FloatArray(0), FloatArray(0))
+            else Known(BeatEar.Beats(DoubleArray(n) { d.readFloat().toDouble() }, d.readInt(), d.readDouble(), d.readFloat()), FloatArray(d.readInt()) { d.readFloat() }, FloatArray(d.readInt()) { d.readFloat() })
         } }
         f.parentFile?.mkdirs()
         val net = ears.get(); val was = _work.value
@@ -254,12 +254,12 @@ object Party {
         val pcm = PcmLoad.mono(song.path, BeatEar.RATE, LONGEST, { stopped }) ?: throw Stopped()
         val b = BeatEar.listen(pcm, net) { stopped }
         if (stopped) throw Stopped()
-        val loud = b?.let { BeatEar.loud(pcm, it) } ?: FloatArray(0)
+        val loud = b?.let { BeatEar.loud(pcm, it) } ?: FloatArray(0); val colour = if (b == null) FloatArray(0) else KeyFit.colour(pcm)
         DataOutputStream(f.outputStream().buffered()).use { d ->
             d.writeInt(b?.at?.size ?: 0)
-            if (b != null) { b.at.forEach { d.writeFloat(it.toFloat()) }; d.writeInt(b.one); d.writeDouble(b.bpm); d.writeFloat(b.steady); d.writeInt(loud.size); loud.forEach { d.writeFloat(it) } }
+            if (b != null) { b.at.forEach { d.writeFloat(it.toFloat()) }; d.writeInt(b.one); d.writeDouble(b.bpm); d.writeFloat(b.steady); d.writeInt(loud.size); loud.forEach { d.writeFloat(it) }; d.writeInt(colour.size); colour.forEach { d.writeFloat(it) } }
         }
-        return Known(b, loud)
+        return Known(b, loud, colour)
     }
     private const val LONGEST = 8 * 60_000L
 

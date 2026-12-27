@@ -70,11 +70,15 @@ class PartyTest {
     }
 
     @Test fun `a voice moves into the key of the other song`() {
-        val scale = intArrayOf(0, 200, 400, 500, 700, 900, 1100)
-        fun sing(up: Int) = ShortArray(900) { (2400 + up + scale[(it / 9 * 5 + it / 40) % 7]).toShort() }
-        assertEquals(0, KeyFit.shift(sing(0), sing(0))); assertTrue(KeyFit.near(sing(0), sing(0)))
-        assertEquals(200, KeyFit.shift(sing(0), sing(200)))
-        assertEquals(-300, KeyFit.shift(sing(300), sing(0)))
+        // the same chords in another key, and played in another order
+        val chords = listOf(listOf(0, 4, 7), listOf(5, 9, 12), listOf(7, 11, 14), listOf(0, 4, 7), listOf(9, 12, 16))
+        fun play(up: Int, turn: Int): FloatArray = KeyFit.colour(FloatArray(BeatEar.RATE * 12) { i ->
+            val t = i.toDouble() / BeatEar.RATE
+            chords[(t / 0.8).toInt() * turn % 5].sumOf { n -> val f = 220 * Math.pow(2.0, (n + up) / 12.0); sin(2 * PI * f * t) + 0.4 * sin(4 * PI * f * t) }.toFloat() * 0.1f
+        })
+        val here = play(0, 1)
+        assertEquals(0, KeyFit.shift(here, play(0, 2))); assertTrue(KeyFit.near(here, play(0, 2))); assertFalse(KeyFit.near(here, play(3, 2)))
+        assertEquals(200, KeyFit.shift(here, play(2, 2))); assertEquals(-300, KeyFit.shift(play(3, 1), play(0, 2)))
     }
 
     @Test fun `a singer lies on the beats of another song`() {
