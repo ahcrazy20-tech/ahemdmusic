@@ -941,12 +941,14 @@ def light_words():
     play("الفاتحة"); home_base("Home")
     if not tap("الفاتحة", 3):
         w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
+    # the recitation lasts 51 s: held still, or a slow phone is on the next song by the time of the tap
+    shell("input keyevent KEYCODE_MEDIA_PAUSE")
     tap("Lyrics"); time.sleep(2); shot("words before")
     if not tap("Light up every word (72 MB, once)", 8):
         return report(False, "the words can be lit")
-    shell("input keyevent KEYCODE_MEDIA_PAUSE"); time.sleep(3); shot("words working")
+    time.sleep(3); shot("words working")
     t = time.time()
-    done = wait(lambda: "words" in shell(f"ls {FILES}/lyrics"), 300, 2)
+    done = wait(lambda: "<" in shell(f"cat {FILES}/lyrics/*.words"), 300, 2)
     report(bool(done), "the words get their times", f"{time.time() - t:.0f} s with the download")
     got = [int(a) * 60 + float(b) for a, b in re.findall(r"<(\d+):([\d.]+)>", shell(f"cat {FILES}/lyrics/*.words"))]
     report(len(got) >= 25 and got == sorted(got) and got[-1] - got[0] > 15, "every word has a time, in order", f"{len(got)} times, {got[:1]} to {got[-1:]}")
