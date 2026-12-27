@@ -900,6 +900,26 @@ def party_songs():
         sh("push", x, f"{MUSIC}/{os.path.basename(x)}")
 
 
+def new_songs():
+    shell(f"am force-stop {PKG}"); party_songs(); start()
+
+
+def sing_into_microphone(path, rate=44100):
+    """The emulator takes sound for its microphone over its remote control (gRPC). Returns when all of it was heard."""
+    import grpc, wave
+    from grpc_tools import protoc
+    p = os.environ["ANDROID_HOME"] + "/emulator/lib"; made = f"{OUT}/grpc"; os.makedirs(made, exist_ok=True)
+    import grpc_tools
+    if protoc.main(["", f"-I{p}", f"-I{os.path.dirname(grpc_tools.__file__)}/_proto", f"--python_out={made}", f"--grpc_python_out={made}", f"{p}/emulator_controller.proto"]) != 0:
+        raise RuntimeError("no description of the emulator's remote control")
+    sys.path.insert(0, made)
+    import emulator_controller_pb2 as pb, emulator_controller_pb2_grpc as rpc
+    with wave.open(path) as w: sound = w.readframes(w.getnframes())
+    form = pb.AudioFormat(samplingRate=rate, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16)
+    bit = rate // 10 * 2
+    rpc.EmulatorControllerStub(grpc.insecure_channel("localhost:8554")).injectAudio((pb.AudioPacket(format=form, audio=sound[i:i + bit]) for i in range(0, len(sound), bit)), timeout=40)
+
+
 def put(text):
     """Types into the search field, bringing it onto the screen first; back is only pressed for the keyboard."""
     for _ in range(6):
@@ -918,7 +938,6 @@ def pick(text):
 
 
 def light_words():
-    shell(f"am force-stop {PKG}"); party_songs(); start()
     play("الفاتحة"); home_base("Home")
     if not tap("الفاتحة", 3):
         w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
@@ -938,15 +957,19 @@ def light_words():
 
 
 def humming():
+    import threading
+    shell("input keyevent KEYCODE_MEDIA_PAUSE")
     home_base("More"); tap("Hum it", scroll=True); time.sleep(2); shot("hum page")
     knows = lambda: any(d(packageName=PKG, textContains=x).exists for x in ("حافظ ألحان", "I know the tunes"))
-    report(bool(wait(knows, 420, 3)), "the tunes of the library are learned")
-    note("microphone", sh("emu", "avd", "hostmicon").strip())
+    report(bool(wait(knows, 600, 3)), "the tunes of the library are learned")
+    said = []
+    def sing():
+        try: sing_into_microphone(f"{OUT}/songs/hum.wav")
+        except Exception as e: said.append(f"{type(e).__name__}: {e}"[:400])
     if not tap("Start humming"):
         return report(False, "the hum button is there")
-    p = subprocess.Popen(["paplay", "-d", "mic", f"{OUT}/songs/hum.wav"])
-    time.sleep(3); note("who listens to the pretend microphone", subprocess.run("pactl list short sources; pactl list short source-outputs; pactl list short sink-inputs", shell=True, capture_output=True).stdout.decode())
-    time.sleep(4); shot("humming"); p.wait(); time.sleep(0.5); tap("I'm done", 2)
+    p = threading.Thread(target=sing); p.start()
+    time.sleep(8); shot("humming"); p.join(); note("microphone", said or "sung to the end"); tap("I'm done", 2)
     hit = wait(lambda: any(d(packageName=PKG, textContains=x).exists for x in ("اللي دندنته", "where you hummed")), 40)
     shot("hum result")
     # the list is best first: the hummed song must be the highest one on the screen
@@ -1075,10 +1098,12 @@ PARTS = {
     "edge": [more_pages, ask, big_text],       # the newer Android draws dialogs under the bars
     "car": [car],
     "studio": [studio, video, game],
-    "party": [light_words, humming, party, mash],
+    "party": [new_songs, light_words, humming, party, mash],
     "strain": [speed, idle_battery, big_library, random_taps],
 }
 PART = sys.argv[3] if len(sys.argv) > 3 else ""
+if ":" in PART:                                # party:new_songs,humming = only these steps
+    PART, only = PART.split(":"); PARTS[PART] = [globals()[f] for f in only.split(",")]
 for s in [first_run, load_songs] + (PARTS[PART] if PART else sum((v for k, v in PARTS.items() if k not in ("car", "studio", "party")), [])):
     step(s.__name__, s)
 app_log()

@@ -6,6 +6,10 @@ name: Phone test
 # the screenshots are in the "phone-test" artifact.
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: "One part, or some of its steps: party, party:new_songs,humming (empty = everything)"
+        default: ""
   push:
     branches: ["claude/**"]
     paths: ["android/**", "scripts/phone_tour.py", ".github/workflows/phone-test.yml"]
@@ -52,8 +56,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [player, pages, strain, edge, car, studio, party]
+        part: ${{ fromJSON(inputs.part && format('["{0}"]', inputs.part) || '["player", "pages", "strain", "edge", "car", "studio", "party"]') }}
     env:
+      PART: ${{ matrix.part }}
       API: ${{ matrix.part == 'edge' && '35' || '34' }}
     steps:
       - uses: actions/checkout@v4
@@ -66,14 +71,9 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
           pip install -q "uiautomator2==3.*" pillow numpy
-          # something to hum into: a pretend microphone the test can play sounds to
+          # something to hum into: the emulator's own remote control feeds its microphone
           SOUND="-noaudio"
-          if [ "${{ matrix.part }}" = party ]; then
-            sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
-            pulseaudio --start --exit-idle-time=-1; sleep 2
-            pactl load-module module-null-sink sink_name=mic; pactl set-default-source mic.monitor; pactl load-module module-null-sink sink_name=out; pactl set-default-sink out
-            export QEMU_AUDIO_DRV=pa; SOUND="-allow-host-audio"
-          fi
+          if [ "${PART%%:*}" = party ]; then pip install -q grpcio-tools; SOUND="-grpc 8554"; fi
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           IMG="system-images;android-$API;google_apis;x86_64"
           yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
@@ -85,11 +85,11 @@ jobs:
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          python3 scripts/phone_tour.py tarab.apk out ${{ matrix.part }} car.apk
+          python3 scripts/phone_tour.py tarab.apk out "$PART" car.apk || { grep -i "audio\|grpc" emulator.log | head -20; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phone-test-${{ matrix.part }}
+          name: phone-test-${{ strategy.job-index }}
           path: out/
           retention-days: 14
       # small copies in the log, for reading them where artifacts can't be downloaded

@@ -222,6 +222,9 @@ object Lyrics {
     }
 
     /** `[mm:ss.xx] text` → timed lines; anything else becomes an untimed sheet. */
+    /** `[ar:…]`, `[re:…]`: about the file, not sung. */
+    private val ABOUT = Regex("""\[[a-z#]+:.*]""")
+
     fun parse(raw: String): List<Line> {
         val stamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
         val out = ArrayList<Line>()
@@ -229,7 +232,7 @@ object Lyrics {
             val matches = stamp.findAll(line).toList()
             val text = line.replace(stamp, "").trim()
             if (matches.isEmpty()) {
-                if (text.isNotBlank()) out.add(Line(-1, text))
+                if (text.isNotBlank() && !ABOUT.matches(text)) out.add(Line(-1, text))
             } else {
                 matches.forEach { m ->
                     val min = m.groupValues[1].toLong()
