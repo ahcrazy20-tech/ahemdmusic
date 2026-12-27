@@ -1,6 +1,8 @@
 package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,10 @@ sealed interface StudioPage {
     /** [sung] = make it of a recording instead of the song itself. */
     data class Video(val song: Song, val atMs: Long = -1, val sung: Studio.Sung? = null) : StudioPage
     data object Guess : StudioPage
+    data object Hum : StudioPage
+    data object Party : StudioPage
+    /** [singer] = the song whose singer it should be, when that is already chosen. */
+    data class Mash(val singer: Song? = null) : StudioPage
 }
 
 object StudioStore {
@@ -82,6 +87,9 @@ fun StudioHost(app: AsMusicApp) {
         is StudioPage.Sing -> SingScreen(app, p.song, back)
         is StudioPage.Video -> StoryScreen(app, p, back)
         StudioPage.Guess -> GuessScreen(app, back)
+        StudioPage.Hum -> HumScreen(app, back)
+        StudioPage.Party -> PartyScreen(app, back)
+        is StudioPage.Mash -> MashScreen(app, p.singer, back)
     }
 }
 
@@ -182,7 +190,10 @@ private fun StudioHome(app: AsMusicApp, onClose: () -> Unit) {
                 )
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StudioChip("Party DJ", false, AsIcons.Equalizer) { StudioStore.open.value = StudioPage.Party }
+                    StudioChip("Hum it", false, AsIcons.Search) { StudioStore.open.value = StudioPage.Hum }
+                    StudioChip("One singer, another music", false, AsIcons.Shuffle) { StudioStore.open.value = StudioPage.Mash() }
                     StudioChip("Guess the song", false, AsIcons.Sparkles) { StudioStore.open.value = StudioPage.Guess }
                     app.player.current.value?.takeIf { !it.id.startsWith("stream:") }?.let { s ->
                         StudioChip("Sing what's playing", false, AsIcons.Mic) { StudioStore.open.value = StudioPage.Sing(s) }
@@ -228,14 +239,7 @@ private fun StudioHome(app: AsMusicApp, onClose: () -> Unit) {
             if (bytes > 0) item { Text("The studio uses ${bytes / 1_048_576} MB. Removing a song here leaves it in your library.", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelMedium) }
             item { Head("Pick a song") }
             item {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
-                    placeholder = { Text("Search your songs", color = Color.White.copy(alpha = 0.6f)) },
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = StudioPink,
-                        focusedBorderColor = StudioPink, unfocusedBorderColor = Color.White.copy(alpha = 0.3f)
-                    )
-                )
+                StudioSearch(query) { query = it }
             }
             if (rest.isEmpty()) item { Text("No songs here", color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(20.dp)) }
             items(rest, key = { "s" + it.id }) { s ->
@@ -254,7 +258,7 @@ private fun StudioHome(app: AsMusicApp, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Head(text: String) = Text(text, color = StudioPink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+internal fun Head(text: String) = Text(text, color = StudioPink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
 
 /** A copy under a name people understand goes to the share sheet. Blocking. */
 internal fun shareSung(app: AsMusicApp, r: Studio.Sung) = runCatching {

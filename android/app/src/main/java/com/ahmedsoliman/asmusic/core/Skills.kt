@@ -12,7 +12,7 @@ object Skills {
     val ALL: Map<String, Skill> = linkedMapOf(
         "party" to Skill(
             "a party, a wedding, guests dancing",
-            "1) `play_sound` value=lively when they have enough songs, otherwise `play` value=\"party, dance\". 2) `setting` value=crossfade n=6. 3) `eq` value=BASS. 4) `repeat` value=all."
+            "1) `play_sound` value=lively when they have enough songs, otherwise `play` value=\"party, dance\". 2) `setting` value=crossfade n=6. 3) `eq` value=BASS. 4) `repeat` value=all. If they want one mix without gaps to keep or take along: `party` instead."
         ),
         "workout" to Skill(
             "gym, running, sport",

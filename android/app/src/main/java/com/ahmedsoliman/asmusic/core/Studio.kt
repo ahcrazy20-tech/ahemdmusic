@@ -197,24 +197,9 @@ object Studio {
     fun hasModel() = modelFile().exists()
 
     private fun model(stop: () -> Boolean, progress: (Float) -> Unit): File {
-        val f = modelFile()
-        if (f.exists()) return f
-        val fresh = File(f.parentFile, "voice-new.onnx")
-        for (u in MODEL_URLS) {
-            if (stop()) throw Stopped()
-            Net.download(u, fresh, isCancelled = stop, onProgress = progress) ?: continue
-            // a file that isn't exactly the one we tested is never run
-            if (sha(fresh) == MODEL_SHA && fresh.renameTo(f)) return f
-            CrashLog.note("studio: wrong model file from $u"); fresh.delete()
-        }
+        NetFile.get(modelFile(), MODEL_SHA, MODEL_URLS, stop, progress)?.let { return it }
         if (stop()) throw Stopped()
         throw NoModel()
-    }
-
-    private fun sha(f: File): String {
-        val d = MessageDigest.getInstance("SHA-256")
-        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
-        return d.digest().joinToString("") { "%02x".format(it) }
     }
 
     private class VoiceNet(ctx: Context, file: File) : Closeable {
@@ -228,7 +213,7 @@ object Studio {
             if (mem.availMem < 700L * 1024 * 1024) throw OutOfMemoryError("only ${mem.availMem shr 20} MB free")
             val o = OrtSession.SessionOptions()
             // the fast cores only; the slow ones would hold the others up
-            o.setIntraOpNumThreads((Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4))
+            o.setIntraOpNumThreads(NetFile.threads())
             // half the memory for a few percent of the speed
             o.setCPUArenaAllocator(false); o.setMemoryPatternOptimization(false)
             session = env.createSession(file.path, o)

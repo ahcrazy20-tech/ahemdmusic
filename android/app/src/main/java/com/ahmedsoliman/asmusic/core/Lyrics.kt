@@ -13,7 +13,10 @@ import java.net.URLEncoder
  */
 object Lyrics {
 
-    data class Line(val atMs: Long, val text: String)
+    /** [words] = when each word of [text] starts, empty when nobody knows; [endMs] = when the last one is over. */
+    data class Line(val atMs: Long, val text: String, val words: List<Long> = emptyList(), val endMs: Long = 0L) {
+        fun moved(ms: Long) = if (atMs < 0) this else copy(atMs = (atMs + ms).coerceAtLeast(0), words = words.map { (it + ms).coerceAtLeast(0) }, endMs = endMs + ms)
+    }
 
     private lateinit var dir: File
 
@@ -39,7 +42,28 @@ object Lyrics {
         if (!f.exists()) return null
         val text = runCatching { f.readText() }.getOrNull() ?: return null
         if (text.isBlank()) return emptyList()
-        return shift(parse(text), offset(songId))
+        val timed = runCatching { wordsFile(songId).takeIf { it.exists() }?.readText() }.getOrNull()?.takeIf { WordSheet.belongs(it, text) && '<' in it }
+        return shift(parse(timed ?: text), offset(songId))
+    }
+
+    // ---- times of the single words, found by [WordSync]
+
+    private fun wordsFile(songId: String) = File(dir, "$songId.words")
+
+    /** The sheet as it was found, without what [WordSync] added. */
+    fun untimed(songId: String): List<Line> = parse(raw(songId))
+
+    fun hasWords(songId: String): Boolean = runCatching { wordsFile(songId).let { it.exists() && WordSheet.belongs(it.readText(), raw(songId)) } }.getOrDefault(false)
+
+    /** The song doesn't follow its sheet: remembered, so it isn't listened to every time. */
+    fun noWords(songId: String) = AtomicFile.write(wordsFile(songId), WordSheet.write(emptyList(), raw(songId)))
+
+    /** Keeps what was heard. The user's own shift was for the old times, so it goes. */
+    fun saveWords(songId: String, lines: List<Line>) {
+        AtomicFile.write(wordsFile(songId), WordSheet.write(lines, raw(songId)))
+        setOffset(songId, 0)
+        // it has one line for each of the old ones
+        runCatching { trFile(songId).delete() }
     }
 
     // ---- sync offset and manual edits (the lyrics a user fixes stay fixed)
@@ -55,7 +79,7 @@ object Lyrics {
     }
 
     private fun shift(l: List<Line>, ms: Long): List<Line> =
-        if (ms == 0L) l else l.map { if (it.atMs >= 0) it.copy(atMs = (it.atMs + ms).coerceAtLeast(0)) else it }
+        if (ms == 0L) l else l.map { it.moved(ms) }
 
     /** The raw text of a song's lyrics, for the editor. */
     fun raw(songId: String): String = runCatching { cacheFile(songId).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
@@ -71,6 +95,7 @@ object Lyrics {
     fun reset(songId: String) {
         runCatching { cacheFile(songId).delete() }
         runCatching { trFile(songId).delete() }
+        runCatching { wordsFile(songId).delete() }
         setOffset(songId, 0)
     }
 
@@ -114,7 +139,7 @@ object Lyrics {
     // ----------------------------------------------------------- translation
 
     /** The song's file was replaced and has a new id: its words, timing and translation go along. */
-    fun copy(from: String, to: String) = listOf(::cacheFile, ::offFile, ::trFile).forEach { f ->
+    fun copy(from: String, to: String) = listOf(::cacheFile, ::offFile, ::trFile, ::wordsFile).forEach { f ->
         runCatching { f(from).takeIf { it.exists() }?.copyTo(f(to), overwrite = true) }
     }
 
@@ -210,7 +235,7 @@ object Lyrics {
                     val min = m.groupValues[1].toLong()
                     val sec = m.groupValues[2].toLong()
                     val frac = m.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0
-                    if (text.isNotBlank()) out.add(Line(min * 60_000 + sec * 1000 + frac, text))
+                    if (text.isNotBlank()) out.add(WordSheet.read(min * 60_000 + sec * 1000 + frac, text))
                 }
             }
         }

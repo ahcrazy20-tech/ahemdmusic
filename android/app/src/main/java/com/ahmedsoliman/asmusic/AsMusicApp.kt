@@ -127,6 +127,9 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.AudioEdit.init(this)
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
         com.ahmedsoliman.asmusic.core.Studio.init(this)
+        com.ahmedsoliman.asmusic.core.WordSync.init(this)
+        com.ahmedsoliman.asmusic.core.HumBook.init(this)
+        com.ahmedsoliman.asmusic.core.Party.init(this)
         mark("caches")
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
         com.ahmedsoliman.asmusic.core.ArtistDiscovery.init(this)
@@ -296,5 +299,7 @@ class AsMusicApp : Application() {
         runCatching { com.ahmedsoliman.asmusic.core.ArtistDiscovery.refresh(library, ai, follow) }
         // last, because it is the longest: how each new song sounds
         if (!prefs.saver.value) com.ahmedsoliman.asmusic.core.SongSense.learnAll(library)
+        // and its tune, for those who hum
+        if (!prefs.saver.value && com.ahmedsoliman.asmusic.core.HumBook.wanted()) com.ahmedsoliman.asmusic.core.HumBook.learn()
     }
 }

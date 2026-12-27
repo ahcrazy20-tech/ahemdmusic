@@ -108,6 +108,7 @@ fun IdentifyDialog(app: AsMusicApp, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (busy) stage.ifBlank { "Working…" } else "Identify now") }
 
+                    if (!busy) TextButton(onClick = { onDismiss(); StudioStore.open.value = StudioPage.Hum }) { Text("Or hum the tune yourself") }
                     if (stage.isNotBlank() && !busy) Text(
                         stage,
                         style = MaterialTheme.typography.bodySmall,

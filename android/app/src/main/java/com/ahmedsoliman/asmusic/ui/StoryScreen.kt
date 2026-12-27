@@ -77,7 +77,7 @@ fun StoryScreen(app: AsMusicApp, page: StudioPage.Video, onClose: () -> Unit) {
         // a recording may begin in the middle of its song: its words move with it
         val shift = page.sung?.fromMs ?: 0L
         val l = withContext(Dispatchers.IO) { runCatching { Lyrics.fetch(song, if (page.sung == null) duration else 0L) }.getOrNull() }.orEmpty()
-            .map { if (it.atMs >= 0) it.copy(atMs = it.atMs - shift) else it }.filter { it.atMs >= 0 }
+            .filter { it.atMs >= shift }.map { it.moved(-shift) }
         // where they were in the song, else a line of the words about a third in
         val want = if (page.atMs >= 0) page.atMs else (duration * 0.3).toLong()
         val line = l.minByOrNull { kotlin.math.abs(it.atMs - want) }?.atMs

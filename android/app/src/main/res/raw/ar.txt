@@ -1678,3 +1678,74 @@ What's the song?|إيه الأغنية؟
 Download the song first, then I can do that|حمّل الأغنية الأول وبعدها أعملهالك
 The studio is yours|الاستوديو بتاعك
 Pick the part you like|اختار الجزء اللي يعجبك
+Light up every word (72 MB, once)|نوّر الكلام كلمة بكلمة (72 ميجا، مرة واحدة)
+Getting the word listener (72 MB, once only)|بنزّل سمّيع الكلام (72 ميجا، مرة واحدة بس)
+Listening to the singer to light up the words…|بسمع المطرب عشان أنوّر الكلام معاه…
+Couldn't get the word listener. Check the internet and try again.|معرفتش أنزّل سمّيع الكلام. راجع النت وجرّب تاني.
+The singer doesn't follow these words, so they stay as they are|المطرب مش ماشي على الكلام ده، فهيفضل زي ما هو
+Couldn't listen to this song|معرفتش أسمع الأغنية دي
+Hum it|دندنها
+Hum the tune… la la la works too|دندن اللحن… لا لا لا تنفع برضه
+Looking for it…|بدوّر عليها…
+Forgot the name? Hum the tune for ten seconds and I'll find the song in your library.|نسيت اسمها؟ دندن اللحن عشر ثواني وأنا ألاقيهالك في مكتبتك.
+I didn't hear enough of the tune. Hum a little louder, for ten seconds|مسمعتش لحن كفاية. دندن أعلى شوية لمدة عشر ثواني
+No song came close. Try the part everybody knows|مفيش أغنية قريبة. جرّب الحتة اللي الكل حافظها
+Start humming|ابدأ دندن
+Here it is!|هي دي!
+It could be one of these|ممكن تكون واحدة من دول
+Plays from {}, where you hummed|هتشتغل من {}، المكان اللي دندنته
+Learning the tunes of your songs: {} of {}|بحفظ ألحان أغانيك: {} من {}
+The most played ones come first. It goes on by itself, you can already try.|ببدأ بأكتر أغاني بتسمعها، وبكمّل لوحدي. تقدر تجرّب من دلوقتي.
+I know the tunes of {} songs|حافظ ألحان {} أغنية
+Hum a tune and find the song in your library|دندن اللحن وهلاقيلك الأغنية في مكتبتك
+Or hum the tune yourself|أو دندن اللحن بنفسك
+Party DJ|دي جي الحفلة
+Tarab party|حفلة طرب
+Tarab DJ|دي جي طرب
+Your songs become one long party: each one comes in on the beat of the one before, without a gap. Saved in your library, for the car or the speaker.|أغانيك تبقى حفلة واحدة طويلة: كل أغنية تدخل على إيقاع اللي قبلها من غير سكتة. بتتحفظ في مكتبتك للعربية أو السماعة.
+Your songs in one long mix, each on the beat of the last|أغانيك في ميكس واحد طويل، كل أغنية داخلة على إيقاع اللي قبلها
+One singer over another song's music|صوت مطرب على موسيقى أغنية تانية
+One singer, another music|مطرب على موسيقى تانية
+A voice from one song over the music of another|صوت من أغنية على موسيقى أغنية تانية
+How long is each song heard?|كل أغنية تشتغل قد إيه؟
+Short|قصير
+Medium|متوسط
+Long|طويل
+Surprise me with a party|فاجئني بحفلة
+or pick the songs yourself below|أو اختار الأغاني بنفسك من تحت
+{} songs picked|اخترت {} أغنية
+Make the party|اعمل الحفلة
+Pick at least two songs|اختار أغنيتين على الأقل
+Left out, because they have no steady beat:|سبتهم عشان إيقاعهم مش ثابت:
+Your parties|حفلاتك
+Pick the songs|اختار الأغاني
+Getting the beat listener (10 MB, once only)|بنزّل سمّيع الإيقاع (10 ميجا، مرة واحدة بس)
+Getting the beat listener (once only)|بنزّل سمّيع الإيقاع (مرة واحدة بس)
+Listening for the beat|بسمع الإيقاع
+Mixing your party|بخلط الحفلة
+Putting the singer on the other music|بركّب صوت المطرب على الموسيقى التانية
+Couldn't get the beat listener. Check the internet and try again.|معرفتش أنزّل سمّيع الإيقاع. راجع النت وجرّب تاني.
+I need at least two songs with a steady beat|محتاج أغنيتين على الأقل إيقاعهم ثابت
+Couldn't mix these songs|معرفتش أخلط الأغاني دي
+These songs have to be separated first|الأغاني دي لازم تتفصل الأول
+One of these songs has no steady beat, so they can't be laid on each other|واحدة من الأغنيتين إيقاعها مش ثابت، فمش هينفع يتركبوا على بعض
+The voice of one singer over the music of another song, on the same beat and in the same key.|صوت مطرب على موسيقى أغنية تانية، على نفس الإيقاع ونفس الطبقة.
+Whose voice do you want?|عايز صوت مين؟
+Over which song's music?|على موسيقى أنهي أغنية؟
+The singer from|الصوت من
+The music from|الموسيقى من
+Swap them|بدّلهم
+Change|غيّر
+First the singer has to come out of the song. It takes a few minutes, once per song.|الأول لازم أفصل صوت المطرب عن الأغنية. بتاخد كام دقيقة، مرة واحدة لكل أغنية.
+These two songs are far apart in speed, so the voice may sound hurried or stretched|سرعة الأغنيتين بعيدة عن بعض، فالصوت ممكن يبان مستعجل أو ممطوط
+If it doesn't sit right, move the singer:|لو مش راكب مظبوط، حرّك المطرب:
+Higher|أعلى
+Lower|أوطى
+A bar earlier|بدري مازورة
+A bar later|متأخر مازورة
+Save it as a song|احفظها كأغنية
+Saved in your library|اتحفظت في مكتبتك
+Now pick the music for that voice|اختار بقى الموسيقى اللي هتتركب على الصوت
+I need at least two songs on this phone for a party|محتاج أغنيتين على الأقل على الموبايل عشان الحفلة
+I'm still busy with the last mix|لسه بخلص الميكس اللي فات
+Mixing {} songs into one party. It will be in your library in a few minutes|بخلط {} أغنية في حفلة واحدة. هتلاقيها في مكتبتك كمان كام دقيقة

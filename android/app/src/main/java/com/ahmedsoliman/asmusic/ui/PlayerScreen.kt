@@ -495,6 +495,10 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
             if (translation == null) showTr = false
         }
     }
+    rememberWordTimes(s, lines) { lines = it; translation = null }
+    val playing by app.player.isPlaying.collectAsState()
+    val speed by app.player.speed.collectAsState()
+    val smooth = rememberSmooth(app.player.position.collectAsState(), playing, speed)
     val l = lines
     val idx = remember(position, l) { l?.indexOfLast { it.atMs in 0..position } ?: -1 }
     val state = rememberLazyListState()
@@ -513,27 +517,12 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
                         )
                         val sc by animateFloatAsState(if (active) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "ls")
                         Column(Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }.clickable(enabled = line.atMs >= 0) { app.player.seekTo(line.atMs) }) {
-                            val plain = line.text.ifBlank { "♪" }
-                            // active line: words light up one by one (spread by line length unless the file times each word)
-                            val shown = if (active && line.atMs >= 0) {
-                                val end = l.getOrNull(i + 1)?.atMs?.takeIf { it > line.atMs } ?: (line.atMs + 4000)
-                                val dur = minOf(end - line.atMs, 7000L).coerceAtLeast(1000L)
-                                val prog = ((position - line.atMs).toFloat() / dur).coerceIn(0f, 1f)
-                                val words = plain.split(' ')
-                                val lit = kotlin.math.ceil(prog * words.size).toInt()
-                                androidx.compose.ui.text.buildAnnotatedString {
-                                    words.forEachIndexed { wi, w ->
-                                        withStyle(androidx.compose.ui.text.SpanStyle(color = if (wi < lit) accent else Color.White.copy(alpha = 0.75f))) { append(w) }
-                                        if (wi < words.lastIndex) append(" ")
-                                    }
-                                }
-                            } else androidx.compose.ui.text.AnnotatedString(plain)
-                            Text(
-                                shown, color = c,
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp),
-                                fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
-                                textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth()
+                            val look = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 24.sp, lineHeight = 32.sp, fontWeight = if (active) FontWeight.Black else FontWeight.Bold, textAlign = TextAlign.Start
                             )
+                            // the words of the active line light up as they are sung
+                            if (active && line.text.isNotBlank()) LitText(line, l.getOrNull(i + 1)?.atMs, smooth, accent, Color.White.copy(alpha = 0.75f), look, Modifier.fillMaxWidth())
+                            else RawText(line.text.ifBlank { "♪" }, color = c, style = look, modifier = Modifier.fillMaxWidth())
                             val tr = if (showTr) translation?.getOrNull(i) else null
                             if (!tr.isNullOrBlank() && tr != "·") Text(tr, color = accent.copy(alpha = if (active) 1f else 0.6f), style = MaterialTheme.typography.bodyMedium)
                         }
@@ -545,11 +534,12 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
         var off by remember(s.id) { mutableStateOf(Lyrics.offset(s.id)) }
         fun nudge(d: Long) {
             off += d; Lyrics.setOffset(s.id, off)
-            lines = lines?.map { if (it.atMs >= 0) it.copy(atMs = (it.atMs + d).coerceAtLeast(0)) else it }
+            lines = lines?.map { it.moved(d) }
         }
         if (editing) LyricsEditDialog(s, onClose = { editing = false }) {
             editing = false; lines = null; translation = null
         }
+        WordTimesLine(s, l, accent, Modifier.align(Alignment.CenterHorizontally))
         Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             if (!l.isNullOrEmpty()) {
                 LyricChip(if (off == 0L) "Sync −" else "−0.5s") { nudge(-500) }
@@ -571,7 +561,7 @@ private fun SkeletonLyrics() {
 }
 
 @Composable
-private fun LyricChip(text: String, color: Color = Color.White.copy(alpha = 0.8f), onClick: () -> Unit) {
+internal fun LyricChip(text: String, color: Color = Color.White.copy(alpha = 0.8f), onClick: () -> Unit) {
     Text(
         text, color = color, style = MaterialTheme.typography.labelLarge,
         modifier = Modifier.clip(RoundedCornerShape(50)).bounceClick(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp)

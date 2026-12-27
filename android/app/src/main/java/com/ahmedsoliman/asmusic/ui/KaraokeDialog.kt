@@ -60,6 +60,10 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
         if (lines == null) lines = withContext(Dispatchers.IO) { runCatching { Lyrics.fetch(s, duration) }.getOrNull() } ?: emptyList()
     }
 
+    rememberWordTimes(song, lines) { lines = it }
+    val speed by app.player.speed.collectAsState()
+    val smooth = rememberSmooth(app.player.position.collectAsState(), playing, speed)
+
     FullDialog(onDismissRequest = { Karaoke.set(false); onClose() }) {
         Box(
             Modifier
@@ -107,7 +111,11 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
                                     }, label = "kc"
                                 )
                                 val size by animateFloatAsState(if (active) 30f else 22f, label = "ks")
-                                RawText(
+                                if (active && line.text.isNotBlank()) LitText(
+                                    line, l.getOrNull(i + 1)?.atMs, smooth, color, Color.White.copy(alpha = 0.85f),
+                                    MaterialTheme.typography.titleLarge.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center),
+                                    Modifier.fillMaxWidth().clickable { app.player.seekTo(line.atMs) }
+                                ) else RawText(
                                     line.text.ifBlank { "♪" },
                                     color = color,
                                     fontSize = size.sp,
@@ -121,6 +129,7 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
                     }
                 }
 
+                song?.let { WordTimesLine(it, l, Color(0xFFFFE066), Modifier.align(Alignment.CenterHorizontally)) }
                 if (duration > 0) LinearProgressIndicator(
                     progress = { (position.toFloat() / duration).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
