@@ -84,12 +84,12 @@ class CarMenu(private val app: AsMusicApp) {
         if (mix().isNotEmpty()) out += action(CarIds.play(MIX), tr("Your daily mix"), tr("Online"), CarArt.sign(app, "sparkles", 0), tr("New for you"))
         if (fresh().isNotEmpty()) out += action(CarIds.play(NEW), tr("New releases"), tr("From singers you follow"), CarArt.sign(app, "new", 2), tr("New for you"))
         if (songs.size >= 8) for (m in TRIPS)
-            out += action(CarIds.play("${STATION}trip$m"), tr("$m-min trip"), null, CarArt.sign(app, "clock", m), tr("Music for the whole trip"))
+            out += action(CarIds.play("${STATION}trip$m"), tr("$m-min trip"), null, CarArt.number(app, m, m / 20), tr("Music for the whole trip"))
         lib.playlists.value.filter { p -> p.songIds.any { lib.song(it) != null } }.takeLast(4).reversed()
             .forEach { out += playlistRow(it, tr("Your playlists")) }
         singers().take(8).forEach { out += singerRow(it, tr("Singers you play most")) }
         val live = tr("Radio and Quran")
-        out += folder(RECITERS, tr("Quran recitations"), art = CarArt.sign(app, "book", 3), group = live)
+        out += folder(RECITERS, tr("Quran recitations"), art = CarArt.sign(app, "book", 3), group = live, inside = LIST)
         out += folder("${RADIO_OF}quran", tr("Quran radio"), art = CarArt.sign(app, "radio", 6), group = live)
         out += folder("${RADIO_OF}egypt", tr("Egyptian radio"), art = CarArt.sign(app, "radio", 5), group = live)
         out += folder(RADIO, tr("More radio"), art = CarArt.sign(app, "globe", 1), group = live)
@@ -336,7 +336,7 @@ class CarMenu(private val app: AsMusicApp) {
     private fun onlineRow(parent: String, r: SearchResult, group: String? = null): MediaItem {
         val sign = if (parent.startsWith(RECITER)) "book" else if (parent.startsWith(RADIO_OF)) "radio" else "globe"
         val music = sign == "globe"
-        val t = if (music) CarText.of(r.title, r.artist) else CarText.Line(r.title, r.artist)
+        val t = if (music) CarText.of(r.title, r.artist) else CarText.Line(r.title, if (sign == "radio") "" else r.artist)     // a station's "singer" is a country code
         return row(CarIds.item(parent, streamIdOf(r)), t.title, t.artist, CarArt.online(app, r, sign), group)
     }
 
@@ -353,9 +353,10 @@ class CarMenu(private val app: AsMusicApp) {
             .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST).setArtworkUri(art).setExtras(hints(group)).build()
     ).build()
 
-    private fun folder(id: String, title: String, subtitle: String? = null, art: Uri, group: String? = null): MediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(
+    private fun folder(id: String, title: String, subtitle: String? = null, art: Uri, group: String? = null, inside: Int = GRID): MediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(
         MediaMetadata.Builder().setDisplayTitle(title).setTitle(title).setSubtitle(subtitle).setIsBrowsable(true).setIsPlayable(false)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).setArtworkUri(art).setExtras(hints(group)).build()
+            .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).setArtworkUri(art)
+            .setExtras(hints(group).apply { putInt(FOLDERS_AS, inside); putInt(SONGS_AS, LIST) }).build()
     ).build()
 
     /** Tabs take a white sign without a ground: the car paints it, and a filled picture becomes a white square. */

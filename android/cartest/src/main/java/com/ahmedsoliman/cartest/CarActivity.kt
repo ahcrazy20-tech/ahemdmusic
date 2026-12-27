@@ -41,9 +41,13 @@ class CarActivity : Activity() {
     private lateinit var browser: MediaBrowser
     private var tabs: List<MediaItem> = emptyList()
     private var asked: Intent? = null
+    /** How each folder seen so far wants its inside drawn. */
+    private val styles = HashMap<String, Bundle>()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (android.os.Build.VERSION.SDK_INT >= 28)
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         asked = intent
         browser = MediaBrowser(this, ComponentName(TARAB, "com.ahmedsoliman.asmusic.core.PlaybackService"), object : MediaBrowser.ConnectionCallback() {
             override fun onConnected() {
@@ -71,6 +75,7 @@ class CarActivity : Activity() {
                 log("page $parent rows=${items.size} ms=${System.currentTimeMillis() - at}")
                 items.forEach { i ->
                     val d = i.description
+                    d.extras?.let { styles[i.mediaId.orEmpty()] = it }
                     log("row ${if (i.isPlayable) "play" else "open"} [${d.extras?.getString(GROUP).orEmpty()}] ${d.title} / ${d.subtitle ?: ""} <${i.mediaId}> ${d.iconUri}")
                 }
                 log("end $parent")
@@ -118,7 +123,7 @@ class CarActivity : Activity() {
     }
 
     private fun draw(page: String, items: List<MediaItem>, down: Int) {
-        val hints = tabs.firstOrNull { it.mediaId == page }?.description?.extras ?: browser.extras
+        val hints = styles[page] ?: browser.extras
         val folders = hints?.getInt(FOLDERS_AS, 2) ?: 2
         val songs = hints?.getInt(SONGS_AS, 1) ?: 1
         val all = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(18, 18, 20)) }
@@ -127,7 +132,7 @@ class CarActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             alpha = if (t.mediaId == page) 1f else 0.6f
             addView(ImageView(context).also { picture(t.description.iconUri, it, onlyShape = true) }, LinearLayout.LayoutParams(px(26), px(26)))
-            addView(text(t.description.title, 13f))
+            addView(text(t.description.title, 13f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         all.addView(bar)
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(20), 0, px(20), px(20)) }

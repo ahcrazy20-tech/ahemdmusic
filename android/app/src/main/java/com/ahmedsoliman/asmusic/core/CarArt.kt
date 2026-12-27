@@ -72,8 +72,13 @@ class CarArt : ContentProvider() {
 
         fun sign(ctx: Context, name: String, seed: Int): Uri = uri(ctx, "sign", name, seed)
 
+        /** A number to read at a glance: how many minutes the trip takes. */
+        fun number(ctx: Context, n: Int, seed: Int): Uri = uri(ctx, "number", n.toString(), seed)
+
         /** One picture out of the covers of [songs]; [sign] when none of them has a cover. */
         fun list(ctx: Context, songs: List<Song>, sign: String): Uri {
+            // covers are read from the files one by one; the list gets its four as they arrive
+            songs.asSequence().take(8).filter { !Artwork.file(it.id).exists() }.forEach { Artwork.ensure(it) }
             val with = songs.asSequence().filter { Artwork.file(it.id).exists() }.take(24).distinctBy { Artwork.file(it.id).length() }.take(4).map { it.id }.toList()
             if (with.isEmpty()) return sign(ctx, sign, songs.size)
             val key = Integer.toHexString((with.take(if (with.size < 4) 1 else 4).map { it to Artwork.file(it).lastModified() }).hashCode())
@@ -166,6 +171,7 @@ class CarArt : ContentProvider() {
                 "list" -> made("list_${safe(id)}") { f -> lists[id]?.map { Artwork.file(it) }?.filter { it.exists() }?.let { CarTiles.mosaic(it, f) } }
                     ?: made("sign_lists_0") { CarTiles.icon(app, R.drawable.ic_car_lists, 0, it) }
                 "sign" -> SIGNS[id]?.let { res -> made("sign_${id}_$v") { CarTiles.icon(app, res, v.toIntOrNull() ?: 0, it) } }
+                "number" -> id.toIntOrNull()?.takeIf { it in 1..999 }?.let { n -> made("number_${n}_$v") { CarTiles.letter("$n", it, v.toIntOrNull() ?: 0) } }
                 "web" -> {
                     val (url, sign) = web[id] ?: (null to "globe")
                     val f = file("web_${safe(id)}")

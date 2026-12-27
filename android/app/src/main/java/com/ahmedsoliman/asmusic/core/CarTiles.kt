@@ -108,10 +108,10 @@ object CarTiles {
         }
     }
 
-    /** The first letter, the way contact lists show people without a photo. */
-    fun letter(name: String, out: File): File = draw(out) { c ->
-        ground(c, name.hashCode())
-        val t = name.trim().firstOrNull()?.uppercase() ?: "♪"
+    /** The first letter (or a whole number), the way contact lists show people without a photo. */
+    fun letter(name: String, out: File, seed: Int = name.hashCode()): File = draw(out) { c ->
+        ground(c, seed)
+        val t = name.trim().let { n -> if (n.all { it.isDigit() } && n.isNotEmpty()) n else n.firstOrNull()?.uppercase() ?: "♪" }
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)

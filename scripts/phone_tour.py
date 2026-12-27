@@ -726,8 +726,20 @@ def app_log():
 
 def sheets():
     from PIL import Image, ImageDraw
-    for i in range(0, len(shots), 5):
-        part = shots[i:i + 5]
+    # the car screen is wide: one under the other, large enough to read
+    wide = [s for s in shots if s[0].startswith("car ")]
+    for i in range(0, len(wide), 3):
+        ims = [Image.open(p).convert("RGB") for _, p in wide[i:i + 3]]
+        for im in ims:
+            im.thumbnail((1000, 1000))
+        s = Image.new("RGB", (1000, sum(im.height + 8 for im in ims)), "white")
+        y = 0
+        for im in ims:
+            s.paste(im, (0, y)); y += im.height + 8
+        s.save(f"{OUT}/sheets/car{i // 3 + 1:02d}.jpg", quality=72)
+    tall = [s for s in shots if not s[0].startswith("car ")]
+    for i in range(0, len(tall), 5):
+        part = tall[i:i + 5]
         ims = []
         for name, p in part:
             try:
