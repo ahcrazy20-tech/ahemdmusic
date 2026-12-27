@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-22",
+  "updated": "2026-12-27",
   "notes": "Remote config for AS Music. The app overlays these values on top of its bundled defaults, so you can fix dead mirrors, change engines or refresh AI model lists WITHOUT rebuilding the IPA. Everything is optional: delete a key to fall back to the built-in default, or delete this whole file to freeze the bundled behaviour. Fetching happens at most once per 24h.",
   "preferredGeminiModel": "gemini-3.5-flash",
   "geminiFallbacks": [
@@ -21,29 +21,17 @@
   ],
   "pipedEnabled": true,
   "pipedMirrors": [
-    "https://pipedapi.kavin.rocks",
-    "https://pipedapi-libre.kavin.rocks",
-    "https://pipedapi.leptons.xyz",
-    "https://pipedapi.adminforge.de",
     "https://api.piped.private.coffee",
-    "https://pipedapi.nosebs.ru",
-    "https://piped-api.privacy.com.de",
-    "https://api.piped.yt",
-    "https://pipedapi.drgns.space",
-    "https://pipedapi.owo.si",
-    "https://pipedapi.ducks.party",
-    "https://piped-api.codespace.cz",
     "https://pipedapi.reallyaweso.me",
-    "https://pipedapi.darkness.services",
-    "https://pipedapi.orangenet.cc"
+    "https://api.piped.projectsegfau.lt",
+    "https://pipedapi.ducks.party"
   ],
   "invidiousEnabled": true,
   "invidiousInstances": [
-    "https://inv.nadeko.net",
-    "https://yewtu.be",
-    "https://vid.puffyan.us",
-    "https://invidious.snopyta.org",
-    "https://inv.in.projectsegfau.lt"
+    "https://yt.chocolatemoo53.com",
+    "https://invidious.darkness.services",
+    "https://invidious.ducks.party",
+    "https://inv.nadeko.net"
   ],
   "cobaltEnabled": false,
   "cobaltInstances": [],

@@ -17,34 +17,28 @@ object Registry {
     private const val KEY_AT = "fetched_at"
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
-    // Live-tested 2026-12-02 (scripts/server_check.py in CI). Order = best first.
-    // Most public Piped mirrors are behind YouTube's "confirm you're not a bot" wall
-    // right now; they stay listed because they come back, and the app ranks them by
-    // what actually works on this phone (Settings → Servers).
+    // Live-tested 2026-12-27 (scripts/server_check.py in CI). Order = best first.
+    // Every public Piped mirror is behind YouTube's "confirm you're not a bot" wall
+    // right now. Only the ones whose server still answers stay listed, in case they come back.
     val bundledPiped = listOf(
         "https://api.piped.private.coffee",
-        "https://pipedapi.ducks.party",
         "https://pipedapi.reallyaweso.me",
-        "https://pipedapi.kavin.rocks",
-        "https://pipedapi.in.projectsegfau.lt",
         "https://api.piped.projectsegfau.lt",
-        "https://pipedapi.leptons.xyz",
-        "https://pipedapi.orangenet.cc"
+        "https://pipedapi.ducks.party"
     )
 
     val bundledInvidious = listOf(
-        "https://yt.chocolatemoo53.com",      // 2026-12-02: 1.5 s, real audio
-        "https://invidious.ducks.party",
-        "https://invidious.darkness.services",
-        "https://invidious.nerdvpn.de",
-        "https://inv.nadeko.net",
-        "https://invidious.f5.si",
-        "https://invidious.materialio.us"
+        "https://yt.chocolatemoo53.com",      // 2026-12-27: 1.8 s, both test songs
+        "https://invidious.darkness.services", // both, only through its /api/v1
+        "https://invidious.ducks.party",       // one of two
+        "https://inv.nadeko.net"               // up, refuses for now
     )
 
     /** Public cobalt instances that answer without a Turnstile token. */
     val bundledCobalt = listOf(
-        "https://api.cobalt.liubquanti.click"   // 2026-12-02: works, ~20 s per song
+        "https://api.cobalt.liubquanti.click",  // 2026-12-27: works, 1 to 11 s, few songs a minute
+        "https://rue-cobalt.xenon.zone",        // these two only play some songs
+        "https://cobaltapi.cjs.nz"
     )
 
     @Volatile private var pipedOverride: List<String>? = null

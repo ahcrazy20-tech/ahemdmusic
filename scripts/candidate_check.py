@@ -5,7 +5,7 @@ server_check.py only reads the first bytes. Here the whole file is fetched and m
 with ffprobe, because a converter that answers with a cut, silent or wrong song is worse
 than none. Only sites that answer without a borrowed key or a human check are tried.
 """
-import concurrent.futures as cf, html, json, os, re, subprocess, tempfile, time, urllib.parse, urllib.request
+import concurrent.futures as cf, json, subprocess, tempfile, time, urllib.parse, urllib.request
 from server_check import req, jget, UA, CTX
 
 # video id -> length in seconds (None = only print it)
@@ -45,52 +45,6 @@ def yttowav(v, fmt="mp3"):
     fail("too slow")
 
 
-def snapyt(v):
-    a, h = "https://www.snapyt.app/wp-admin/admin-ajax.php", {"Origin": "https://www.snapyt.app", "Referer": "https://www.snapyt.app/",
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}
-    c, _, b = req(a, b"action=vd_fresh_nonce", h)
-    n = json.loads(b)["data"]["nonce"]
-    _, _, b = req(a, q(action="process_video_url", video_url=W + v, security=n).encode(), h)
-    d = json.loads(b).get("data")
-    if not isinstance(d, dict) or not d.get("redirect"): fail(d)
-    _, _, page = req(d["redirect"], headers={"Referer": h["Referer"]})
-    for tag, label in re.findall(r"<option\b([^>]*)>(.*?)</option>", page.decode("utf8", "replace"), re.S | re.I):
-        at = {k: html.unescape(x) for k, x in re.findall(r'([\w-]+)\s*=\s*"([^"]*)"', tag)}
-        if at.get("data-kind") == "audio" or ("audio" in at.get("data-kind", "") and "video" not in at.get("data-kind", "")):
-            u = at.get("data-url") or at.get("data-force")
-            if u: return u, h["Referer"]
-    fail("no audio option")
-
-
-def ymcdn(v):
-    h = {"Origin": "https://id.ytmp3.mobi", "Referer": "https://id.ytmp3.mobi/"}
-    c, j = jget(f"https://a.ymcdn.org/api/v1/init?p=y&23=1llum1n471&_={time.time()}", 15, h)
-    if not isinstance(j, dict) or not j.get("convertURL"): fail(f"init {c} {j}")
-    u = j["convertURL"]
-    for _ in range(6):
-        c, j = jget(f"{u}&v={v}&f=mp3&_={time.time()}", 20, h)
-        if not isinstance(j, dict): fail(f"convert {c}")
-        if j.get("redirect") and j.get("redirectURL"): u = j["redirectURL"]; continue
-        break
-    if j.get("error") or not j.get("downloadURL"): fail(j)
-    for _ in range(60 if j.get("progressURL") else 0):
-        _, p = jget(j["progressURL"], 15, h)
-        if (p or {}).get("error"): fail(p)
-        if int((p or {}).get("progress") or 0) >= 3: break
-        time.sleep(1)
-    return j["downloadURL"], h["Referer"]
-
-
-def ytultra(v):
-    h = {"Origin": "https://www.ytultra.com", "Referer": "https://www.ytultra.com/", "Content-Type": "application/json"}
-    c, _, b = req("https://api.ytultra.com/ikool/youtube/download", json.dumps({"url": W + v}).encode(), h, 40)
-    m = ((json.loads(b).get("data") or {}).get("medias")) or fail(f"{c} {b[:100]}")
-    a = [x for x in m if re.search(r"\.(m4a|mp3|weba)", x.get("format", ""))]
-    a.sort(key=lambda x: (".weba" not in x["format"], x.get("fileSize") or 0))
-    print("  ytultra offers", [(x["format"][:40], x.get("fileSize")) for x in a])
-    return (a or fail("no audio"))[-1]["url"], h["Referer"]
-
-
 def simple(url):
     def go(v):
         for _ in range(8):
@@ -111,13 +65,14 @@ def cobalt(base):
     return go
 
 
-SITES = {"yttowav": yttowav, "snapyt": snapyt, "ytmp3.mobi": ymcdn, "ytultra": ytultra,
+# Tried on 2026-12-27 and left out: snapyt and ytultra hand out YouTube links that only open
+# for some songs, ytmp3.mobi and nexray are gone, and most public cobalts ask for a human check.
+# azbry cut a song after 15 seconds.
+SITES = {"yttowav": yttowav,
          "azbry": simple("https://api.azbry.com/api/download/ytplay2?q=" + W + "{v}"),
-         "nexray": simple("https://api.nexray.eu.cc/downloader/ytplay?q=" + W + "{v}"),
          "api-cloud": simple("https://api-cloud.my.id/downloader/ytmp3?url=" + W + "{v}"),
          "ytdl-neww": simple("https://ytdl-neww.vercel.app/api/v2/ytmp3?url=" + W + "{v}")}
-for host in """rue-cobalt.xenon.zone cobaltapi.cjs.nz api.cobalt.liubquanti.click cobaltapi.squair.xyz api.cobalt.hackclub.com
- cobaltapi.kittycat.boo api.qwkuns.me kitty.tame.gg capi.3kh0.net grapefruit.clxxped.lol""".split():
+for host in "rue-cobalt.xenon.zone cobaltapi.cjs.nz api.cobalt.liubquanti.click".split():
     SITES["cobalt " + host] = cobalt("https://" + host)
 
 

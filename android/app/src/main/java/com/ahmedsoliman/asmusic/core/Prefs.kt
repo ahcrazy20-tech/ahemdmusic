@@ -132,7 +132,7 @@ class Prefs(ctx: Context) {
     private val _chunks = MutableStateFlow(p.getInt("chunks", 0))   // 0 = auto by network
     val chunks: StateFlow<Int> = _chunks
 
-    private val _quality = MutableStateFlow(p.getInt("quality", 4)) // cnvmp3 rung, 0 = best
+    private val _quality = MutableStateFlow(p.getInt("quality", 4)) // 0 = best, 4 = 128k
     val quality: StateFlow<Int> = _quality
 
     fun setChunks(v: Int) { _chunks.value = v; p.edit().putInt("chunks", v).apply() }
