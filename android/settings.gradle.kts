@@ -19,3 +19,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AS Music"
 include(":app")
+// a pretend car screen for the virtual phone test (scripts/phone_tour.py, part "car"); never shipped
+include(":cartest")

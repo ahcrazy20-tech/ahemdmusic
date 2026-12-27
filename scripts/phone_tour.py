@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Uses Tarab on a virtual phone like a person would, and reports what broke.
 
-  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain]
+  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain|edge|car]
 
 Needs a booted emulator (root), ffmpeg, uiautomator2 and pillow. Each step runs on its
 own, so one that fails never hides the next. The result ends with a list of PASS / FAIL
@@ -599,6 +599,121 @@ def random_taps():
     shot("after random taps")
 
 
+# ------------------------------------------------------------ the car
+
+CAR = "com.ahmedsoliman.cartest"
+
+# rows of the photo the user sent of their own car, and other names the web gives songs
+MESSY = [
+    ("Tamer Hosny", "اتنين مجانين تامر حسني و ياسمينا العبد Etneen Magneen Tamer Hosny (feat. Yasmina El Abd Tamer Hosny)", "اتنين مجانين"),
+    ("Ramy Sabry", "الكلام كله عادي تعالي", "الكلام كله عادي تعالي"),
+    ("Tamer Hosny", "Tamer Hosny Kefaiak a'azar تامر حسني كفاياك أعذار ڤيديو", "كفاياك أعذار"),
+    ("Amr Diab", "Amr Diab - Tamally Maak | عمرو دياب - تملي معاك (Official Video)", "تملي معاك"),
+    ("Mohamed Hamaki", "حماقي - حاجة مستخبية (Official Lyrics Video)", "حاجة مستخبية"),
+    ("Sherine", "شيرين - كتر خيري Sherine - Kattar Kheiry [HD]", "كتر خيري"),
+]
+
+
+def car_say(**extra):
+    """Sends the pretend car screen (android/cartest) somewhere and returns what it saw."""
+    shell("logcat -c -b main")
+    args = " ".join(f"--{'ei' if isinstance(v, int) else 'es'} {k} {v if isinstance(v, int) else chr(39) + v.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39)) + chr(39)}" for k, v in extra.items())
+    shell(f"am start -n {CAR}/.CarActivity {args}")
+    page = extra.get("page")
+    out = lambda: shell("logcat -d -b main -s CARTEST:I -v raw")
+    if page and page != "now":
+        wait(lambda: f"end {page}" in out(), 25)
+        time.sleep(6)               # pictures
+    else:
+        time.sleep(4)
+    return out()
+
+
+def car_rows(log):
+    """[(play or open, group, title, subtitle, id, picture address)]"""
+    return [m.groups() for m in re.finditer(r"^row (\w+) \[(.*?)\] (.*?) / (.*?) <(.*?)> (\S*)$", log, re.M)]
+
+
+def car():
+    import hashlib, json, uuid
+    print(sh("install", "-r", "-g", sys.argv[4], timeout=120).strip()[-100:])
+    shell(f"am force-stop {PKG}")
+    made = sorted(f for f in os.listdir(f"{OUT}/songs") if f.endswith(".mp3") and " - " in f and "Broken" not in f and "Empty" not in f)
+    ident = lambda n: str(uuid.UUID(bytes=hashlib.md5(n.encode()).digest(), version=3))
+    meta, ids, plays = {}, [], {}
+    for i, (artist, title, _) in enumerate(MESSY):
+        name = f"car{i}.mp3"
+        sh("push", f"{OUT}/songs/{made[i]}", f"{MUSIC}/{name}")
+        meta[ident(name)] = {"title": title, "artist": artist}
+        plays[ident(name)] = 20 - i
+        ids.append(ident(name))
+    others = [ident(n) for n in made]
+    lists = [("سواقة", ids + others[:6]), ("Tamer Hosny", [ids[0], ids[2]]), ("سهرة الخميس", others[4:16]), ("قديم", others[12:15])]
+    files = f"/data/data/{PKG}/files"
+    json.dump({"songs": meta, "favorites": ids[:3] + others[:3], "plays": plays}, open(f"{OUT}/library.json", "w"), ensure_ascii=False)
+    json.dump([{"id": f"list{i}", "name": n, "songIds": s} for i, (n, s) in enumerate(lists)], open(f"{OUT}/playlists.json", "w"), ensure_ascii=False)
+    for f in ("library.json", "playlists.json"):
+        sh("push", f"{OUT}/{f}", f"{files}/{f}")
+    shell(f"chown $(stat -c %u:%g {files}) {files}/library.json {files}/playlists.json; restorecon -R {files}")
+
+    # the car opens Tarab while the app itself is closed, as it does every morning
+    log = car_say(page="as_home")
+    tabs, home = car_rows(log.split("page as_home")[0]), car_rows(log.split("page as_home")[-1])
+    report(len(tabs) == 4, "the car has four tabs, none behind More", str([t[2] for t in tabs]))
+    report(all(t[5].startswith("android.resource:") for t in tabs), "tabs have real icons")
+    report(len(home) > 15 and all(h[5].startswith("content://") for h in home), "the car's home is full and every tile has a picture", f"{len(home)} tiles")
+    latin = [h[2] for h in home + tabs if re.search("[A-Za-z]{2}", h[2])]
+    report(not latin, "the car's home is all Arabic", str(latin))
+    shot("car home")
+    for down in (330, 760, 1200):
+        car_say(page="as_home", down=down); shot(f"car home {down}")
+
+    log = car_say(page="as_playlists"); shot("car playlists")
+    rows = car_rows(log.split("page as_playlists")[-1])
+    report({"سواقة", "تامر حسني"} <= {r[2] for r in rows} and all("أغنية" in r[3] for r in rows), "playlists have covers, names and lengths", str([r[2:4] for r in rows])[:300])
+    log = car_say(page="as_pl_list0"); shot("car a playlist")
+    rows = car_rows(log.split("page as_pl_list0")[-1])
+    got = [r[2] for r in rows[1:1 + len(MESSY)]]
+    report(got == [m[2] for m in MESSY], "song names are short in the car", str(got))
+    second = rows[3][4] if len(rows) > 3 else ""
+
+    car_say(tap=second)
+    report(bool(wait(lambda: media()[0] == 3, 12)), "a tapped song plays with the app closed", str(media()))
+    now = car_say(page="now"); shot("car now playing")
+    report(f"title={MESSY[2][2]} artist=تامر حسني art=512x512" in now, "the player shows the short name and a square cover", now[-300:])
+    report("queue=12" in now, "the whole playlist is queued", now[-300:])
+    shell("input keyevent KEYCODE_MEDIA_NEXT"); time.sleep(3)
+    report("title=تملي معاك" in car_say(page="now"), "next follows the playlist")
+    for name in ("FAVOURITE", "SHUFFLE", "REPEAT", "SIMILAR"):
+        car_say(press=name)
+    now = car_say(page="now"); shot("car buttons on")
+    report("state=3" in now and "title=تملي معاك" in now, "the buttons don't disturb the song", now[-300:])
+
+    log = car_say(page="as_artists"); time.sleep(8); car_say(page="as_artists"); shot("car singers")
+    rows = car_rows(log.split("page as_artists")[-1])
+    report(bool(rows) and rows[0][2] == "تامر حسني" and len({r[2] for r in rows}) == len(rows), "each singer once, most played first", str([r[2] for r in rows]))
+    car_say(page="as_library"); shot("car library")
+    note("photos of singers", shell(f"ls /data/data/{PKG}/cache/car | grep -c singer_").strip())
+
+    for tile in ("do:play:as_st_drive", "do:play:as_st_trip20", "do:mix:as_songs"):
+        shell("input keyevent KEYCODE_MEDIA_PAUSE"); time.sleep(1.5)
+        car_say(tap=tile)
+        report(bool(wait(lambda: media()[0] == 3, 12)), f"one tap plays {tile}", str(media()))
+    car_say(say="تملي معاك"); time.sleep(6)
+    now = car_say(page="now")
+    report("title=تملي معاك" in now and "state=3" in now, "a song asked for by voice plays", now[-300:])
+
+    for page in ("as_reciters", "as_rd_egypt"):
+        log = car_say(page=page); shot(f"car {page}")
+        rows = car_rows(log.split(f"page {page}")[-1])
+        note(page, f"{len(rows)} rows: {[r[2] for r in rows[:5]]}")
+    log = car_say(page="as_find_x")   # an unknown page is empty, not a crash
+    bad = [l for l in log.splitlines() if "FAILED" in l]
+    report(not bad, "every picture opens from outside the app", str(bad[:3]))
+    start(); shot("the phone after the car")
+    report(bool(pid()), "the app opens after the car used it")
+
+
 def app_log():
     print("\n== what the app wrote down itself")
     print(shell(f"tail -c 9000 /data/data/{PKG}/files/crash.log"))
@@ -643,10 +758,11 @@ PARTS = {
     "player": [playback, counting, hears_the_songs, phone_call, full_player, broken_songs, killed, tabs, library_views],
     "pages": [more_pages, ask, settings, search_online, rotate, big_text, small_phone, offline],
     "edge": [more_pages, ask, big_text],       # the newer Android draws dialogs under the bars
+    "car": [car],
     "strain": [speed, idle_battery, big_library, random_taps],
 }
 PART = sys.argv[3] if len(sys.argv) > 3 else ""
-for s in [first_run, load_songs] + (PARTS[PART] if PART else sum(PARTS.values(), [])):
+for s in [first_run, load_songs] + (PARTS[PART] if PART else sum((v for k, v in PARTS.items() if k != "car"), [])):
     step(s.__name__, s)
 app_log()
 sheets()

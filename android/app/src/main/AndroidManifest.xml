@@ -299,8 +299,6 @@
                 android:resource="@xml/widget_lists_info" />
         </receiver>
 
-        <!-- Cover art for Android Auto: the car app runs in another process and can't
-             read file:// paths inside this app, so covers are shared as content:// -->
         <receiver
             android:name=".core.CarBluetooth$Receiver"
             android:exported="true">
@@ -308,6 +306,13 @@
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
             </intent-filter>
         </receiver>
+
+        <!-- Pictures for Android Auto, the lock screen and Bluetooth displays: they run in other
+             processes and can't read files inside this app. Read only, see core/CarArt.kt -->
+        <provider
+            android:name=".core.CarArt"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
