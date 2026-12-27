@@ -54,6 +54,9 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         MoreRow(AsIcons.Globe, "Radio", "Live stations: Quran, news, Arabic, pop") { sheet = "radio" }
         MoreRow(AsIcons.LibraryMusic, "Quran", "Recitations by reciter and surah") { sheet = "quran" }
         MoreRow(AsIcons.Playlist, "Podcasts", "Search any show, play or download episodes") { sheet = "podcast" }
+        Group("Sing and play")
+        MoreRow(AsIcons.Mic, "Tarab studio", "Take the singer out, sing instead, get a score") { StudioStore.open.value = StudioPage.Home }
+        MoreRow(AsIcons.Chart, "Guess the song", "A game with your own songs, alone or with friends") { StudioStore.open.value = StudioPage.Guess }
         Group("Tools")
         MoreRow(AsIcons.Sparkles, "Ask Tarab", "Play, download, playlists, questions: say it or type it") { sheet = "voice" }
         MoreRow(AsIcons.Search, "Identify a song", "Hold the phone near any music") { sheet = "identify" }

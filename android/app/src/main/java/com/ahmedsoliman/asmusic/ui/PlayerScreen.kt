@@ -739,6 +739,10 @@ private fun PlayerMoreSheet(
         }
         // a station or a surah has no composer
         if (!streaming || com.ahmedsoliman.asmusic.core.SongFacts.vidOf(s).isNotEmpty()) SheetItem(AsIcons.Info, "About this song", "Who wrote and composed it, album, meaning") { SongInfoStore.open.value = s; onDismiss() }
+        if (!streaming) {
+            SheetItem(AsIcons.Mic, "Sing it in the studio", "Without the singer's voice, with a score") { StudioStore.open.value = StudioPage.Sing(s); onDismiss() }
+            SheetItem(AsIcons.Tv, "Status video", "A part of the song with its words, for WhatsApp") { StudioStore.open.value = StudioPage.Video(s, app.player.position.value); onDismiss() }
+        }
         SheetItem(AsIcons.Equalizer, "Equalizer", eq.label) { eqOpen = !eqOpen }
         // stays open while you try them, the sound changes at once
         androidx.compose.animation.AnimatedVisibility(eqOpen) {

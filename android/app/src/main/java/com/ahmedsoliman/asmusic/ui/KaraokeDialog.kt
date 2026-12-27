@@ -79,6 +79,13 @@ fun KaraokeDialog(app: AsMusicApp, onClose: () -> Unit) {
                     Spacer(Modifier.size(6.dp))
                     Switch(checked = vocalsOff, onCheckedChange = { Karaoke.set(it) })
                 }
+                // the quick remover above works on anything; the studio does it properly
+                song?.takeIf { !it.id.startsWith("stream:") }?.let { s ->
+                    Spacer(Modifier.height(8.dp))
+                    GradientButton("Remove the voice fully and record yourself", Modifier.fillMaxWidth(), AsIcons.Mic) {
+                        Karaoke.set(false); onClose(); StudioStore.open.value = StudioPage.Sing(s)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
 
                 val l = lines

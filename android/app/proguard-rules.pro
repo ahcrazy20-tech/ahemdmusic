@@ -18,3 +18,6 @@
 -dontwarn com.google.re2j.**
 -dontwarn org.jspecify.annotations.**
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
+
+# ONNX Runtime (the studio): its machine code creates these classes by name.
+-keep class ai.onnxruntime.** { *; }

@@ -461,7 +461,7 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("${selected.size} selected", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${selected.size} selected", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = { selected = visible.map { it.id }.toSet() }) { Text("All") }
                 TextButton(onClick = { bulkAdd = true }) { Text("Playlist") }
                 TextButton(onClick = { app.library.addFavorites(selected); selected = emptySet() }) { Text("♥") }
@@ -612,6 +612,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 }
                 close()
             }
+            SheetItem(AsIcons.Mic, "Sing it in the studio", "Without the singer's voice, with a score") { StudioStore.open.value = StudioPage.Sing(song); close() }
+            SheetItem(AsIcons.Tv, "Status video", "A part of the song with its words, for WhatsApp") { StudioStore.open.value = StudioPage.Video(song); close() }
             SheetItem(AsIcons.Radio, "Play similar songs", "Online radio that keeps going") {
                 close()
                 startRadio(app, scope, "${song.artist} ${song.title}") { smartNote = it }

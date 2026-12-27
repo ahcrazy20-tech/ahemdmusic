@@ -181,6 +181,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- separates the singer from the music while the screen is off -->
+        <service
+            android:name=".core.StudioService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Quick Settings tile: song + play/pause from the notification shade -->
         <service
             android:name=".widget.PlayTile"

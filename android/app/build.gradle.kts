@@ -33,6 +33,9 @@ android {
         // newer than the 3.9 Arena build (30) and installs as an update.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 30
         versionName = "4.0"
+        // The studio's engine comes as machine code for every kind of processor. Phones are
+        // arm; the virtual phone in CI is a PC and asks for its own kind (TARAB_ABI).
+        ndk { abiFilters += (System.getenv("TARAB_ABI") ?: "arm64-v8a,armeabi-v7a").split(",") }
     }
 
     signingConfigs {
@@ -91,6 +94,8 @@ android {
         compose = true
     }
     packaging {
+        // squeezed inside the APK: 13 MB to download instead of 31
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf(
             "/META-INF/{AL2.0,LGPL2.1}",
             "META-INF/*.version",
@@ -139,6 +144,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Gets a song's audio address on the phone itself (core/DeviceExtractor.kt). GPL-3.0.
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    // Runs the trained network that separates voice and music on the phone (core/Studio.kt)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Installs baseline-prof.txt, so screens are compiled before their first use
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
