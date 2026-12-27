@@ -55,13 +55,15 @@ object WordSync {
             if (song.id in queue) return
             problem.value = null
             queue[song.id] = song
-            if (worker?.isAlive != true) worker = thread(name = "word-sync", isDaemon = true, priority = Thread.MIN_PRIORITY + 1) { run() }
+            if (worker?.isAlive != true) worker = thread(name = "word-sync", isDaemon = true) { run() }
         }
     }
 
     private class Say(m: String) : Exception(m)
 
     private fun run() {
+        // behind the player, but not in the background group: somebody is waiting
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 2)
         var net: WordNet? = null; var ear: WordEar? = null
         try {
             while (true) {

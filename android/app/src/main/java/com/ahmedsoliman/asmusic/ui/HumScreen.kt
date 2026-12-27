@@ -69,7 +69,7 @@ fun HumScreen(app: AsMusicApp, onClose: () -> Unit) {
     var found by remember { mutableStateOf<List<HumBook.Found>?>(null) }
     var note by remember { mutableStateOf("") }
     val stop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    DisposableEffect(Unit) { onDispose { stop.set(true) } }
+    DisposableEffect(Unit) { HumBook.hurry = true; onDispose { stop.set(true); HumBook.hurry = false } }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { HumBook.learn() } }
 
     fun listen() {

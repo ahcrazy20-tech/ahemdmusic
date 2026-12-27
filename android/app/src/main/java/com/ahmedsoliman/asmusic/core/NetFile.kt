@@ -11,7 +11,7 @@ object NetFile {
         val fresh = File(target.parentFile, target.name + ".new")
         for (u in urls) {
             if (stop()) return null
-            Net.download(u, fresh, isCancelled = stop, onProgress = progress) ?: continue
+            Net.download(u, fresh, isCancelled = stop, least = 1, onProgress = progress) ?: continue
             if (sha(fresh) == sha256 && fresh.renameTo(target)) return target
             CrashLog.note("wrong file from $u"); fresh.delete()
         }

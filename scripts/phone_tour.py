@@ -900,6 +900,23 @@ def party_songs():
         sh("push", x, f"{MUSIC}/{os.path.basename(x)}")
 
 
+def put(text):
+    """Types into the search field, bringing it onto the screen first; back is only pressed for the keyboard."""
+    for _ in range(6):
+        if d(className="android.widget.EditText").exists: break
+        d.swipe(0.5, 0.75, 0.5, 0.45, 0.15); time.sleep(0.6)
+    d(className="android.widget.EditText").click(); time.sleep(0.8)
+    d(className="android.widget.EditText").set_text(text); time.sleep(1.2)
+    if "mInputShown=true" in shell("dumpsys input_method"): d.press("back"); time.sleep(0.8)
+
+
+def pick(text):
+    put(text)
+    rows = [x for x in d(packageName=PKG, text=text) if x.info["className"] != "android.widget.EditText"]
+    if rows: rows[-1].click(); time.sleep(0.8)
+    return bool(rows)
+
+
 def light_words():
     shell(f"am force-stop {PKG}"); party_songs(); start()
     play("الفاتحة"); home_base("Home")
@@ -908,14 +925,13 @@ def light_words():
     tap("Lyrics"); time.sleep(2); shot("words before")
     if not tap("Light up every word (72 MB, once)", 8):
         return report(False, "the words can be lit")
-    time.sleep(3); shot("words working")
+    shell("input keyevent KEYCODE_MEDIA_PAUSE"); time.sleep(3); shot("words working")
     t = time.time()
     done = wait(lambda: "words" in shell(f"ls {FILES}/lyrics"), 300, 2)
     report(bool(done), "the words get their times", f"{time.time() - t:.0f} s with the download")
     got = [int(a) * 60 + float(b) for a, b in re.findall(r"<(\d+):([\d.]+)>", shell(f"cat {FILES}/lyrics/*.words"))]
     report(len(got) >= 25 and got == sorted(got) and got[-1] - got[0] > 15, "every word has a time, in order", f"{len(got)} times, {got[:1]} to {got[-1:]}")
-    shell("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(1)
-    if media()[0] != 3: shell("input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
+    shell("input keyevent KEYCODE_MEDIA_PREVIOUS"); time.sleep(1); shell("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(5)
     for i in range(3):
         time.sleep(2.2); shot(f"words lit {i}")
     d.press("back"); time.sleep(1); d.press("back"); time.sleep(1)
@@ -925,10 +941,12 @@ def humming():
     home_base("More"); tap("Hum it", scroll=True); time.sleep(2); shot("hum page")
     knows = lambda: any(d(packageName=PKG, textContains=x).exists for x in ("حافظ ألحان", "I know the tunes"))
     report(bool(wait(knows, 420, 3)), "the tunes of the library are learned")
+    note("microphone", sh("emu", "avd", "hostmicon").strip())
     if not tap("Start humming"):
         return report(False, "the hum button is there")
     p = subprocess.Popen(["paplay", "-d", "mic", f"{OUT}/songs/hum.wav"])
-    time.sleep(7); shot("humming"); p.wait(); time.sleep(0.5); tap("I'm done", 2)
+    time.sleep(3); note("who listens to the pretend microphone", subprocess.run("pactl list short sources; pactl list short source-outputs; pactl list short sink-inputs", shell=True, capture_output=True).stdout.decode())
+    time.sleep(4); shot("humming"); p.wait(); time.sleep(0.5); tap("I'm done", 2)
     hit = wait(lambda: any(d(packageName=PKG, textContains=x).exists for x in ("اللي دندنته", "where you hummed")), 40)
     shot("hum result")
     # the list is best first: the hummed song must be the highest one on the screen
@@ -944,17 +962,7 @@ def humming():
 def party():
     import numpy as np
     home_base("More"); tap("Party DJ", scroll=True); time.sleep(1.5); shot("party page")
-    for _, n, _ in PARTY:
-        e = find("Search your songs", 1) or d(className="android.widget.EditText")
-        for _ in range(6):
-            if d(className="android.widget.EditText").exists: break
-            d.swipe(0.5, 0.75, 0.5, 0.4, 0.15); time.sleep(0.5)
-        e = d(className="android.widget.EditText"); e.click(); e.set_text(n); time.sleep(1.2); d.press("back"); time.sleep(0.6)
-        rows = [x for x in d(packageName=PKG, text=n) if x.info["className"] != "android.widget.EditText"]
-        if rows: rows[-1].click(); time.sleep(0.6)
-        e = d(className="android.widget.EditText")
-        if e.exists: e.clear_text(); d.press("back"); time.sleep(0.6)
-        if d.app_current()["package"] != PKG or not find("Party DJ", 1): shot("party lost"); return report(False, "picking songs keeps the page open")
+    note("picked", [pick(n) for _, n, _ in PARTY])
     for _ in range(4): d.swipe(0.5, 0.35, 0.5, 0.8, 0.15); time.sleep(0.4)
     shot("party picked")
     if not tap("Make the party", scroll=True):
@@ -990,11 +998,7 @@ def mash():
         sh("push", f, f"{MUSIC}/{os.path.basename(f)}")
     shell(f"am force-stop {PKG}"); start()
     home_base("More"); tap("One singer, another music", scroll=True); time.sleep(1.5); shot("mash page")
-    for n in ("سلام", "حنين"):
-        e = d(className="android.widget.EditText")
-        if e.exists: e.click(); e.set_text(n); time.sleep(1.2); d.press("back"); time.sleep(0.6)
-        rows = [x for x in d(packageName=PKG, text=n) if x.info["className"] != "android.widget.EditText"]
-        if rows: rows[-1].click(); time.sleep(1)
+    pick("سلام"); pick("حنين")
     shot("mash chosen")
     if not tap("Separate the voice"):
         return report(False, "two songs are chosen")

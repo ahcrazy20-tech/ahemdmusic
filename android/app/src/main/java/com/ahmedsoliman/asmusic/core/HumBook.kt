@@ -13,6 +13,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * The tunes of the library, for "hum it and I'll find it": each song is listened to once
@@ -30,6 +31,9 @@ object HumBook {
     val known: StateFlow<Int> = _known
     private val _learning = MutableStateFlow(false)
     val learning: StateFlow<Boolean> = _learning
+
+    /** Somebody is looking at the hum page: no more tiptoeing. */
+    @Volatile var hurry = false
 
     fun init(app: AsMusicApp) { this.app = app; file = File(app.filesDir, "tunes.bin") }
 
@@ -82,12 +86,14 @@ object HumBook {
                 val todo = app.library.songs.value.filter { it.id !in tunes && !Party.mine(it.id) }.sortedByDescending { plays[it.id] ?: 0 }
                 for (s in todo) {
                     if (!File(s.path).exists()) continue
+                    // in the background group the phone gives almost nothing while a page is drawn
+                    android.os.Process.setThreadPriority(if (hurry) android.os.Process.THREAD_PRIORITY_BACKGROUND - 2 else android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     val t0 = android.os.SystemClock.elapsedRealtime()
                     // the studio already knows what this singer sings, note for note
                     val sung = runCatching { Studio.stems(s.id)?.melody?.let { HumMatch.coarse(it) } }.getOrNull()?.takeIf { t -> t.count { it > 0 } > 200 }
                     val tune = sung ?: runCatching { PcmLoad.mono(s.path, TuneEar.RATE, LONGEST)?.let { TuneEar.listen(it) } }.getOrNull() ?: ShortArray(0)
                     add(s.id, tune)
-                    Thread.sleep((android.os.SystemClock.elapsedRealtime() - t0).coerceIn(50, 5000) / 2)
+                    if (!hurry) Thread.sleep((android.os.SystemClock.elapsedRealtime() - t0).coerceIn(50, 5000) / 2)
                 }
                 if (todo.isNotEmpty()) CrashLog.note("hum: learned ${todo.size} tunes")
             } catch (t: Throwable) {
@@ -122,11 +128,12 @@ object HumBook {
             mic.startRecording()
             if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING) return null
             val out = ArrayList<Short>(); val ear = PitchEar { out += it; onNote(it.toInt()) }
-            val block = ShortArray(1024)
+            val block = ShortArray(1024); var top = 0
             while (!stop() && out.size * PitchEar.HOP_MS < mostMs) {
                 val n = mic.read(block, 0, block.size); if (n <= 0) break
-                for (i in 0 until n) ear.push(block[i] / 32768f)
+                for (i in 0 until n) { ear.push(block[i] / 32768f); top = maxOf(top, abs(block[i].toInt())) }
             }
+            CrashLog.note("hum: ${out.count { it > 0 }} notes of ${out.size}, loudest ${top * 100 / 32768}%")
             return Melody.tidy(out.toShortArray())
         } finally { runCatching { mic.stop() }; mic.release() }
     }
