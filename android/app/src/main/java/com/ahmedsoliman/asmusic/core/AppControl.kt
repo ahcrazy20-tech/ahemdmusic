@@ -60,6 +60,23 @@ object AppControl {
                 if (s == null) { if (a.song.isBlank() && now == null) Step("Which song?") else Step("Download the song first, then I can do that") }
                 else { AppNav.go.value = (if (a.name == "studio") "sing:" else "video:") + s.id; Step(if (a.name == "studio") "The studio is yours" else "Pick the part you like") }
             }
+            "mash" -> {
+                val s = target(app, a)?.takeIf { !it.id.startsWith("stream:") }
+                AppNav.go.value = "mash:${s?.id.orEmpty()}"
+                Step("Now pick the music for that voice")
+            }
+            "party" -> {
+                val count = (a.n?.toInt() ?: 12).coerceIn(2, 25)
+                val songs = withContext(Dispatchers.IO) {
+                    val named = a.refs.mapNotNull { AskMemory.song(lib, it) }
+                    if (named.size >= 2) named
+                    else if (a.artist.isNotBlank()) AgentTools.bySinger(lib.songs.value, a.artist).filter { !Party.mine(it.id) }.sortedByDescending { lib.playCounts.value[it.id] ?: 0 }.take(count)
+                    else Party.pick(count)
+                }
+                if (songs.size < 2) Step("I need at least two songs on this phone for a party")
+                else if (!Party.make(songs, 60)) Step("I'm still busy with the last mix")
+                else { AppNav.go.value = "party"; Step("Mixing ${songs.size} songs into one party. It will be in your library in a few minutes", undo = { Party.cancel() }) }
+            }
             "play_favourites" -> {
                 val f = lib.songs.value.filter { lib.isFavorite(it) }
                 if (f.isEmpty()) Step("No favourites yet") else { p.play(f.shuffled(), 0); Step("Playing your favourites") }

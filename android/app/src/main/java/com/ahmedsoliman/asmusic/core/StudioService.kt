@@ -17,9 +17,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** Keeps the phone from stopping [Studio] while it separates a song with the screen off, and shows how far it is. */
+/** Keeps the phone from stopping [Studio] and [Party] while they work with the screen off, and shows how far it is. */
 class StudioService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("studio service"))
@@ -36,37 +37,49 @@ class StudioService : Service() {
         }
         scope.launch {
             var shown = ""
-            Studio.jobs.collect { jobs ->
-                val j = jobs.firstOrNull()
+            combine(Studio.jobs, Party.work) { jobs, party -> jobs.firstOrNull()?.let { show(it) } ?: party?.let { show(it) } }.collect { j ->
                 if (j == null) { stopSelf(); return@collect }
                 // once per percent: a notification a few times a second is refused by the phone
-                val now = "${j.song.id}|${j.step}|${(j.progress * 100).toInt()}|${jobs.size}"
+                val now = "${j.title}|${j.text}|${(j.progress * 100).toInt()}"
                 if (now != shown) { shown = now; runCatching { NotificationManagerCompat.from(this@StudioService).notify(ID, build(j)) } }
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Studio.jobs.value.isEmpty()) stopSelf()
+        if (Studio.jobs.value.isEmpty() && Party.work.value == null) stopSelf()
         return START_NOT_STICKY
     }
 
     /** Android 15 gives this kind of work six hours a day; not stopping then would crash the app. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Studio.cancelAll()
+        Studio.cancelAll(); Party.cancel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
-    private fun build(j: Studio.Job?) = NotificationCompat.Builder(this, CHANNEL)
+    private class Shown(val title: String, val text: String, /** Below 0 = nothing to count yet. */ val progress: Float)
+    private fun show(j: Studio.Job) = Shown(
+        if (j.step == Studio.Step.MODEL) "Getting the voice model (once only)" else "Taking the singer out of the song",
+        j.song.title, if (j.step == Studio.Step.WAITING) -1f else j.progress
+    )
+    private fun show(w: Party.Work) = Shown(
+        when (w.step) {
+            Party.Step.MODEL -> "Getting the beat listener (once only)"
+            Party.Step.LISTENING -> "Listening for the beat"
+            Party.Step.MIXING -> if (w.mash) "Putting the singer on the other music" else "Mixing your party"
+        }, w.title, w.progress
+    )
+
+    private fun build(j: Shown?) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(com.ahmedsoliman.asmusic.R.drawable.ic_w_mic)
-        .setContentTitle(tr(if (j?.step == Studio.Step.MODEL) "Getting the voice model (once only)" else "Taking the singer out of the song"))
-        .setContentText(j?.song?.title.orEmpty())
+        .setContentTitle(tr(j?.title ?: "Taking the singer out of the song"))
+        .setContentText(j?.text.orEmpty())
         .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-        .setProgress(100, ((j?.progress ?: 0f) * 100).toInt(), j == null || j.step == Studio.Step.WAITING)
+        .setProgress(100, ((j?.progress ?: 0f) * 100).toInt().coerceAtLeast(0), j == null || j.progress < 0)
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         .build()
 

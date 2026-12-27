@@ -1,0 +1,34 @@
+name: Words check
+
+# Times the words of real Arabic songs and compares with times typed by people.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["android/app/src/main/java/com/ahmedsoliman/asmusic/core/Word*.kt", "scripts/words_check.py", "scripts/WordsCheck.kt", ".github/workflows/words-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          (which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)) >/dev/null
+          pip install -q numpy
+          cd scripts; mkdir -p nawah
+          B=https://huggingface.co/oddadmix/Nawah-ASR-60M-Max-Arabic-ONNX/resolve/1fefe017350e857c7d2449f9c9b4547a0e49f72c
+          for f in config.json encoder.int8.onnx decoder.onnx joiner.onnx tokenizer_bpe1024.json; do curl -sfL -o nawah/$f $B/$f; done
+          M=https://repo1.maven.org/maven2
+          curl -sfL -o onnxruntime.jar $M/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
+          curl -sfL -o json.jar $M/org/json/json/20240303/json-20240303.jar
+          C=../android/app/src/main/java/com/ahmedsoliman/asmusic/core
+          kotlinc $C/WordEar.kt $C/WordSheet.kt $C/WordNet.kt $C/SoundSense.kt WordsCheck.kt -cp onnxruntime.jar:json.jar -include-runtime -d words.jar 2>/dev/null
+          python3 words_check.py ${{ matrix.k }} 5

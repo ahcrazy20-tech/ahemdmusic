@@ -140,6 +140,9 @@ private fun Stage(app: AsMusicApp, song: Song, stems: Studio.Stems) {
         if (lines.isNullOrEmpty() && duration > 0) lines = withContext(Dispatchers.IO) { runCatching { Lyrics.fetch(song, duration) }.getOrNull() } ?: emptyList()
     }
 
+    rememberWordTimes(song, lines) { lines = it }
+    val smooth = rememberSmooth(positionState, playing)
+
     fun begin() {
         // "Again" sings the same part; otherwise from the start, unless they moved to a later place themselves
         val from = take?.takeIf { act == Act.RESULT }?.let { it.from * 1000 / 44_100 } ?: if (over || positionState.value < 3000) 0L else positionState.value
@@ -212,9 +215,10 @@ private fun Stage(app: AsMusicApp, song: Song, stems: Studio.Stems) {
                 when (act) {
                     Act.COUNT -> RawText("$count", color = StudioGold, fontSize = 120.sp, fontWeight = FontWeight.Black)
                     Act.JUDGE -> Text("Listening to you…", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    else -> Words(lines, positionState) { if (act == Act.MIX) deck.seek(it) }
+                    else -> Words(lines, smooth) { if (act == Act.MIX) deck.seek(it) }
                 }
             }
+            if (act == Act.MIX) WordTimesLine(song, lines, StudioGold)
             if (act == Act.MIX) StudioCard {
                 Level("The singer", guide, 0f..1f) { guide = it }
                 Level("Music", music, 0f..1f) { music = it }
@@ -378,11 +382,15 @@ private fun Words(lines: List<Lyrics.Line>?, position: State<Long>, jump: (Long)
             l.forEach { RawText(it.text, color = Color.White, fontSize = 20.sp, lineHeight = 30.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
         }
         else -> {
-            val at = l.indexOfLast { it.atMs in 0..position.value }
+            val at by remember(l) { androidx.compose.runtime.derivedStateOf { l.indexOfLast { it.atMs in 0..position.value } } }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (i in at - 1..at + 2) {
                     val line = l.getOrNull(i) ?: continue
-                    RawText(
+                    if (i == at && line.text.isNotBlank()) LitText(
+                        line, l.getOrNull(i + 1)?.atMs, position, StudioGold, Color.White,
+                        MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center),
+                        Modifier.fillMaxWidth().bounceClick { jump(line.atMs) }, maxLines = 3
+                    ) else RawText(
                         line.text, color = if (i == at) StudioGold else Color.White.copy(alpha = if (i < at) 0.35f else 0.7f),
                         fontSize = if (i == at) 28.sp else 19.sp, lineHeight = if (i == at) 36.sp else 26.sp, fontWeight = if (i == at) FontWeight.Black else FontWeight.Medium,
                         textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,

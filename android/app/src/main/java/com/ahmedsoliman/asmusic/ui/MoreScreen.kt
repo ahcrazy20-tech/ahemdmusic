@@ -56,6 +56,9 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         MoreRow(AsIcons.Playlist, "Podcasts", "Search any show, play or download episodes") { sheet = "podcast" }
         Group("Sing and play")
         MoreRow(AsIcons.Mic, "Tarab studio", "Take the singer out, sing instead, get a score") { StudioStore.open.value = StudioPage.Home }
+        MoreRow(AsIcons.Equalizer, "Party DJ", "Your songs in one long mix, each on the beat of the last") { StudioStore.open.value = StudioPage.Party }
+        MoreRow(AsIcons.Search, "Hum it", "Hum a tune and find the song in your library") { StudioStore.open.value = StudioPage.Hum }
+        MoreRow(AsIcons.Shuffle, "One singer, another music", "A voice from one song over the music of another") { StudioStore.open.value = StudioPage.Mash() }
         MoreRow(AsIcons.Chart, "Guess the song", "A game with your own songs, alone or with friends") { StudioStore.open.value = StudioPage.Guess }
         Group("Tools")
         MoreRow(AsIcons.Sparkles, "Ask Tarab", "Play, download, playlists, questions: say it or type it") { sheet = "voice" }

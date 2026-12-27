@@ -182,6 +182,8 @@ object Net {
         target: File,
         referer: String? = null,
         isCancelled: () -> Boolean = { false },
+        /** Anything smaller is taken for an error page. */
+        least: Long = 64 * 1024L,
         onProgress: (Float) -> Unit = {}
     ): Long? {
         var conn: HttpURLConnection? = null
@@ -210,7 +212,7 @@ object Net {
                     out.flush()
                 }
             }
-            if (written < 64 * 1024) { // an error page pretending to be audio
+            if (written < least) { // an error page pretending to be audio
                 tmp.delete(); return null
             }
             // the connection dropped part-way: a cut-off file (or update APK, which then

@@ -209,7 +209,7 @@ object SoundSense {
     private fun round(v: Float) = ((v * 1000).roundToInt() / 1000f).toString()
 
     /** In place, length a power of two. */
-    private fun fft(re: FloatArray, im: FloatArray) {
+    internal fun fft(re: FloatArray, im: FloatArray) {
         val n = re.size
         var j = 0
         for (i in 1 until n) {

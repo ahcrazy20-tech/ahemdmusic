@@ -104,7 +104,7 @@ object StoryVideo {
         return out
     }
 
-    private fun words(c: Canvas, text: String, y: Float, size: Float, alpha: Float, bold: Boolean, maxLines: Int, fromBottom: Boolean = false): Float {
+    private fun words(c: Canvas, text: CharSequence, y: Float, size: Float, alpha: Float, bold: Boolean, maxLines: Int, fromBottom: Boolean = false): Float {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.WHITE; p.alpha = (255 * alpha.coerceIn(0f, 1f)).toInt(); p.textSize = size
         p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
@@ -113,6 +113,19 @@ object StoryVideo {
             .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(0f, 1.12f).build()
         c.save(); c.translate(55f, if (fromBottom) y - l.height else y); l.draw(c); c.restore()
         return l.height.toFloat()
+    }
+
+    /** The line with the words that were already sung in gold; as it is when nobody timed its words. */
+    private fun sung(line: Lyrics.Line, now: Long): CharSequence {
+        if (line.words.isEmpty()) return line.text
+        val lit = WordSheet.lit(line, now, null); val out = android.text.SpannableString(line.text); var from = 0
+        WordSheet.words(line.text).forEachIndexed { i, w ->
+            val a = line.text.indexOf(w, from); from = a + w.length
+            val f = (lit - i).coerceIn(0f, 1f)
+            // from white to gold while the word is being sung
+            if (f > 0) out.setSpan(android.text.style.ForegroundColorSpan(Color.rgb(255, 255 - (31 * f).toInt(), 255 - (153 * f).toInt())), a, from, 0)
+        }
+        return out
     }
 
     /** Draws the picture at [t] ms from the start of the video. */
@@ -143,7 +156,7 @@ object StoryVideo {
             val fresh = if (line == null) 1f else ((now - line.atMs) / 260f).coerceIn(0f, 1f)
             val mid = if (big) 850f else 560f
             if (line != null) {
-                val h = words(c, line.text, mid + 34f * (1 - fresh), if (big) 50f else 66f, fresh, true, if (big) 3 else 4)
+                val h = words(c, sung(line, now), mid + 34f * (1 - fresh), if (big) 50f else 66f, fresh, true, if (big) 3 else 4)
                 s.timed.getOrNull(at + 1)?.let { words(c, it.text, mid + h + 26f, if (big) 32f else 40f, 0.45f, false, 2) }
             } else s.timed.firstOrNull()?.let { words(c, it.text, mid, if (big) 32f else 40f, 0.45f, false, 2) }
             if (!big && at > 0) words(c, s.timed[at - 1].text, mid - 24f, 38f, 0.35f, false, 2, fromBottom = true)
