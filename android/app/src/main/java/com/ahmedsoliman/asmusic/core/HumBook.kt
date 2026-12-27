@@ -22,7 +22,7 @@ import kotlin.concurrent.thread
 object HumBook {
     private lateinit var app: AsMusicApp
     private lateinit var file: File
-    private val tunes = ConcurrentHashMap<String, ShortArray>()
+    private val tunes: MutableMap<String, ShortArray> = ConcurrentHashMap()
     private var loaded = false
     private var worker: Thread? = null
     private val _known = MutableStateFlow(0)

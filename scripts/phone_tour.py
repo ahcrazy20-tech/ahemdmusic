@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Uses Tarab on a virtual phone like a person would, and reports what broke.
 
-  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain|edge|car|studio]
+  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain|edge|car|studio|party]
 
 Needs a booted emulator (root), ffmpeg, uiautomator2 and pillow. Each step runs on its
 own, so one that fails never hides the next. The result ends with a list of PASS / FAIL
@@ -845,6 +845,174 @@ def game():
     d.press("back"); time.sleep(1)
 
 
+FILES = f"/data/data/{PKG}/files"
+PARTY = [("كريم", "رقصة النجوم", 98), ("سلمى", "ليالي الصيف", 104), ("حسن", "على الموج", 109), ("دنيا", "ضحكة القمر", 94)]
+
+
+def melody(seed, bpm, seconds):
+    """Half a second at a time: a made-up tune in one key, as (frequency, length) pairs."""
+    r = random.Random(seed); scale = [0, 2, 3, 5, 7, 8, 10, 12, 14, 15]; at = 4; out = []; t = 0
+    while t < seconds:
+        at = max(0, min(9, at + r.choice([-3, -2, -1, 1, 2, 3]))); n = r.choice([1, 1, 2]) * 60 / bpm
+        out.append((262 * 2 ** (scale[at] / 12), n)); t += n
+    return out
+
+
+def tone(notes, rate, harmonics, stretch=1.0, shift=1.0):
+    import numpy as np
+    f = np.concatenate([np.full(int(n * stretch * rate), q * shift) for q, n in notes])
+    # a voice never holds a note perfectly still
+    t = np.arange(len(f)) / rate; f = f * (1 + 0.006 * np.sin(2 * np.pi * 5.5 * t)); ph = 2 * np.pi * np.cumsum(f) / rate
+    gap = np.concatenate([np.minimum(1, np.minimum(np.arange(int(n * stretch * rate)), np.arange(int(n * stretch * rate))[::-1]) / (0.03 * rate)) for _, n in notes])
+    return sum(h * np.sin(k * ph) for k, h in enumerate(harmonics, 1)) * gap
+
+
+def save_wav(x, path, rate=44100):
+    import numpy as np, wave
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def party_songs():
+    import numpy as np
+    r = 44100; w = f"{OUT}/songs/w"; os.makedirs(w, exist_ok=True)
+    for i, (who, name, bpm) in enumerate(PARTY):
+        lead = tone(melody(i, bpm, 100), r, [1, .6, .5, .3, .2])[:100 * r]; n = len(lead); t = np.arange(n) / r; b = 60 / bpm
+        kick = np.sin(2 * np.pi * 60 * (t % b)) * np.exp(-18 * (t % b)); snare = np.random.default_rng(i).normal(size=n) * np.exp(-30 * ((t + b) % (2 * b)))
+        bass = np.sin(2 * np.pi * 65.4 * t) * (((t / b) % 4) < 1)
+        save_wav(0.13 * lead + 0.4 * kick + 0.08 * snare + 0.15 * bass, f"{w}/p.wav")
+        f = f"{OUT}/songs/{who} - {name}.mp3"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{w}/p.wav", "-ac", "2", "-b:a", "128k", "-metadata", f"title={name}", "-metadata", f"artist={who}", f], check=True)
+        sh("push", f, f"{MUSIC}/{os.path.basename(f)}")
+    # what somebody would hum: a piece of the third one, lower, slower, with a softer sound
+    m = melody(2, PARTY[2][2], 100); at = 0; piece = []
+    for q, n in m:
+        if 40 <= at < 53: piece.append((q, n))
+        at += n
+    save_wav(0.5 * tone(piece, r, [1, .4, .15], 1.06, 2 ** (-3 / 12)), f"{OUT}/songs/hum.wav")
+    # a real voice whose words everybody can check
+    f = f"{OUT}/songs/قارئ - الفاتحة.mp3"
+    subprocess.run(["curl", "-sfL", "-o", f, "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3"], check=True)
+    lines = ["بسم الله الرحمن الرحيم", "الحمد لله رب العالمين", "الرحمن الرحيم", "مالك يوم الدين", "إياك نعبد وإياك نستعين", "اهدنا الصراط المستقيم",
+             "صراط الذين أنعمت عليهم", "غير المغضوب عليهم ولا الضالين"]
+    open(f[:-4] + ".lrc", "w", encoding="utf-8").write("\n".join(lines))
+    for x in (f, f[:-4] + ".lrc"):
+        sh("push", x, f"{MUSIC}/{os.path.basename(x)}")
+
+
+def light_words():
+    shell(f"am force-stop {PKG}"); party_songs(); start()
+    play("الفاتحة"); home_base("Home")
+    if not tap("الفاتحة", 3):
+        w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
+    tap("Lyrics"); time.sleep(2); shot("words before")
+    if not tap("Light up every word (72 MB, once)", 8):
+        return report(False, "the words can be lit")
+    time.sleep(3); shot("words working")
+    t = time.time()
+    done = wait(lambda: "words" in shell(f"ls {FILES}/lyrics"), 300, 2)
+    report(bool(done), "the words get their times", f"{time.time() - t:.0f} s with the download")
+    got = [int(a) * 60 + float(b) for a, b in re.findall(r"<(\d+):([\d.]+)>", shell(f"cat {FILES}/lyrics/*.words"))]
+    report(len(got) >= 25 and got == sorted(got) and got[-1] - got[0] > 15, "every word has a time, in order", f"{len(got)} times, {got[:1]} to {got[-1:]}")
+    shell("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(1)
+    if media()[0] != 3: shell("input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
+    for i in range(3):
+        time.sleep(2.2); shot(f"words lit {i}")
+    d.press("back"); time.sleep(1); d.press("back"); time.sleep(1)
+
+
+def humming():
+    home_base("More"); tap("Hum it", scroll=True); time.sleep(2); shot("hum page")
+    knows = lambda: any(d(packageName=PKG, textContains=x).exists for x in ("حافظ ألحان", "I know the tunes"))
+    report(bool(wait(knows, 420, 3)), "the tunes of the library are learned")
+    if not tap("Start humming"):
+        return report(False, "the hum button is there")
+    p = subprocess.Popen(["paplay", "-d", "mic", f"{OUT}/songs/hum.wav"])
+    time.sleep(7); shot("humming"); p.wait(); time.sleep(0.5); tap("I'm done", 2)
+    hit = wait(lambda: any(d(packageName=PKG, textContains=x).exists for x in ("اللي دندنته", "where you hummed")), 40)
+    shot("hum result")
+    # the list is best first: the hummed song must be the highest one on the screen
+    tops = {n: d(packageName=PKG, text=n).info["bounds"]["top"] for _, n, _ in PARTY if d(packageName=PKG, text=n).exists}
+    report(bool(hit) and tops and min(tops, key=tops.get) == PARTY[2][1], "a hummed tune finds its song", str(tops))
+    if hit and tap(PARTY[2][1]):
+        ok = wait(lambda: media()[0] == 3, 8)
+        report(bool(ok) and 30_000 < media()[1] < 62_000, "it plays from where it was hummed (40 to 53 s)", str(media()))
+        shell("input keyevent KEYCODE_MEDIA_PAUSE")
+    d.press("back"); time.sleep(1)
+
+
+def party():
+    import numpy as np
+    home_base("More"); tap("Party DJ", scroll=True); time.sleep(1.5); shot("party page")
+    for _, n, _ in PARTY:
+        e = find("Search your songs", 1) or d(className="android.widget.EditText")
+        for _ in range(6):
+            if d(className="android.widget.EditText").exists: break
+            d.swipe(0.5, 0.75, 0.5, 0.4, 0.15); time.sleep(0.5)
+        e = d(className="android.widget.EditText"); e.click(); e.set_text(n); time.sleep(1.2); d.press("back"); time.sleep(0.6)
+        rows = [x for x in d(packageName=PKG, text=n) if x.info["className"] != "android.widget.EditText"]
+        if rows: rows[-1].click(); time.sleep(0.6)
+        e = d(className="android.widget.EditText")
+        if e.exists: e.clear_text(); d.press("back"); time.sleep(0.6)
+        if d.app_current()["package"] != PKG or not find("Party DJ", 1): shot("party lost"); return report(False, "picking songs keeps the page open")
+    for _ in range(4): d.swipe(0.5, 0.35, 0.5, 0.8, 0.15); time.sleep(0.4)
+    shot("party picked")
+    if not tap("Make the party", scroll=True):
+        return report(False, "the party can be made")
+    time.sleep(5); shot("party working"); shell("input keyevent KEYCODE_HOME"); t = time.time()
+    look = lambda: [l for l in shell(f"ls {MUSIC}").splitlines() if ("دي جي طرب" in l or "Tarab DJ" in l) and l.endswith(".m4a")]
+    f = wait(look, 420, 3)
+    report(bool(f), "a party is mixed in the background", f"{time.time() - t:.0f} s for {len(PARTY)} songs")
+    if not f: start(); shot("party failed"); return
+    x = np.array(pcm(pull(f"{MUSIC}/{f[0]}", "party.m4a"), 11025), dtype=float) / 32768
+    note("party length", f"{len(x) / 11025:.0f} s")
+    # the drum of every song, whoever plays: one steady row of beats, also where two songs meet
+    low = np.convolve(x, np.ones(40) / 40, "same")[::5]; e = np.convolve(low ** 2, np.ones(40) / 40, "same"); fps = 2205
+    up = np.maximum(0, e[60:] - e[:-60]); hits = []; i = 0; top = np.percentile(up, 99) * 0.35
+    while i < len(up):
+        if up[i] > top: j = i + int(np.argmax(up[i:i + 300])); hits.append(j / fps); i = j + 700
+        else: i += 1
+    gaps = np.diff(hits); good = np.mean([any(abs(g / k - b) < 0.05 for k in (1, 2) for b in np.arange(60 / 111, 60 / 92, 0.01)) for g in gaps])
+    report(len(x) / 11025 > 180 and good > 0.93, "the beat goes on through the whole party", f"{len(hits)} beats, {good:.2f} of the gaps right")
+    start(); time.sleep(2); shot("party done")
+    d.press("back"); time.sleep(1)
+
+
+def mash():
+    """Two sung songs: the voice of one over the music of the other."""
+    for i, (who, name, rate, pitch, bpm, root) in enumerate([("نادر", "سلام", 110, 40, 100, 110), ("هالة", "حنين", 125, 70, 106, 123.5)]):
+        w = f"{OUT}/songs/w"; b = 60 / bpm
+        subprocess.run(["espeak-ng", "-v", "en-us", "-s", str(rate), "-p", str(pitch), "-w", f"{w}/s.wav", "The moon is above the river and the night is long, tonight I am singing for you my love. " * 6], check=True)
+        music = "+".join(f"0.07*sin(2*PI*{root * k}*t)" for k in (1, 2, 2.52, 3)) + f"+0.4*sin(2*PI*62*t)*exp(-12*mod(t\\,{b:.5f}))+0.1*(random(0)*2-1)*exp(-40*mod(t+{b:.5f}\\,{2 * b:.5f}))"
+        f = f"{OUT}/songs/{who} - {name}.mp3"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{w}/s.wav", "-f", "lavfi", "-i", f"aevalsrc={music}:d=48:s=44100", "-filter_complex", "[0:a]aresample=44100,apad[a];[a][1:a]amix=inputs=2:normalize=0:duration=shortest",
+                        "-ac", "2", "-b:a", "192k", "-metadata", f"title={name}", "-metadata", f"artist={who}", f], check=True)
+        sh("push", f, f"{MUSIC}/{os.path.basename(f)}")
+    shell(f"am force-stop {PKG}"); start()
+    home_base("More"); tap("One singer, another music", scroll=True); time.sleep(1.5); shot("mash page")
+    for n in ("سلام", "حنين"):
+        e = d(className="android.widget.EditText")
+        if e.exists: e.click(); e.set_text(n); time.sleep(1.2); d.press("back"); time.sleep(0.6)
+        rows = [x for x in d(packageName=PKG, text=n) if x.info["className"] != "android.widget.EditText"]
+        if rows: rows[-1].click(); time.sleep(1)
+    shot("mash chosen")
+    if not tap("Separate the voice"):
+        return report(False, "two songs are chosen")
+    t = time.time()
+    made = wait(lambda: "voice-" in shell(f"ls /data/data/{PKG}/cache/mash 2>/dev/null") and find("Save it as a song", 1), 900, 5)
+    report(bool(made), "one singer is laid over the other music", f"{time.time() - t:.0f} s, with taking both apart")
+    time.sleep(3); shot("mash playing")
+    if made and tap("Higher"):
+        time.sleep(4); wait(lambda: find("Save it as a song", 1), 60); shot("mash higher")
+        tap("Save it as a song", scroll=True)
+        ok = wait(lambda: "سلام × حنين" in shell(f"ls {MUSIC}") and ".part" not in shell(f"ls {MUSIC}"), 90, 2)
+        shot("mash saved")
+        f = [l for l in shell(f"ls {MUSIC}").splitlines() if "×" in l and l.endswith(".m4a")]
+        n = len(pcm(pull(f"{MUSIC}/{f[0]}", "mash.m4a"), 4000)) / 4000 if f else 0
+        report(bool(ok) and 45 < n < 52, "it is saved as a song", f"{n:.0f} s")
+    d.press("back"); time.sleep(1)
+
+
 def app_log():
     print("\n== what the app wrote down itself")
     print(shell(f"tail -c 9000 /data/data/{PKG}/files/crash.log"))
@@ -903,10 +1071,11 @@ PARTS = {
     "edge": [more_pages, ask, big_text],       # the newer Android draws dialogs under the bars
     "car": [car],
     "studio": [studio, video, game],
+    "party": [light_words, humming, party, mash],
     "strain": [speed, idle_battery, big_library, random_taps],
 }
 PART = sys.argv[3] if len(sys.argv) > 3 else ""
-for s in [first_run, load_songs] + (PARTS[PART] if PART else sum((v for k, v in PARTS.items() if k not in ("car", "studio")), [])):
+for s in [first_run, load_songs] + (PARTS[PART] if PART else sum((v for k, v in PARTS.items() if k not in ("car", "studio", "party")), [])):
     step(s.__name__, s)
 app_log()
 sheets()
