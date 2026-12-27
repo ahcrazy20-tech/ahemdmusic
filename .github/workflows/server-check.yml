@@ -3,7 +3,7 @@ name: Server check
 on:
   push:
     branches: ["claude/**"]
-    paths: ["scripts/server_check.py", "scripts/source_check.py", "scripts/JoinCheck.kt", ".github/workflows/server-check.yml"]
+    paths: ["scripts/server_check.py", "scripts/source_check.py", "scripts/candidate_check.py", "scripts/JoinCheck.kt", ".github/workflows/server-check.yml"]
   workflow_dispatch:
 
 jobs:
@@ -30,3 +30,11 @@ jobs:
           kotlinc $C/Hls.kt $C/M4aWriter.kt scripts/JoinCheck.kt -include-runtime -d join.jar
       - name: Check the sources themselves (whole song, real quality)
         run: python3 scripts/source_check.py
+  candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
+      - name: Try sites the app does not use yet (whole songs)
+        run: python3 -u scripts/candidate_check.py
