@@ -29,35 +29,33 @@ object WordSheet {
 
     /** The same lines with their words timed, or null when the song doesn't match the sheet. */
     fun time(lines: List<Lyrics.Line>, follow: (List<String>) -> WordEar.Found): List<Lyrics.Line>? {
-        val timed = lines.any { it.atMs >= 0 }
-        val sung = lines.filter { l -> !NOTE.matches(l.text) && words(l.text).any { sung(it) } }
-        val all = sung.map { words(it.text) }
-        // flat list of the words the singer has to say, and where each one stands
-        val flat = ArrayList<String>(); val place = ArrayList<Pair<Int, Int>>()
-        all.forEachIndexed { i, w -> w.forEachIndexed { k, x -> if (sung(x)) { flat += x; place += i to k } } }
-        if (flat.size < 8) return null
-        val found = follow(flat)
+        val lyric = lines.filter { l -> !NOTE.matches(l.text) && words(l.text).any { sung(it) } }
+        if (lyric.sumOf { l -> words(l.text).count { sung(it) } } < 8) return null
+        var sheet = lyric
+        var found = follow(said(sheet))
         if (found.sure < ENOUGH) return null
-        val at = all.map { LongArray(it.size) { -1 } }
-        found.at.forEachIndexed { n, t -> val (i, k) = place[n]; at[i][k] = t }
+        // a sheet without times often writes the chorus once; the singer comes back to it
+        if (lines.none { it.atMs >= 0 }) {
+            val order = unfold(sheet.map { words(it.text) }, found)
+            if (order.size > sheet.size) { sheet = order.map { lyric[it] }; found = follow(said(sheet)) }
+        }
+        val at = sheet.map { LongArray(words(it.text).size) { -1 } }
+        var n = 0
+        sheet.forEachIndexed { i, l -> words(l.text).forEachIndexed { k, w -> if (sung(w)) at[i][k] = found.at[n++] } }
 
         // lines nobody could place keep the time they came with, moved by what the others were off
-        val off = sung.indices.filter { sung[it].atMs >= 0 && at[it].any { t -> t >= 0 } }.map { at[it].first { t -> t >= 0 } - sung[it].atMs }.sorted()
+        val off = sheet.indices.filter { sheet[it].atMs >= 0 && at[it].any { t -> t >= 0 } }.map { at[it].first { t -> t >= 0 } - sheet[it].atMs }.sorted()
         val shift = off.getOrElse(off.size / 2) { 0L }
-        val out = ArrayList<Lyrics.Line>()
-        sung.indices.forEach { i ->
-            val t = at[i]
-            if (t.any { it >= 0 }) out += line(sung[i].text, t)
-            else if (sung[i].atMs >= 0) out += Lyrics.Line(max(0, sung[i].atMs + shift), sung[i].text)
-        }
-        // a sheet without times often writes the chorus once; the singer comes back to it
-        if (!timed) out += again(all, sung.map { it.text }, found, out)
-        val sorted = out.sortedBy { it.atMs }
-        return sorted.mapIndexed { i, l ->
-            val next = sorted.getOrNull(i + 1)?.atMs ?: Long.MAX_VALUE
+        val out = sheet.mapIndexedNotNull { i, l ->
+            if (at[i].any { it >= 0 }) line(l.text, at[i]) else if (l.atMs >= 0) Lyrics.Line(max(0, l.atMs + shift), l.text) else null
+        }.sortedBy { it.atMs }
+        return out.mapIndexed { i, l ->
+            val next = out.getOrNull(i + 1)?.atMs ?: Long.MAX_VALUE
             if (l.words.isEmpty()) l else l.copy(endMs = min(l.endMs, max(next, l.words.last() + 80)))
         }
     }
+
+    private fun said(sheet: List<Lyrics.Line>) = sheet.flatMap { l -> words(l.text).filter { sung(it) } }
 
     private fun sung(w: String) = WordMatch.clean(w).isNotEmpty() && !TIMES.matches(w)
 
@@ -76,31 +74,50 @@ object WordSheet {
         return Lyrics.Line(t[0], text, t.asList(), t.last() + 900)
     }
 
-    /** Lines that were sung again although the sheet has them once. */
-    private fun again(all: List<List<String>>, texts: List<String>, f: WordEar.Found, have: List<Lyrics.Line>): List<Lyrics.Line> {
-        val fold = all.map { l -> l.map(WordMatch::fold) }
-        val flat = ArrayList<String>(); val place = ArrayList<Pair<Int, Int>>()
-        fold.forEachIndexed { i, l -> l.forEachIndexed { k, w -> flat += w; place += i to k } }
-        val out = ArrayList<Lyrics.Line>()
-        var i = 0
-        while (i < f.heard.size) {
-            if (i in f.used) { i++; continue }
-            var k = i; while (k < f.heard.size && k !in f.used) k++
-            val run = f.heard.subList(i, k); i = k
-            if (run.size < 4) continue
-            val hits = WordMatch.match(flat, run.map { WordMatch.fold(it.word) })
-            for ((n, h) in hits.entries.groupBy { place[it.key].first }) {
-                val at = LongArray(all[n].size) { -1 }
-                h.forEach { (w, r) -> at[place[w].second] = run[r].atMs }
-                val need = all[n].count { sung(it) }
-                if (h.size < 2 || h.size < need * 0.5f) continue
-                val l = line(texts[n], at)
-                // hits far apart belong to different moments
-                if (l.words.last() - l.atMs > 1500L * all[n].size + 2000) continue
-                if ((have + out).none { it.words.isNotEmpty() && l.atMs < it.words.last() + 200 && it.atMs < l.words.last() + 200 }) out += l
+    /** The lines in the order they are really sung, the ones that come back included. */
+    internal fun unfold(sheet: List<List<String>>, f: WordEar.Found): List<Int> {
+        val flat = ArrayList<String>(); val row = ArrayList<Int>()
+        sheet.forEachIndexed { i, l -> l.filter { sung(it) }.forEach { flat += WordMatch.fold(it); row += i } }
+        val size = IntArray(sheet.size).also { s -> row.forEach { s[it]++ } }
+        val heard = f.heard.map { WordMatch.fold(it.word) }
+        val taken = BooleanArray(heard.size)
+        class Sung(val row: Int, val from: Int, val to: Int)
+        val out = ArrayList<Sung>()
+
+        /** Heard words that belong to one singing of a line: strays far from the rest are left out. */
+        fun keep(row: Int, hits: List<Int>): Boolean {
+            val h = hits.sorted(); var best = 0 to 0; var a = 0
+            for (b in h.indices) { while (h[b] - h[a] > size[row] * 1.5f + 1 || f.heard[h[b]].atMs - f.heard[h[a]].atMs > 1300L * size[row] + 2500) a++; if (b - a > best.second - best.first) best = a to b }
+            val part = h.subList(best.first, best.second + 1)
+            if (part.size < 2 && size[row] > 1 || part.size < size[row] * 0.45f) return false
+            // the words between them were this line too, only misheard
+            for (k in part.first()..part.last()) taken[k] = true
+            out += Sung(row, part.first(), part.last()); return true
+        }
+        f.hits.entries.groupBy({ row[it.key] }, { it.value }).forEach { (r, h) -> keep(r, h) }
+        var again = true; var rounds = 0
+        while (again && rounds++ < 12) {
+            again = false
+            var i = 0
+            while (i < heard.size) {
+                if (taken[i]) { i++; continue }
+                var k = i; while (k < heard.size && !taken[k]) k++
+                val from = i; i = k
+                if (k - from < 3) continue
+                WordMatch.match(flat, heard.subList(from, k)).entries.groupBy({ row[it.key] }, { it.value + from })
+                    .forEach { (r, h) -> if (size[r] > 1 && keep(r, h)) again = true }
             }
         }
-        return out
+        // lines that were never recognised stay where the sheet has them
+        val order = out.sortedBy { it.from }.map { it.row }.toMutableList()
+        for (r in sheet.indices) if (size[r] > 0 && r !in order) {
+            val before = order.indexOf(order.filter { it < r }.maxOrNull() ?: -1)
+            order.add(before + 1, r)
+        }
+        // 4, (5), 6 sung again: the fifth was there as well
+        var p = 0
+        while (p < order.size - 1) { if (order[p + 1] == order[p] + 2 && size[order[p] + 1] > 0) order.add(p + 1, order[p] + 1); p++ }
+        return order
     }
 
     // ------------------------------------------------------------------ on the screen

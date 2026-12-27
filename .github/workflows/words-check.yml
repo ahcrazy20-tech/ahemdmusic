@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["scripts/words_check.py", "scripts/WordsCheck.kt", ".github/workflows/words-check.yml"]
+    paths: ["android/app/src/main/java/com/ahmedsoliman/asmusic/core/Word*.kt", "scripts/words_check.py", "scripts/WordsCheck.kt", ".github/workflows/words-check.yml"]
 
 permissions:
   contents: read

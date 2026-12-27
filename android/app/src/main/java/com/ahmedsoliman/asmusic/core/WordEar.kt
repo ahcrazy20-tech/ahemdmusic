@@ -30,7 +30,7 @@ class WordEar(private val net: Net, private val bpe: Bpe) {
 
     data class Heard(val word: String, val atMs: Long)
     /** [at] = when each word starts, -1 where nothing fits. [sure] = share of the words that were really heard. */
-    class Found(val at: LongArray, val sure: Float, val heard: List<Heard>, val used: Set<Int>)
+    class Found(val at: LongArray, val sure: Float, val heard: List<Heard>, /** Written word → heard word. */ val hits: Map<Int, Int>)
 
     /** Every word the network recognises by itself. */
     fun listen(e: Array<FloatArray>): List<Heard> {
@@ -52,10 +52,14 @@ class WordEar(private val net: Net, private val bpe: Bpe) {
         return out
     }
 
+    private var lastSong: Array<FloatArray>? = null
+    private var lastHeard: List<Heard> = emptyList()
+
     /** Times for [words]; [stop] is asked now and then. */
     fun follow(e: Array<FloatArray>, words: List<String>, stop: () -> Boolean = { false }): Found {
-        val heard = listen(e)
-        if (stop() || words.isEmpty()) return Found(LongArray(words.size) { -1 }, 0f, heard, emptySet())
+        // asked twice about the same song when lines turn out to be missing on the sheet
+        val heard = if (e === lastSong) lastHeard else listen(e).also { lastSong = e; lastHeard = it }
+        if (stop() || words.isEmpty()) return Found(LongArray(words.size) { -1 }, 0f, heard, emptyMap())
         val hits = WordMatch.match(words.map(WordMatch::fold), heard.map { WordMatch.fold(it.word) })
         val at = LongArray(words.size) { i -> hits[i]?.let { heard[it].atMs } ?: -1 }
         var budget = 60_000            // questions to the network: a few seconds on a phone
@@ -83,7 +87,7 @@ class WordEar(private val net: Net, private val bpe: Bpe) {
             }
             i = k
         }
-        return Found(at, hits.size.toFloat() / words.size, heard, hits.values.toSet())
+        return Found(at, hits.size.toFloat() / words.size, heard, hits)
     }
 
     /** The likeliest frame (counted from [fa]) at which each of [ids] begins, if exactly these are said there. */
