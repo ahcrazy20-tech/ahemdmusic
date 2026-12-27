@@ -171,7 +171,7 @@ object Acts {
         Rule("(?:$ONV )?(?:ال)?(?:كاريوكي|karaoke)|شيل صوت (?:المطرب|المغني|المطربه)") { Act("karaoke") },
         Rule("$OFFV (?:ال)?(?:كاريوكي|karaoke)|رجع صوت (?:المطرب|المغني|المطربه)") { Act("karaoke", on = false) },
         Rule("(?:(?:انا )?(?:عايز |عاوز )?(?:ا?غني(?:ها)?|اسجل(?:ها)? بصوتي)|سجل(?:ي|لي)? صوتي)(?: معاك| بصوتي| $THIS)*|(?:let me )?sing (?:$THIS|along)|record my voice") { Act("studio") },
-        Rule("(?:ا?عمل|هات)(?:لي)? (?:لي )?(?:فيديو )?(?:حاله|ستوري|استوري|ريلز)(?: واتساب| واتس)?(?: (?:من|ب) ?$THIS)?|make a (?:status|story)(?: video)?(?: (?:from|of) $THIS)?") { Act("status_video") },
+        Rule("(?:ا?عمل|هات)(?:لي|ي)? (?:لي )?(?:فيديو )?(?:حاله|ستوري|استوري|ريلز)(?: واتساب| واتس)?(?: (?:من|ب) ?$THIS)?|make a (?:status|story)(?: video)?(?: (?:from|of) $THIS)?") { Act("status_video") },
         Rule("(?:يلا |تعالي )?(?:ا?نلعب|العب معايا|عايز العب)(?: (?:خمن|لعبه)(?: الاغنيه)?)?|let's play a game") { Act("open", value = "guess") },
         // player
         Rule("(?:كرر|repeat) ?(?:$THIS)?|كررها") { Act("repeat", value = "one") },
@@ -255,7 +255,8 @@ object Acts {
 
     private fun page(said: String): String? {
         fun bare(s: String) = s.removePrefix("ال").removePrefix("لل")
-        return PAGES.entries.firstOrNull { (_, names) -> names.any { bare(it) == bare(said) } }?.key
+        // the "ل" of "وديني للإعدادات" is cut off before this, and so is the one "لعبة" begins with
+        return PAGES.entries.firstOrNull { (_, names) -> names.any { bare(it) == bare(said) || it == "ل$said" } }?.key
     }
 
     /** One plain request, or null when words alone don't settle it. */

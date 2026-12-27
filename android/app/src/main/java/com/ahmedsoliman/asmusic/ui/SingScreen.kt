@@ -141,13 +141,13 @@ private fun Stage(app: AsMusicApp, song: Song, stems: Studio.Stems) {
     }
 
     fun begin() {
+        // "Again" sings the same part; otherwise from the start, unless they moved to a later place themselves
+        val from = take?.takeIf { act == Act.RESULT }?.let { it.from * 1000 / 44_100 } ?: if (over || positionState.value < 3000) 0L else positionState.value
         note = ""; take = null; result = null; saved = null; deck.take = null; nudge = 0f
         deck.pause()
         act = Act.COUNT
         scope.launch {
             for (i in 3 downTo 1) { count = i; delay(700) }
-            // from the start, unless they moved to a later place themselves
-            val from = if (over || positionState.value < 3000) 0L else positionState.value
             if (withContext(Dispatchers.IO) { deck.record(from) }) act = Act.SING
             else { act = Act.MIX; note = "The microphone is busy or not allowed" }
         }
