@@ -612,6 +612,8 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                 }
                 close()
             }
+            SheetItem(AsIcons.Mic, "Sing it in the studio", "Without the singer's voice, with a score") { StudioStore.open.value = StudioPage.Sing(song); close() }
+            SheetItem(AsIcons.Tv, "Status video", "A part of the song with its words, for WhatsApp") { StudioStore.open.value = StudioPage.Video(song); close() }
             SheetItem(AsIcons.Radio, "Play similar songs", "Online radio that keeps going") {
                 close()
                 startRadio(app, scope, "${song.artist} ${song.title}") { smartNote = it }

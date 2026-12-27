@@ -126,6 +126,7 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.WeeklyPicks.init(this)
         com.ahmedsoliman.asmusic.core.AudioEdit.init(this)
         com.ahmedsoliman.asmusic.core.TripMix.init(this)
+        com.ahmedsoliman.asmusic.core.Studio.init(this)
         mark("caches")
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
         com.ahmedsoliman.asmusic.core.ArtistDiscovery.init(this)

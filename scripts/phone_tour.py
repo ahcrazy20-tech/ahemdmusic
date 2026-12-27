@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Uses Tarab on a virtual phone like a person would, and reports what broke.
 
-  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain|edge|car]
+  python3 scripts/phone_tour.py app-release.apk out [player|pages|strain|edge|car|studio]
 
 Needs a booted emulator (root), ffmpeg, uiautomator2 and pillow. Each step runs on its
 own, so one that fails never hides the next. The result ends with a list of PASS / FAIL
@@ -714,6 +714,133 @@ def car():
     report(bool(pid()), "the app opens after the car used it")
 
 
+def studio_song():
+    """A voice (a talking computer) over chords, with both parts kept to compare against."""
+    w = f"{OUT}/songs/w"; os.makedirs(w, exist_ok=True)
+    text = "Tonight I am singing for you my love, the moon is above the river and the night is long. " * 6
+    subprocess.run(["espeak-ng", "-v", "en-us", "-s", "120", "-p", "45", "-w", f"{w}/say.wav", text], check=True)
+    chords = "+".join(f"0.07*sin(2*PI*{f}*t)" for f in (110, 220, 277.2, 329.6)) + "+0.35*sin(2*PI*65*t)*exp(-12*mod(t\\,0.5))"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{w}/say.wav", "-af", "volume=1.0,apad", "-t", "36", "-ar", "44100", "-ac", "2", f"{w}/voice.wav"], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"aevalsrc={chords}:d=36:s=44100", "-ac", "2", f"{w}/music.wav"], check=True)
+    f = f"{OUT}/songs/ليلى - سهرانة.mp3"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{w}/voice.wav", "-i", f"{w}/music.wav", "-filter_complex", "amix=inputs=2:normalize=0",
+                    "-b:a", "192k", "-metadata", "title=سهرانة", "-metadata", "artist=ليلى", f], check=True)
+    lrc = f[:-4] + ".lrc"
+    lines = ["يا ليل طول شوية", "على ضي القمر سهرانة", "واحكي للنيل حكاية", "عن حبيبي اللي وحشني", "قول له يرجع لي تاني", "والدنيا تبقى أجمل"]
+    open(lrc, "w", encoding="utf-8").write("\n".join(f"[00:{i * 6:02d}.50]{l}" for i, l in enumerate(lines)))
+    for x in (f, lrc):
+        sh("push", x, f"{MUSIC}/{os.path.basename(x)}")
+
+
+def pcm(path, rate=11025):
+    import array
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True).stdout
+    return array.array("h", raw[:len(raw) // 2 * 2])
+
+
+def alike(a, b):
+    """Best correlation over small shifts: encoders add a few hundredths of a second."""
+    best = 0
+    for lag in range(-700, 701, 1):
+        x, y = (a[lag:], b) if lag >= 0 else (a, b[-lag:])
+        n = min(len(x), len(y)) // 7
+        if n < 100: return 0
+        x, y = x[:n * 7:7], y[:n * 7:7]
+        xy = sum(p * q for p, q in zip(x, y)); xx = sum(p * p for p in x) or 1; yy = sum(q * q for q in y) or 1
+        best = max(best, xy / (xx * yy) ** 0.5)
+    return best
+
+
+def pull(path, name):
+    sh("pull", path, f"{OUT}/{name}", timeout=120)
+    return f"{OUT}/{name}"
+
+
+STUDIO = f"/sdcard/Android/data/{PKG}/files/Studio"
+
+
+def studio():
+    shell(f"am force-stop {PKG}"); studio_song(); start()
+    home_base("More"); tap("Tarab studio", scroll=True); shot("studio home")
+    if not tap("سهرانة", scroll=True):
+        return report(False, "the studio lists the songs")
+    shot("studio before")
+    tap("Separate the voice"); time.sleep(4); shot("studio working")
+    t = time.time()
+    # the screen goes off half way: the work has to go on
+    shell("input keyevent KEYCODE_HOME"); time.sleep(5); shell("cmd statusbar expand-notifications"); time.sleep(2); shot("studio notification"); shell("cmd statusbar collapse")
+    done = wait(lambda: "done" in shell(f"ls {STUDIO}/*/ 2>/dev/null"), 420, 3)
+    report(bool(done), "a song is separated on the phone, in the background", f"{time.time() - t:.0f} s for 36 s of song")
+    if not done:
+        return
+    d_ = shell(f"dirname {STUDIO}/*/done").strip()
+    v, m = pull(f"{d_}/voice.m4a", "voice.m4a"), pull(f"{d_}/music.m4a", "music.m4a")
+    tv, tm = pcm(f"{OUT}/songs/w/voice.wav", 4000), pcm(f"{OUT}/songs/w/music.wav", 4000)
+    pv, pm = pcm(v, 4000), pcm(m, 4000)
+    a, b = alike(pv[:40000], tv[:40000]), alike(pm[:40000], tm[:40000])
+    report(a > 0.85 and b > 0.85, "voice and music really are apart", f"voice {a:.2f}, music {b:.2f} (1 = perfect)")
+
+    start(); time.sleep(2); shot("studio mixer")
+    tap("Play"); time.sleep(5); shot("studio playing"); tap("Pause")
+    report(media()[0] != 3, "the main player is quiet meanwhile", str(media()))
+    if tap("Sing and record"):
+        time.sleep(1); shot("studio countdown"); time.sleep(9); shot("studio singing")
+        tap("I'm done"); time.sleep(5); shot("studio result")
+        ok = tap("Save", 6); time.sleep(8); shot("studio saved")
+        n = shell(f"ls /sdcard/Android/data/{PKG}/files/Sung | grep -c m4a").strip()
+        f = shell(f"ls /sdcard/Android/data/{PKG}/files/Sung/*.m4a").strip()
+        length = len(pcm(pull(f, "sung.m4a"), 4000)) / 4000 if n == "1" else 0
+        report(ok and 4 < length < 16, "a recording is mixed and saved", f"{length:.1f} s")
+    else:
+        report(False, "the sing button is there")
+    d.press("back"); time.sleep(1.5); shot("studio home after")
+    d.press("back"); time.sleep(1)
+
+
+def video():
+    home_base("Library"); play("سهرانة"); time.sleep(8); shell("input keyevent KEYCODE_MEDIA_PAUSE")
+    shell(f"rm -rf /data/data/{PKG}/cache/share")
+    home_base("Library"); tap("Songs", 1)
+    e = find("سهرانة", 3)
+    if e is None: tap("سهرانة", scroll=True); e = find("سهرانة", 3)
+    if e: e.long_click(); time.sleep(1.5)
+    shot("song menu")
+    if not tap("Status video", scroll=True):
+        return report(False, "the song menu offers the video")
+    time.sleep(3); shot("video cover")
+    tap("Words"); time.sleep(2); shot("video words")
+    tap("15 sec"); time.sleep(1); t = time.time(); tap("Make the video")
+    ok = find("Share the video", 240)
+    report(bool(ok), "a status video is made", f"{time.time() - t:.0f} s for 15 s")
+    shot("video done")
+    f = shell(f"ls /data/data/{PKG}/cache/share/*.mp4").strip()
+    p = pull(f, "status.mp4")
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,duration,nb_frames", "-of", "csv", p], capture_output=True).stdout.decode()
+    report("h264,720,1280" in probe and "aac" in probe, "the video has picture and sound", probe.replace("\n", " "))
+    for s in (1, 5, 9, 13):
+        out = f"{OUT}/shots/video-{s}.png"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(s), "-i", p, "-frames:v", "1", out])
+        shots.append((f"frame at {s} s", out))
+    if tap("Save to gallery"):
+        time.sleep(3)
+        report("mp4" in shell("ls /sdcard/Movies/Tarab"), "the video is in the gallery")
+    d.press("back"); time.sleep(1)
+
+
+def game():
+    home_base("More"); tap("Guess the song", scroll=True); shot("game start")
+    tap("Start"); time.sleep(4); shot("game question")
+    w, h = d.window_size()
+    for i in range(10):
+        d.click(w // 2, int(h * (0.62 + 0.09 * (i % 4)))); time.sleep(0.6)
+        if i == 0: shot("game answer")
+        time.sleep(5.5)
+    end = wait(lambda: find("Play again", 1), 90)
+    shot("game over")
+    report(bool(end), "a game runs to its end")
+    d.press("back"); time.sleep(1)
+
+
 def app_log():
     print("\n== what the app wrote down itself")
     print(shell(f"tail -c 9000 /data/data/{PKG}/files/crash.log"))
@@ -771,10 +898,11 @@ PARTS = {
     "pages": [more_pages, ask, settings, search_online, rotate, big_text, small_phone, offline],
     "edge": [more_pages, ask, big_text],       # the newer Android draws dialogs under the bars
     "car": [car],
+    "studio": [studio, video, game],
     "strain": [speed, idle_battery, big_library, random_taps],
 }
 PART = sys.argv[3] if len(sys.argv) > 3 else ""
-for s in [first_run, load_songs] + (PARTS[PART] if PART else sum((v for k, v in PARTS.items() if k != "car"), [])):
+for s in [first_run, load_songs] + (PARTS[PART] if PART else sum((v for k, v in PARTS.items() if k not in ("car", "studio")), [])):
     step(s.__name__, s)
 app_log()
 sheets()

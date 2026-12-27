@@ -54,6 +54,12 @@ object AppControl {
             }
             "volume" -> volume(app, a)
             "karaoke" -> { val was = Karaoke.on.value; Karaoke.set(a.on); switch("Karaoke", a.on) { Karaoke.set(was) } }
+            // both need the whole song on the phone
+            "studio", "status_video" -> {
+                val s = target(app, a)?.takeIf { !it.id.startsWith("stream:") }
+                if (s == null) { if (a.song.isBlank() && now == null) Step("Which song?") else Step("Download the song first, then I can do that") }
+                else { AppNav.go.value = (if (a.name == "studio") "sing:" else "video:") + s.id; Step(if (a.name == "studio") "The studio is yours" else "Pick the part you like") }
+            }
             "play_favourites" -> {
                 val f = lib.songs.value.filter { lib.isFavorite(it) }
                 if (f.isEmpty()) Step("No favourites yet") else { p.play(f.shuffled(), 0); Step("Playing your favourites") }

@@ -35,6 +35,8 @@ object Acts {
         "seek" to "n seconds from the start, or value=by with n seconds forward (negative = back)",
         "shuffle" to "on", "repeat" to "value one|all|off", "speed" to "n, 1 = normal",
         "volume" to "n percent, or value up|down", "karaoke" to "on (removes the singer's voice)",
+        "studio" to "sing a song in the studio: the singer's voice really taken out, recording and a score; song/artist, or empty for the current one",
+        "status_video" to "a short video of a song with its words, for WhatsApp status; song/artist, or empty for the current one",
         "queue_next" to "song/artist: plays right after this one", "queue_add" to "song/artist: plays at the end",
         "queue_save" to "list = name: saves what is in the queue now as a playlist",
         "song_info" to "who wrote, composed or arranged a song, its album, its date or what it is about: value writer|composer|arranger|album|date|meaning|all; song/artist, or empty for the current one",
@@ -83,6 +85,7 @@ object Acts {
         "settings:downloads" to listOf("اعدادات التحميل", "download settings"), "settings:library" to listOf("النسخ الاحتياطي", "backup"),
         "settings:servers" to listOf("السيرفرات", "servers"), "settings:car" to listOf("اعدادات العربيه", "car settings"),
         "settings:stats" to listOf("الاحصائيات", "stats", "statistics"), "car" to listOf("وضع العربيه", "وضع السواقه", "car mode"),
+        "studio" to listOf("الاستوديو", "استوديو طرب", "studio", "tarab studio"), "guess" to listOf("خمن الاغنيه", "لعبه خمن الاغنيه", "لعبه", "guess the song", "game"),
         "radio" to listOf("صفحه الراديو", "radio page"), "quran" to listOf("صفحه القران", "quran page"), "podcast" to listOf("البودكاست", "podcasts"),
         "identify" to listOf("التعرف علي الاغاني", "identify"), "wrapped" to listOf("ملخص السنه", "wrapped"), "taste" to listOf("ذوقي", "my taste"),
         "import" to listOf("استيراد قايمه", "سبوتيفاي", "import")
@@ -167,6 +170,9 @@ object Acts {
         Rule("(?:$DOWN|$OFFV) (?:the )?(?:ال)?(?:بيز|باس|bass|ايكولايزر|equalizer)") { Act("eq", value = "FLAT") },
         Rule("(?:$ONV )?(?:ال)?(?:كاريوكي|karaoke)|شيل صوت (?:المطرب|المغني|المطربه)") { Act("karaoke") },
         Rule("$OFFV (?:ال)?(?:كاريوكي|karaoke)|رجع صوت (?:المطرب|المغني|المطربه)") { Act("karaoke", on = false) },
+        Rule("(?:(?:انا )?(?:عايز |عاوز )?(?:ا?غني(?:ها)?|اسجل(?:ها)? بصوتي)|سجل(?:ي|لي)? صوتي)(?: معاك| بصوتي| $THIS)*|(?:let me )?sing (?:$THIS|along)|record my voice") { Act("studio") },
+        Rule("(?:ا?عمل|هات)(?:لي)? (?:لي )?(?:فيديو )?(?:حاله|ستوري|استوري|ريلز)(?: واتساب| واتس)?(?: (?:من|ب) ?$THIS)?|make a (?:status|story)(?: video)?(?: (?:from|of) $THIS)?") { Act("status_video") },
+        Rule("(?:يلا |تعالي )?(?:ا?نلعب|العب معايا|عايز العب)(?: (?:خمن|لعبه)(?: الاغنيه)?)?|let's play a game") { Act("open", value = "guess") },
         // player
         Rule("(?:كرر|repeat) ?(?:$THIS)?|كررها") { Act("repeat", value = "one") },
         Rule("(?:كرر|repeat) (?:الكل|القايمه|all)") { Act("repeat", value = "all") },

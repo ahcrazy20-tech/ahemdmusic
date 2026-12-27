@@ -1581,3 +1581,100 @@ Saudi radio|إذاعات السعودية
 More radio|إذاعات تانية
 More online|المزيد أونلاين
 Made by Tarab|قوايم طرب
+Tarab studio|استوديو طرب
+Sing and play|غنّي والعب
+Take the singer out, sing instead, get a score|شيل صوت المطرب وغنّي مكانه وخد درجتك
+Guess the song|خمّن الأغنية
+A game with your own songs, alone or with friends|لعبة بأغانيك، لوحدك أو مع صحابك
+Sing it in the studio|غنّيها في الاستوديو
+Without the singer's voice, with a score|من غير صوت المطرب، وبدرجة
+Status video|فيديو حالة
+A part of the song with its words, for WhatsApp|جزء من الأغنية بكلماتها، لحالة الواتساب
+Remove the voice fully and record yourself|شيل الصوت خالص وسجّل نفسك
+Getting the voice model (once only)|بجهز أداة فصل الصوت (مرة واحدة بس)
+Getting the voice model (30 MB, once only)|بجهز أداة فصل الصوت (30 ميجا، مرة واحدة بس)
+Taking the singer out of the song|بفصل صوت المطرب عن الأغنية
+Taking the singer out of the song…|بفصل صوت المطرب عن الأغنية…
+Taking the singer out of the song… less than a minute left|بفصل صوت المطرب عن الأغنية… باقي أقل من دقيقة
+Taking the singer out of the song… about {} min left|بفصل صوت المطرب عن الأغنية… باقي حوالي {} دقيقة
+Waiting for its turn|مستنية دورها
+Couldn't get the voice model. Check the internet and try again.|مقدرتش أنزّل أداة فصل الصوت. اتأكد من النت وجرب تاني.
+This phone doesn't have enough free memory for that right now|ذاكرة الموبايل مش مكفية دلوقتي. اقفل برامج تانية وجرب
+Not enough space on the phone|مفيش مساحة كفاية على الموبايل
+Couldn't separate this song|مقدرتش أفصل الأغنية دي
+Music only|موسيقى فقط
+The singer's voice comes out of the song, on this phone. Then you sing in their place, get a score and share it.|صوت المطرب بيتشال من الأغنية على موبايلك نفسه، وبعدها تغنّي مكانه وتاخد درجة وتشاركها.
+Sing what's playing|غنّي اللي شغالة
+My recordings|تسجيلاتي
+Delete this recording?|تمسح التسجيل ده؟
+Score {}|الدرجة {}
+Ready to sing|جاهزة للغنا
+Remove from the studio|شيلها من الاستوديو
+The studio uses {} MB. Removing a song here leaves it in your library.|الاستوديو واخد {} ميجا. لو شلت أغنية من هنا بتفضل في مكتبتك.
+Pick a song|اختار أغنية
+Search your songs|دور في أغانيك
+No songs here|مفيش أغاني هنا
+Sing it|غنّيها
+You can leave this page or lock the phone; it goes on by itself.|تقدر تخرج من الصفحة أو تقفل الموبايل، وهو هيكمل لوحده.
+Tarab listens to the whole song and splits it in two: the singer alone, and the music alone.|طرب بيسمع الأغنية كلها ويقسمها اتنين: المطرب لوحده، والموسيقى لوحدها.
+It happens on this phone and takes a few minutes, once per song.|بيحصل على موبايلك وبياخد كام دقيقة، مرة واحدة لكل أغنية.
+Separate the voice|افصل الصوت
+The microphone is busy or not allowed|الميكروفون مشغول أو مش مسموح بيه
+Nothing was recorded|متسجلش حاجة
+This song can't be played here|الأغنية دي مش راضية تشتغل هنا
+Tarab needs the microphone to hear you|طرب محتاج الميكروفون عشان يسمعك
+My voice|صوتي
+The singer with me|المطرب معايا
+Echo|إيكو
+My voice earlier or later|تقديم أو تأخير صوتي
+The singer|المطرب
+Listening to you…|بسمعك…
+Put on headphones, or the microphone records the music too|البس سماعة، وإلا الميكروفون هيسجل المزيكا كمان
+Sing and record|غنّي وسجّل
+Save music only|احفظ الموسيقى بس
+The song without its singer is in your library|الأغنية من غير المطرب بقت في مكتبتك
+I'm done|خلصت
+Mixing your voice with the music…|بخلط صوتك مع المزيكا…
+Again|تاني
+Saved in your recordings|اتحفظ في تسجيلاتك
+No words found for this song. Follow the pink line.|ملقتش كلمات للأغنية دي. امشي مع الخط البمبي.
+That was too short to judge. Your recording is still here, listen to it.|ده كان قصير على التقييم. تسجيلك موجود، اسمعه.
+The stage is yours!|المسرح بتاعك!
+Beautiful, very close to the singer|جميل، قريب جدًا من المطرب
+Good! A little more practice|حلو! شوية تمرين كمان
+Nice try, follow the pink line|محاولة حلوة، امشي مع الخط البمبي
+Try it with the singer turned up a little|جرب وعلّي صوت المطرب شوية معاك
+Right notes: {}%|نغمات صح: {}%
+Sang along: {}% of the song's singing|غنّيت مع: {}% من غنا الأغنية
+Your best line:|أحلى جملة غنّيتها:
+Making the video…|بعمل الفيديو…
+{} sec|{} ثانية
+Cover|الغلاف
+Words|الكلمات
+No timed words for this song, so the video shows the cover|مفيش كلمات بالتوقيت للأغنية دي، فالفيديو هيعرض الغلاف
+Make the video|اعمل الفيديو
+Couldn't make the video|مقدرتش أعمل الفيديو
+Share the video|شارك الفيديو
+Save to gallery|احفظ في المعرض
+Saved in your gallery|اتحفظ في المعرض
+A few seconds from one of your songs. Who knows it first?|كام ثانية من أغنية عندك. مين يعرفها الأول؟
+Songs you separated in the studio come as music only, or the voice alone.|الأغاني اللي فصلتها في الاستوديو بتيجي موسيقى بس، أو الصوت لوحده.
+Alone|لوحدي
+{} players|{} لاعيبة
+Your best alone: {}|أعلى رقم ليك لوحدك: {}
+You need at least 4 songs on the phone to play|محتاج 4 أغاني على الأقل على الموبايل عشان تلعب
+Your score|نتيجتك
+A new record!|رقم قياسي جديد!
+Player {}|لاعب {}
+Winner|الكسبان
+Play again|العب تاني
+Change the players|غيّر اللاعيبة
+Right!|صح!
+Time's up|الوقت خلص
+Not this time|مش المرة دي
+Music only: what's the song?|موسيقى بس: إيه الأغنية؟
+The voice alone: what's the song?|الصوت لوحده: إيه الأغنية؟
+What's the song?|إيه الأغنية؟
+Download the song first, then I can do that|حمّل الأغنية الأول وبعدها أعملهالك
+The studio is yours|الاستوديو بتاعك
+Pick the part you like|اختار الجزء اللي يعجبك

@@ -347,6 +347,10 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
             }
             to == "player" -> showPlayer = true
             to == "queue" -> showUpNext = true
+            to.startsWith("sing:") -> app.library.song(to.removePrefix("sing:"))?.let { StudioStore.open.value = StudioPage.Sing(it) }
+            to.startsWith("video:") -> app.library.song(to.removePrefix("video:"))?.let { StudioStore.open.value = StudioPage.Video(it) }
+            to == "studio" -> StudioStore.open.value = StudioPage.Home
+            to == "guess" -> StudioStore.open.value = StudioPage.Guess
             else -> {
                 val at = mapOf("home" to TAB_HOME, "library" to 0, "discover" to 1, "playlists" to 2, "downloads" to 3, "browser" to 4)[to]
                 tab = at ?: 6
@@ -363,6 +367,8 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
 
     val albumOpen by AlbumPageStore.open.collectAsState()
     albumOpen?.let { a -> AlbumPage(app, a) { AlbumPageStore.open.value = null } }
+
+    StudioHost(app)
 
     val infoOpen by SongInfoStore.open.collectAsState()
     infoOpen?.let { s -> SongInfoPage(app, s) { SongInfoStore.open.value = null; if (ArtistPageStore.open.value != null) showPlayer = false } }
