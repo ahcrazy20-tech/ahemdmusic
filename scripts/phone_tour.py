@@ -143,7 +143,13 @@ def tap(s, seconds=3, scroll=False):
         note("not found", s)
         return False
     try:
-        e.click()
+        try:
+            e.click()
+        except u2.exceptions.RPCUnknownError as x:
+            # the screen was drawn again between finding it and pressing it: look once more
+            if "StaleObject" not in str(x): raise
+            time.sleep(0.5)
+            e.click()
     except u2.exceptions.UiObjectNotFoundError:
         # the short test songs end by themselves: the name in the mini player was there a moment ago
         note("gone before the tap", s)
