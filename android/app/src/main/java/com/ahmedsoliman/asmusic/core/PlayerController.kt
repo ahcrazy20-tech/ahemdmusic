@@ -237,7 +237,6 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 pokeTicker()                    // a new song may start with a fade-in
-                shareCover(mediaItem?.mediaMetadata?.artworkUri)
                 // how the previous song ended (finished, partly heard or skipped) feeds the taste model
                 closeListen(
                     endedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -768,6 +767,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 com.ahmedsoliman.asmusic.widget.PlayTile.refresh(ctx)
             }
         }
+        // short names for the car and the notification, ready before a long queue asks for them
+        scope.launch(Dispatchers.Default) {
+            kotlinx.coroutines.flow.combine(library.songs, prefs.lang) { l, _ -> l }.collect { l -> l.forEach { CarText.of(it.title, it.artist) } }
+        }
         // A cover that finishes loading after the song started used to leave the widget
         // on the music-note placeholder until something else changed.
         com.ahmedsoliman.asmusic.core.Artwork.onLoaded = { id ->
@@ -997,6 +1000,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             )
             if (streamSongs.size > 60) streamSongs.clear()
             streamSongs[id] = song
+            val line = if (result.source in listOf("Radio", "Quran", "Podcast")) CarText.Line(song.title, song.artist) else CarText.of(song.title, song.artist)
             val item = MediaItem.Builder()
                 .setMediaId(id)
                 .setUri(Uri.parse(Net.sanitize(resolved.url)))
@@ -1004,8 +1008,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 .setCustomCacheKey(StreamPick.cacheKey(id, resolved.backend, resolved.ext))   // stable across re-resolves
                 .setMediaMetadata(
                     MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artist)
+                        .setTitle(line.title)
+                        .setArtist(line.artist)
                         .setArtworkUri(song.artworkUrl?.let { Uri.parse(it) })
                         .build()
                 )
@@ -1217,6 +1221,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val pos = sessionPrefs.getLong("pos", 0L)
         _streaming.value = false
         _queue.value = songs
+        CarText.of(songs[index].title, songs[index].artist)
         player.setMediaItems(songs.map(::itemFor), index, pos)
         player.prepare()
         player.playWhenReady = false
@@ -1231,20 +1236,14 @@ class PlayerController(private val ctx: Context, private val library: Library, p
      * the web URL was passed, so downloaded songs showed no cover there.
      */
     private fun coverUri(s: Song): Uri? {
-        val f = Artwork.file(s.id)
-        // a content:// address: the lock screen runs outside the app and can't open its files
-        if (f.exists()) return Uri.Builder().scheme("content").authority("${ctx.packageName}.art").appendPath("art").appendPath(f.name).build()
+        // a content:// address: the lock screen and the car run outside the app and can't open its files
+        if (Artwork.file(s.id).exists()) return CarArt.song(ctx, s)
         return s.artworkUrl?.let { Uri.parse(it) }
     }
 
-    /** Lets the lock screen and the car read the cover of the song that is on. */
-    private fun shareCover(uri: Uri?) {
-        if (uri?.scheme != "content") return
-        for (pkg in listOf("com.android.systemui", "com.google.android.projection.gearhead", "com.android.bluetooth"))
-            runCatching { ctx.grantUriPermission(pkg, uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-    }
-
     private fun itemFor(s: Song): MediaItem {
+        // what the car, the notification and Bluetooth displays write: no "official video", no name twice
+        val line = CarText.ready(s.title, s.artist)
         val b = MediaItem.Builder()
             .setMediaId(s.id)
             .setUri(Uri.fromFile(File(s.path)))
@@ -1253,8 +1252,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             .setMimeType("audio/x-unknown")
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(s.title)
-                    .setArtist(s.artist)
+                    .setTitle(line.title)
+                    .setArtist(line.artist)
                     .setArtworkUri(coverUri(s))
                     .build()
             )
@@ -1321,6 +1320,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (songs.isEmpty()) return
         _queue.value = songs
         val at = startIndex.coerceIn(0, songs.lastIndex)
+        // the names of the first songs now, the rest of a long queue came from the background
+        songs.subList(at, minOf(at + 30, songs.size)).forEach { CarText.of(it.title, it.artist) }
         if (loaded) player.seekTo(at, 0L) else player.setMediaItems(songs.map(::itemFor), at, 0L)
         player.prepare()
         player.playWhenReady = true

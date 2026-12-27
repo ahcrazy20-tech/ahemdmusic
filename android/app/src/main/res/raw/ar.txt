@@ -1567,3 +1567,17 @@ Explorer|مستكشف
 True fan|معجب مخلص
 All-day listener|سمّيع طول اليوم
 Just getting started|لسه في البداية
+Start here|ابدأ من هنا
+Online|أونلاين
+New for you|جديد ليك
+From singers you follow|من المطربين اللي متابعهم
+Music for the whole trip|مزيكا تكفي المشوار
+Singers you play most|أكتر مطربين بتسمعهم
+Radio and Quran|راديو وقرآن
+Quran radio|إذاعات القرآن
+Egyptian radio|إذاعات مصر
+Arabic radio|إذاعات عربية
+Saudi radio|إذاعات السعودية
+More radio|إذاعات تانية
+More online|المزيد أونلاين
+Made by Tarab|قوايم طرب

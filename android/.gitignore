@@ -1,6 +1,7 @@
 .gradle/
 build/
 app/build/
+cartest/build/
 local.properties
 keystore.properties
 *.jks

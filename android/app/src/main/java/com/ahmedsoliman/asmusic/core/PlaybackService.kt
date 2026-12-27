@@ -2,7 +2,6 @@ package com.ahmedsoliman.asmusic.core
 
 import android.app.PendingIntent
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -17,7 +16,8 @@ import com.ahmedsoliman.asmusic.R
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import java.io.File
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
 /**
@@ -25,12 +25,8 @@ import kotlinx.coroutines.launch
  *
  * This was a plain `MediaSessionService`; it is now a `MediaLibraryService`, which is
  * what a car head unit, Wear OS or Assistant connects to in order to *browse* the
- * library rather than only control the current track. The browse tree is:
- *
- *     root ├── Songs        (everything, sorted)
- *          ├── Playlists    (your playlists, then their tracks)
- *          ├── Favourites
- *          └── On repeat    (most played)
+ * library rather than only control the current track. What it sees there is [CarMenu], the
+ * pictures are [CarArt].
  *
  * It still reuses the single app-wide ExoPlayer, so what plays in the car is exactly
  * what plays in the app.
@@ -40,6 +36,12 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
 
     private val app: AsMusicApp get() = application as AsMusicApp
+    private val menu by lazy { CarMenu(app) }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** What a tap in the car means, worked out off the main thread and carried out by [wrap]. */
+    private val plans = java.util.concurrent.ConcurrentHashMap<String, CarMenu.Plan>()
+    private val planNo = java.util.concurrent.atomic.AtomicInteger()
 
     override fun onCreate() {
         super.onCreate()
@@ -67,6 +69,7 @@ class PlaybackService : MediaLibraryService() {
         kotlinx.coroutines.CoroutineScope(
             castJob + kotlinx.coroutines.Dispatchers.Main + CrashLog.handler("cast session")
         ).also { sc ->
+            followApp(sc)
             app.player.cast?.let { link ->
                 sc.launch {
                     link.sessionPlayer.collect { cp ->
@@ -79,6 +82,43 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val castJob = kotlinx.coroutines.SupervisorJob()
+
+    /** Keeps the car's buttons and pages in step with what happens on the phone. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun followApp(sc: kotlinx.coroutines.CoroutineScope) {
+        val p = app.player
+        sc.launch {
+            combine(p.current, p.shuffle, p.repeat, p.streaming, app.library.favorites) { _, _, _, _, _ -> }.collect {
+                runCatching { session?.setCustomLayout(customLayout()) }
+            }
+        }
+        sc.launch {
+            // lists, hearts and new downloads; not the pages of songs, so a list never jumps under a finger
+            combine(app.library.playlists, app.library.favorites, app.library.songs, p.current, app.prefs.lang) { _, _, _, _, _ -> }
+                .debounce(2500).collect { refreshPages() }
+        }
+        backgroundExecutor.execute {
+            runCatching { CarTiles.tidy(this) }
+        }
+    }
+
+    private fun refreshPages() {
+        val s = session ?: return
+        for (page in listOf(CarMenu.HOME, CarMenu.PLAYLISTS, CarMenu.SINGERS))
+            runCatching { s.notifyChildrenChanged(page, Int.MAX_VALUE, null) }
+    }
+
+    @Volatile private var learnedAt = 0L
+
+    /** A car (or another browser) opened our pages: get the singers' photos ready, once an hour at most. */
+    private fun learnPhotos() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (learnedAt != 0L && now - learnedAt < 3600_000L) return
+        learnedAt = now
+        backgroundExecutor.execute {
+            runCatching { if (CarArt.learn(this, menu.topSingers(40))) main.post { refreshPages() } }
+        }
+    }
 
     private fun wrap(target: androidx.media3.common.Player) = object : androidx.media3.common.ForwardingPlayer(target) {
         override fun getAvailableCommands(): androidx.media3.common.Player.Commands =
@@ -107,7 +147,46 @@ class PlaybackService : MediaLibraryService() {
         override fun seekToNextMediaItem() = app.player.next()
         override fun seekToPrevious() = app.player.previous()
         override fun seekToPreviousMediaItem() = app.player.previous()
+
+        /*
+         * A tap in the car used to load ExoPlayer directly, behind the app's back: the queue
+         * on the phone stayed on the old songs, and after an online song "next" jumped back to
+         * the online list. A tap now goes through the same calls as a tap in the app.
+         * The session then asks for prepare and play itself; the app has done both already
+         * (or is still looking an online song up), so those two are let go once.
+         */
+        private var handled = false
+
+        private fun take(items: List<MediaItem>): Boolean {
+            val plan = items.firstOrNull()?.mediaId?.let { plans.remove(it) } ?: return false
+            handled = true
+            main.post { handled = false }
+            menu.run(plan)
+            return true
+        }
+
+        override fun setMediaItems(items: MutableList<MediaItem>) { if (!take(items)) super.setMediaItems(items) }
+        override fun setMediaItems(items: MutableList<MediaItem>, reset: Boolean) { if (!take(items)) super.setMediaItems(items, reset) }
+        override fun setMediaItems(items: MutableList<MediaItem>, index: Int, fromMs: Long) { if (!take(items)) super.setMediaItems(items, index, fromMs) }
+        override fun setMediaItem(item: MediaItem) { if (!take(listOf(item))) super.setMediaItem(item) }
+        override fun setMediaItem(item: MediaItem, fromMs: Long) { if (!take(listOf(item))) super.setMediaItem(item, fromMs) }
+        override fun setMediaItem(item: MediaItem, reset: Boolean) { if (!take(listOf(item))) super.setMediaItem(item, reset) }
+        override fun prepare() { if (!handled) super.prepare() }
+        override fun play() { if (!handled) super.play() }
+        override fun seekToDefaultPosition() { if (!handled) super.seekToDefaultPosition() }
     }
+
+    /** Hands [plan] to the player as an item it recognises; nothing to play = the tap is ignored. */
+    private fun planned(plan: CarMenu.Plan?): MediaSession.MediaItemsWithStartPosition {
+        if (plan == null) throw UnsupportedOperationException("nothing found to play")
+        val id = "plan:" + planNo.incrementAndGet()
+        if (plans.size > 8) plans.clear()
+        plans[id] = plan
+        return MediaSession.MediaItemsWithStartPosition(ImmutableList.of(MediaItem.Builder().setMediaId(id).build()), 0, 0L)
+    }
+
+    private fun <T> later(work: () -> T): ListenableFuture<T> =
+        Futures.submit(java.util.concurrent.Callable { work() }, backgroundExecutor)
 
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -145,7 +224,7 @@ class PlaybackService : MediaLibraryService() {
                 .buildUpon()
                 .add(androidx.media3.session.SessionCommand(ACTION_SHUFFLE, android.os.Bundle.EMPTY))
                 .add(androidx.media3.session.SessionCommand(ACTION_REPEAT, android.os.Bundle.EMPTY))
-                .add(androidx.media3.session.SessionCommand(ACTION_NEXT, android.os.Bundle.EMPTY))
+                .add(androidx.media3.session.SessionCommand(ACTION_SIMILAR, android.os.Bundle.EMPTY))
                 .add(androidx.media3.session.SessionCommand(ACTION_FAVOURITE, android.os.Bundle.EMPTY))
                 .add(androidx.media3.session.SessionCommand(ACTION_SAVE, android.os.Bundle.EMPTY))
                 .build()
@@ -163,13 +242,17 @@ class PlaybackService : MediaLibraryService() {
             // Ask Android Auto for a grid of folders and a list of tracks.
             val hints = android.os.Bundle().apply {
                 putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
-                putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 2) // grid
-                putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1)  // list
+                putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true)
+                putInt(CarMenu.FOLDERS_AS, CarMenu.GRID)
+                putInt(CarMenu.SONGS_AS, CarMenu.LIST)
             }
             val styled = LibraryParams.Builder().setExtras(hints).build()
-            return Futures.immediateFuture(
-                LibraryResult.ofItem(browsable(ROOT, "Tarab"), styled)
-            )
+            if (browser.packageName != packageName && browser.packageName != "com.android.systemui") learnPhotos()
+            val root = MediaItem.Builder().setMediaId(CarMenu.ROOT).setMediaMetadata(
+                MediaMetadata.Builder().setTitle(tr("Tarab")).setIsBrowsable(true).setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
+            ).build()
+            return Futures.immediateFuture(LibraryResult.ofItem(root, styled))
         }
 
         override fun onGetChildren(
@@ -180,91 +263,18 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-            // Built off the main thread: AI stations and big libraries used to block the
-            // UI (and the car) while the list was put together.
-            Futures.submit(java.util.concurrent.Callable { children(parentId, params) }, backgroundExecutor)
-
-        private fun children(parentId: String, params: LibraryParams?): LibraryResult<ImmutableList<MediaItem>> {
-            val items: List<MediaItem> = when {
-                parentId == ROOT -> listOf(
-                    browsable(NODE_STATIONS, "AI stations"),
-                    browsable(NODE_RECENT, "Recently played"),
-                    browsable(NODE_SONGS, "Songs"),
-                    browsable(NODE_PLAYLISTS, "Playlists"),
-                    browsable(NODE_FAVS, "Favourites"),
-                    browsable(NODE_TOP, "On repeat"),
-                    browsable(NODE_ARTISTS, "Artists")
-                )
-
-                // Tap a station on the car screen and the AI builds the set.
-                parentId == NODE_STATIONS -> STATIONS.map { (id, label) ->
-                    browsable("$PREFIX_STATION$id", label)
-                }
-
-                parentId.startsWith(PREFIX_STATION) ->
-                    station(parentId.removePrefix(PREFIX_STATION)).map(::playable)
-
-                parentId == NODE_RECENT -> {
-                    val seen = LinkedHashSet<String>()
-                    PlayHistory.all().reversed()
-                        .mapNotNull { e -> app.library.song(e.songId) }
-                        .filter { seen.add(it.id) }
-                        .take(40)
-                        .map(::playable)
-                }
-
-                parentId == NODE_ARTISTS ->
-                    app.library.artists().take(60).map { (name, count) ->
-                        val first = app.library.songs.value.firstOrNull { it.artist == name && Artwork.file(it.id).exists() }
-                        browsable("$PREFIX_ARTIST$name", "$name · $count", first?.let { Artwork.file(it.id) })
-                    }
-
-                parentId.startsWith(PREFIX_ARTIST) -> {
-                    val artist = parentId.removePrefix(PREFIX_ARTIST)
-                    app.library.songs.value.filter { it.artist.equals(artist, true) }.map(::playable)
-                }
-
-                parentId == NODE_SONGS ->
-                    app.library.sorted(app.prefs.sort.value).map(::playable)
-
-                parentId == NODE_FAVS -> {
-                    val favs = app.library.favorites.value
-                    app.library.songs.value.filter { favs.contains(it.id) }.map(::playable)
-                }
-
-                parentId == NODE_TOP -> {
-                    val counts = app.library.playCounts.value
-                    app.library.songs.value
-                        .sortedByDescending { counts[it.id] ?: 0 }
-                        .take(50)
-                        .map(::playable)
-                }
-
-                parentId == NODE_PLAYLISTS ->
-                    app.library.playlists.value.map { browsable("$PREFIX_PLAYLIST${it.id}", it.name) }
-
-                parentId.startsWith(PREFIX_PLAYLIST) -> {
-                    val id = parentId.removePrefix(PREFIX_PLAYLIST)
-                    val pl = app.library.playlists.value.firstOrNull { it.id == id }
-                    pl?.songIds?.mapNotNull { sid -> app.library.song(sid) }?.map(::playable).orEmpty()
-                }
-
-                else -> emptyList()
+            // Built off the main thread: big libraries used to block the UI (and the car)
+            // while the list was put together.
+            later {
+                val items = runCatching { menu.children(parentId) }
+                    .onFailure { CrashLog.note("car page $parentId failed: ${it.javaClass.simpleName} ${it.message}") }.getOrDefault(emptyList())
+                LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
             }
-            // Remember the listing: when the driver taps one song we must be able to
-            // queue the whole folder, otherwise the car gets a one-item queue with no
-            // "next" — which is exactly what happened with the stations.
-            if (items.isNotEmpty()) {
-                servedChildren[parentId] = items
-                items.forEach { itemParent[it.mediaId] = parentId }
-            }
-            return LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
-        }
 
         /**
-         * Android Auto sends only the item that was tapped. Expand it back into the
-         * list it came from and start at that position, so next/previous and auto-advance
-         * work exactly like they do in the app.
+         * A tap, or words said to the car ("play Amr Diab on Tarab"). The car sends only the
+         * row that was tapped; [CarMenu.plan] finds the list it belongs to, so next, previous
+         * and going on by itself work like in the app.
          */
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -273,39 +283,12 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            // A voice search already carries its own list — leave it alone.
-            val searchQuery = mediaItems.firstNotNullOfOrNull { it.requestMetadata.searchQuery }
-            if (!searchQuery.isNullOrBlank()) {
-                return Futures.submit(
-                    java.util.concurrent.Callable {
-                        val list = voiceSearch(searchQuery)
-                        MediaSession.MediaItemsWithStartPosition(list, 0, 0L)
-                    },
-                    backgroundExecutor
-                )
-            }
-
-            if (mediaItems.size == 1) {
-                val tapped = mediaItems[0].mediaId
-                val parent = itemParent[tapped]
-                val siblings = parent?.let { servedChildren[it] }
-                if (siblings != null && siblings.size > 1) {
-                    val index = siblings.indexOfFirst { it.mediaId == tapped }.coerceAtLeast(0)
-                    val resolved = siblings.map { item ->
-                        app.library.song(item.mediaId)?.let(::playable) ?: item
-                    }
-                    return Futures.immediateFuture(
-                        MediaSession.MediaItemsWithStartPosition(resolved, index, startPositionMs)
-                    )
-                }
-            }
-
-            val resolved = mediaItems.map { item ->
-                app.library.song(item.mediaId)?.let(::playable) ?: item
-            }
-            return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
-            )
+            val words = mediaItems.firstNotNullOfOrNull { it.requestMetadata.searchQuery }
+            if (words != null) return later { planned(menu.spoken(words)) }
+            val one = mediaItems.singleOrNull()
+            if (one != null && one.localConfiguration == null) return later { planned(menu.plan(one.mediaId)) }
+            val resolved = mediaItems.map { item -> app.library.song(item.mediaId)?.let(menu::playable) ?: item }
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs))
         }
 
         override fun onGetItem(
@@ -313,43 +296,25 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            val song = app.library.song(mediaId)
+            val (parent, id) = CarIds.split(mediaId) ?: (CarMenu.SONGS to mediaId)
+            val song = app.library.song(id)
             return Futures.immediateFuture(
-                if (song != null) LibraryResult.ofItem(playable(song), null)
+                if (song != null) LibraryResult.ofItem(menu.songRow(parent, song), null)
                 else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
             )
         }
 
-        /**
-         * The car (and Gemini / Assistant) asks for real playable items.
-         *
-         * Two shapes arrive here:
-         *  · an item with a `mediaId` we published in the browse tree → map back to the file;
-         *  · an item with **`requestMetadata.searchQuery`** set — that is voice: *"play
-         *    Amr Diab on AS Music"*. We answer from the library first, and fall back to
-         *    an online search resolved to a streamable URL, so a voice request works even
-         *    for songs that were never downloaded.
-         */
+        /** Another app adds songs to the queue by the names we published: map them to the files. */
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>
-        ): ListenableFuture<MutableList<MediaItem>> {
-            val query = mediaItems.firstNotNullOfOrNull {
-                it.requestMetadata.searchQuery?.takeIf { q -> q.isNotBlank() }
-            }
-            if (query != null) {
-                return Futures.submit(
-                    java.util.concurrent.Callable { voiceSearch(query) },
-                    backgroundExecutor
-                )
-            }
-            val resolved = mediaItems.map { item ->
-                val song = app.library.song(item.mediaId)
-                if (song != null) playable(song) else item
+        ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
+            mediaItems.map { item ->
+                val id = CarIds.split(item.mediaId)?.second ?: item.mediaId
+                app.library.song(id)?.let(menu::playable) ?: item
             }.toMutableList()
-            return Futures.immediateFuture(resolved)
-        }
+        )
 
         /** Browse-tree search, used by the car's search button. */
         override fun onSearch(
@@ -361,7 +326,7 @@ class PlaybackService : MediaLibraryService() {
             // Online search on the main thread was refused by Android (network on main
             // thread), so car search only ever found songs already in the library.
             backgroundExecutor.execute {
-                val found = runCatching { voiceSearch(query) }.getOrDefault(mutableListOf())
+                val found = runCatching { menu.search(query) }.getOrDefault(emptyList())
                 lastSearch = query
                 lastSearchResults = found
                 runCatching { session.notifySearchResultChanged(browser, query, found.size, params) }
@@ -377,19 +342,14 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            return Futures.submit(java.util.concurrent.Callable {
-                val items = if (query == lastSearch && lastSearchResults.isNotEmpty()) lastSearchResults
-                else runCatching { voiceSearch(query) }.getOrDefault(mutableListOf())
-                // search results are their own "folder" so a tap queues all of them
-                if (items.isNotEmpty()) {
-                    servedChildren[SEARCH_NODE] = items
-                    items.forEach { itemParent[it.mediaId] = SEARCH_NODE }
-                }
+            return later {
+                val items = if (query == lastSearch) lastSearchResults
+                else runCatching { menu.search(query) }.getOrDefault(emptyList())
                 LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
-            }, backgroundExecutor)
+            }
         }
 
-                override fun onPlaybackResumption(
+        override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
@@ -410,11 +370,7 @@ class PlaybackService : MediaLibraryService() {
             }
             CrashLog.note("resumption requested by the system/car for ${songs.size} tracks")
             return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(
-                    songs.map(::playable),
-                    app.player.currentQueueIndex().coerceIn(0, songs.lastIndex),
-                    0L
-                )
+                planned(CarMenu.Plan.Songs(songs, app.player.currentQueueIndex().coerceIn(0, songs.lastIndex), app.player.position.value))
             )
         }
 
@@ -427,7 +383,7 @@ class PlaybackService : MediaLibraryService() {
             when (customCommand.customAction) {
                 ACTION_SHUFFLE -> app.player.toggleShuffle()
                 ACTION_REPEAT -> app.player.cycleRepeat()
-                ACTION_NEXT -> app.player.next()
+                ACTION_SIMILAR -> similar()
                 ACTION_FAVOURITE -> app.player.current.value?.let { app.library.toggleFavorite(it) }
                 ACTION_SAVE -> app.player.saveCurrentStream(app.downloads)
             }
@@ -437,36 +393,15 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /**
-     * Car "stations". Everything you own is matched against the mood first, so a station
-     * starts instantly and works with no signal; the AI only refines the order when a key
-     * is configured. Deliberately no network call on the car's critical path.
-     */
-    private fun station(id: String): List<Song> {
-        val all = app.library.songs.value
-        if (all.isEmpty()) return emptyList()
-        val counts = app.library.playCounts.value
-        val favs = app.library.favorites.value
-
-        if (id.startsWith("trip")) {
-            val min = id.removePrefix("trip").toIntOrNull() ?: 30
-            return TripMix.build(app.library, min)
+    /** The song goes on, and what follows sounds like it (or is by the same singer). */
+    private fun similar() {
+        val now = app.player.current.value ?: return
+        val song = app.library.song(now.id) ?: return       // an online song has its own radio already
+        backgroundExecutor.execute {
+            val next = runCatching { Smart.soundsLike(song, app.library) }.getOrDefault(emptyList())
+                .ifEmpty { app.library.songs.value.filter { it.id != song.id && it.artist == song.artist }.shuffled() }
+            if (next.isNotEmpty()) main.post { runCatching { app.player.playAfterThis(song, next) } }
         }
-        val base = when (id) {
-            "favourites" -> all.filter { favs.contains(it.id) }
-            "drive" -> all.sortedByDescending { (counts[it.id] ?: 0) }.take(40)
-            "fresh" -> all.sortedByDescending { it.addedAt }.take(40)
-            "rediscover" -> all.filter { (counts[it.id] ?: 0) == 0 }
-            else -> all
-        }.ifEmpty { all }
-
-        val picked = runCatching {
-            if (app.ai.isConfigured() && id !in setOf("favourites", "fresh")) {
-                Smart.dj(STATIONS.firstOrNull { it.first == id }?.second ?: id, app.library, app.ai)
-            } else emptyList()
-        }.getOrDefault(emptyList())
-
-        return (picked.ifEmpty { base.shuffled() }).take(40)
     }
 
     // Buttons Android Auto renders next to the transport controls.
@@ -480,20 +415,24 @@ class PlaybackService : MediaLibraryService() {
                 .setSessionCommand(androidx.media3.session.SessionCommand(action, android.os.Bundle.EMPTY))
                 .setEnabled(true)
                 .build()
+        val now = runCatching { app.player.current.value }.getOrNull()
+        val loved = now != null && app.library.isFavorite(now)
+        val online = runCatching { app.player.streaming.value }.getOrDefault(false)
+        // the car draws every button in one colour, so "on" is a filled shape, not a colour
         return com.google.common.collect.ImmutableList.of(
             button(
                 ACTION_SHUFFLE,
                 if (shuffleOn) "Shuffle on" else "Shuffle",
-                R.drawable.ic_auto_shuffle
+                if (shuffleOn) R.drawable.ic_auto_shuffle_on else R.drawable.ic_auto_shuffle
             ),
             button(
                 ACTION_REPEAT,
                 when (repeat) { "ALL" -> "Repeat all"; "ONE" -> "Repeat one"; else -> "Repeat" },
-                R.drawable.ic_auto_repeat
+                when (repeat) { "ALL" -> R.drawable.ic_auto_repeat_on; "ONE" -> R.drawable.ic_auto_repeat_one; else -> R.drawable.ic_auto_repeat }
             ),
-            button(ACTION_NEXT, "Next", R.drawable.ic_auto_next),
-            button(ACTION_FAVOURITE, "Favourite", R.drawable.ic_auto_heart),
-            button(ACTION_SAVE, "Save offline", R.drawable.ic_auto_save)
+            button(ACTION_FAVOURITE, "Favourite", if (loved) R.drawable.ic_auto_heart else R.drawable.ic_auto_heart_off),
+            if (online) button(ACTION_SAVE, "Save offline", R.drawable.ic_auto_save)
+            else button(ACTION_SIMILAR, "Sounds like this", R.drawable.ic_auto_similar)
         )
     }
 
@@ -504,173 +443,14 @@ class PlaybackService : MediaLibraryService() {
 
     private var lastResumptionLog = 0L
     @Volatile private var lastSearch: String = ""
-    @Volatile private var lastSearchResults: MutableList<MediaItem> = mutableListOf()
-
-    /** mediaId -> the node it was listed under, filled in by onGetChildren. */
-    private val itemParent = java.util.Collections.synchronizedMap(HashMap<String, String>())
-
-    /** node -> the exact list we handed the car, so taps can restore the full queue. */
-    private val servedChildren =
-        java.util.Collections.synchronizedMap(HashMap<String, List<MediaItem>>())
-
-    /**
-     * Library first (instant, offline), then the normal multi-source online search with
-     * the URL resolved up front so the car can start playing straight away.
-     */
-    private fun voiceSearch(query: String): MutableList<MediaItem> {
-        // "play something calm", "old Amr Diab songs": understood in Arabic and English
-        runCatching {
-            val cmd = VoiceAssistant.parse(query, app.ai)
-            if (cmd.mood.isNotBlank()) {
-                val mood = Smart.dj(cmd.mood, app.library, app.ai)
-                if (mood.isNotEmpty()) return mood.take(30).map(::playable).toMutableList()
-            }
-            if (cmd.artist.isNotBlank()) {
-                val byArtist = app.library.songs.value.filter { Catalog.sameName(it.artist, cmd.artist) }
-                if (byArtist.isNotEmpty()) return byArtist.take(30).map(::playable).toMutableList()
-            }
-        }
-        val q = query.trim().lowercase()
-        val local = app.library.songs.value.filter {
-            "${it.artist} ${it.title}".lowercase().contains(q) ||
-                q.split(' ').filter { w -> w.length > 2 }.any { w ->
-                    "${it.artist} ${it.title}".lowercase().contains(w)
-                }
-        }
-        if (local.isNotEmpty()) return local.take(30).map(::playable).toMutableList()
-
-        // Not a literal title? Let the brain decide what was meant ("something calm
-        // for the drive") and search for that instead.
-        val effective = runCatching {
-            val cmd = AiBrain.route(query, app.ai)
-            if (cmd.query.isNotBlank()) cmd.query else query
-        }.getOrDefault(query)
-
-        val online = runCatching { SearchEngine.search(effective, budgetSec = 10) }
-            .getOrDefault(emptyList())
-            .take(8)
-        val out = ArrayList<MediaItem>()
-        for (r in online) {
-            val resolved = runCatching {
-                if (r.directUrl != null) Sources.resolveDirect(r.directUrl)
-                else Resolver.resolveForStream(r.vid, budgetSec = 20)
-            }.getOrNull() ?: continue
-            out.add(
-                MediaItem.Builder()
-                    .setMediaId("stream:" + r.vid)
-                    .setUri(Uri.parse(Net.sanitize(resolved.url)))
-                    .apply { if (resolved.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
-                    .setCustomCacheKey(StreamPick.cacheKey("stream:" + r.vid, resolved.backend, resolved.ext))
-                    .setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle(resolved.title ?: r.title)
-                            .setArtist(r.artist)
-                            .setIsBrowsable(false)
-                            .setIsPlayable(true)
-                            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                            .apply {
-                                // the car can't load web images: use the cached cover, else a tile
-                                val cached = Artwork.file("stream:" + r.vid)
-                                val file = if (cached.exists()) cached else CarTiles.tile(this@PlaybackService, "song_" + r.artist, r.artist.take(1).uppercase())
-                                file?.let { carArtUri(it) }?.let { setArtworkUri(it) }
-                            }
-                            .build()
-                    )
-                    .build()
-            )
-            if (out.size >= 4) break        // enough to start; the car wants a fast answer
-        }
-        return out
-    }
-
-    private fun browsable(id: String, name: String, cover: File? = null): MediaItem {
-        val title = tr(name)
-        // Folders without a picture show a warning triangle in the car's grid.
-        val art = cover?.takeIf { it.exists() } ?: CarTiles.tile(this, id, title.substringBefore(" · "))
-        return MediaItem.Builder()
-            .setMediaId(id)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(title)
-                    .setIsBrowsable(true)
-                    .setIsPlayable(false)
-                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
-                    .apply { art?.let { carArtUri(it) }?.let { setArtworkUri(it) } }
-                    .build()
-            )
-            .build()
-    }
-
-    /**
-     * content:// URI for a cover, readable by Android Auto (and the system media UI),
-     * which can't open file:// paths in this app's private storage.
-     */
-    private fun carArtUri(art: File): Uri? = runCatching {
-        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.art", art)
-        listOf(
-            "com.google.android.projection.gearhead",   // Android Auto
-            "com.android.systemui",
-            "com.google.android.autosimulator"
-        ).forEach { pkg ->
-            runCatching { grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        }
-        uri
-    }.getOrNull()
-
-    private fun playable(song: Song): MediaItem {
-        val art = Artwork.file(song.id)
-        return MediaItem.Builder()
-            .setMediaId(song.id)
-            .setUri(Uri.fromFile(File(song.path)))
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(song.title)
-                    .setArtist(song.artist)
-                    .setIsBrowsable(false)
-                    .setIsPlayable(true)
-                    .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-                    .apply {
-                        val file = if (art.exists()) art else CarTiles.tile(this@PlaybackService, "song_" + song.artist, song.artist.take(1).uppercase())
-                        file?.let { carArtUri(it) }?.let { setArtworkUri(it) }
-                    }
-                    .build()
-            )
-            .build()
-    }
+    @Volatile private var lastSearchResults: List<MediaItem> = emptyList()
 
     companion object {
         private const val ACTION_SHUFFLE = "com.ahmedsoliman.asmusic.SHUFFLE"
         private const val ACTION_REPEAT = "com.ahmedsoliman.asmusic.REPEAT"
-        private const val ACTION_NEXT = "com.ahmedsoliman.asmusic.NEXT"
+        private const val ACTION_SIMILAR = "com.ahmedsoliman.asmusic.SIMILAR"
         private const val ACTION_FAVOURITE = "com.ahmedsoliman.asmusic.FAVOURITE"
 
         private const val ACTION_SAVE = "com.ahmedsoliman.asmusic.SAVE"
-
-        private val STATIONS = listOf(
-            "drive" to "Drive",
-            "trip20" to "20-min trip",
-            "trip45" to "45-min trip",
-            "trip90" to "90-min trip",
-            "chill" to "Chill",
-            "hype" to "Hype",
-            "arabic" to "Arabic",
-            "favourites" to "Favourites",
-            "fresh" to "Just added",
-            "rediscover" to "Rediscover"
-        )
-
-        private const val NODE_STATIONS = "as_stations"
-        private const val NODE_RECENT = "as_recent"
-        private const val NODE_ARTISTS = "as_artists"
-        private const val PREFIX_STATION = "as_st_"
-        private const val PREFIX_ARTIST = "as_ar_"
-
-        private const val SEARCH_NODE = "as_search"
-        private const val ROOT = "as_root"
-        private const val NODE_SONGS = "as_songs"
-        private const val NODE_PLAYLISTS = "as_playlists"
-        private const val NODE_FAVS = "as_favs"
-        private const val NODE_TOP = "as_top"
-        private const val PREFIX_PLAYLIST = "as_pl_"
     }
 }

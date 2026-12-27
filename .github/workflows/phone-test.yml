@@ -32,12 +32,15 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          VERSION_CODE=99999 ./gradlew --no-daemon --console=plain :app:assembleRelease
+          VERSION_CODE=99999 ./gradlew --no-daemon --console=plain :app:assembleRelease :cartest:assembleDebug
+          cp cartest/build/outputs/apk/debug/cartest-debug.apk "$RUNNER_TEMP/car.apk"
           cp "$(find app/build/outputs/apk/release -name '*.apk' | head -1)" "$RUNNER_TEMP/tarab.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: phone-test-apk
-          path: ${{ runner.temp }}/tarab.apk
+          path: |
+            ${{ runner.temp }}/tarab.apk
+            ${{ runner.temp }}/car.apk
           retention-days: 3
 
   phone:
@@ -48,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [player, pages, strain, edge]
+        part: [player, pages, strain, edge, car]
     env:
       API: ${{ matrix.part == 'edge' && '35' || '34' }}
     steps:
@@ -73,7 +76,7 @@ jobs:
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          python3 scripts/phone_tour.py tarab.apk out ${{ matrix.part }}
+          python3 scripts/phone_tour.py tarab.apk out ${{ matrix.part }} car.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
