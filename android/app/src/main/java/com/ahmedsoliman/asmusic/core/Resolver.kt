@@ -38,7 +38,7 @@ object Resolver {
     @Volatile var cobaltUrl: String = ""
     @Volatile var cobaltKey: String = ""
 
-    /** The download quality setting: 0 = best (320k files), 4 = 128k. */
+    /** The download quality setting: 0 = best (original sound first), 4 = fastest first. */
     @Volatile var quality: Int = 4
 
     /** Converter links expire within minutes, so the cache is deliberately short. */
@@ -62,11 +62,14 @@ object Resolver {
         // The phone itself first: the original sound, no website in between.
         if (Servers.isOn(Servers.Kind.DEVICE)) chain.add(StreamPick.DEVICE)
         if (cobaltUrl.isNotBlank()) chain.add("My cobalt")
-        // cnv.cx is pinned ahead of the scored list: measured 1.1 s per song
-        // and no rate limit. Health scoring still orders everything after it.
-        if (!BackendHealth.isParked("cnv.cx") && Servers.isOn(Servers.Kind.CNVCX)) chain.add("cnv.cx")
+        // cnv.cx is pinned ahead of the scored list: measured 1.1 s per song and no rate
+        // limit. With "Best available" the two converters that hand over the original sound
+        // go before it, because its 320k mp3 is that same sound squeezed a second time.
+        fun on(name: String) = Servers.all().any { it.kind.label == name }
+        if (quality == 0) chain.addAll(BackendHealth.order(Converters.ORIGINAL.filter { on(it) }))
+        if (!BackendHealth.isParked("cnv.cx") && on("cnv.cx")) chain.add("cnv.cx")
         // Servers removed in Settings → Servers are skipped here too.
-        val ladder = Converters.NAMES.filter { n -> Servers.all().any { it.kind.label == n } }
+        val ladder = Converters.NAMES.filter { on(it) && it !in chain }
         chain.addAll(BackendHealth.order(ladder + listOf("Invidious", "Piped", "My server")))
         chain.add("Cobalt")   // public cobalt is slow (~20 s), so it is the last rung
         val order = chain
@@ -281,7 +284,7 @@ object Resolver {
         linkCache.remove(vid)
     }
 
-    private fun converter(name: String, vid: String): Resolved? = Converters.resolve(name, vid, best = quality == 0)
+    private fun converter(name: String, vid: String): Resolved? = Converters.resolve(name, vid)
 
     /** Every converter at the same time; first valid answer wins, the others are stopped. */
     private fun fastRace(vid: String): Resolved? {

@@ -9,10 +9,12 @@ import org.json.JSONObject
  *
  *   yttowav    starts a job, then says when the file is ready
  *   ytdl-neww  one question, one answer
- *   api-cloud  one question; "pending" means ask again. 128k only
+ *   api-cloud  "pending" means ask again. mp3 128k, five songs a minute
  *
- * They all convert the same YouTube sound this phone gets by itself, so they are the
- * way out when YouTube refuses the phone, not a way to better sound.
+ * They all start from the same YouTube sound this phone gets by itself, so they are the
+ * way out when YouTube refuses the phone, not a way to better sound. The first two hand
+ * over that sound as it is (AAC 130k .m4a), so it is what we ask for: their "320k" mp3 is
+ * the same sound squeezed a second time, in a file more than twice as big.
  */
 object Converters {
 
@@ -21,13 +23,15 @@ object Converters {
     const val APICLOUD = "api-cloud"
     val NAMES = listOf(YTTOWAV, YTNEWW, APICLOUD)
 
+    /** The ones that give the sound as YouTube has it. */
+    val ORIGINAL = listOf(YTTOWAV, YTNEWW)
+
     private const val WAV_API = "https://api.yttowav.net"
     private const val WAV_REFERER = "https://yttowav.net/"
 
-    /** [best] = the "Best available" setting (320k files) instead of the small 128k ones. */
-    fun resolve(name: String, vid: String, best: Boolean): Resolver.Resolved? = when (name) {
+    fun resolve(name: String, vid: String): Resolver.Resolved? = when (name) {
         YTTOWAV -> yttowav(vid)
-        YTNEWW -> ytneww(vid, best)
+        YTNEWW -> ytneww(vid)
         APICLOUD -> apicloud(vid)
         else -> null
     }
@@ -35,7 +39,7 @@ object Converters {
     private fun watch(vid: String) = Net.enc("https://www.youtube.com/watch?v=$vid")
 
     private fun yttowav(vid: String): Resolver.Resolved? {
-        val job = Net.getJson("https://yttowav.net/convert.php?url=${watch(vid)}&format=mp3", 25000, WAV_REFERER) ?: return null
+        val job = Net.getJson("https://yttowav.net/convert.php?url=${watch(vid)}&format=m4a", 25000, WAV_REFERER) ?: return null
         val id = job.optString("job_id", "").ifBlank { return null }
         var way = "wait"
         var silent = 0
@@ -48,31 +52,31 @@ object Converters {
             } else {
                 silent = 0
                 if (failed(p)) return null
-                link(p, WAV_API)?.let { return checked(it, YTTOWAV, WAV_REFERER, job.optJSONObject("video_info")?.optString("title")) }
+                link(p, WAV_API)?.let { return checked(it, "m4a", YTTOWAV, WAV_REFERER, job.optJSONObject("video_info")?.optString("title")) }
             }
             Thread.sleep(800)
         }
         return null
     }
 
-    private fun ytneww(vid: String, best: Boolean): Resolver.Resolved? {
+    private fun ytneww(vid: String): Resolver.Resolved? {
         val base = "https://ytdl-neww.vercel.app"
-        val j = Net.getJson("$base/api/v2/ytmp3?url=${watch(vid)}&quality=${if (best) 320 else 128}", 45000) ?: return null
-        return link(j, base)?.let { checked(it, YTNEWW, null, j.optString("title")) }
+        val j = Net.getJson("$base/api/v2/ytmp3?url=${watch(vid)}&quality=m4a", 45000) ?: return null
+        return link(j, base)?.let { checked(it, "m4a", YTNEWW, null, j.optString("title")) }
     }
 
     private fun apicloud(vid: String): Resolver.Resolved? {
         val base = "https://api-cloud.my.id"
         repeat(8) {
             val j = Net.getJson("$base/downloader/ytmp3?url=${watch(vid)}", 40000) ?: return null
-            if (!pending(j)) return link(j, base)?.let { checked(it, APICLOUD, null, j.optJSONObject("result")?.optString("title")) }
+            if (!pending(j)) return link(j, base)?.let { checked(it, "mp3", APICLOUD, null, j.optJSONObject("result")?.optString("title")) }
             Thread.sleep(3000)
         }
         return null
     }
 
-    private fun checked(url: String, name: String, referer: String?, title: String?): Resolver.Resolved? =
-        if (Net.probeForAudio(url, referer, 20000)) Resolver.Resolved(url, "mp3", name, referer, title?.ifBlank { null }) else null
+    private fun checked(url: String, ext: String, name: String, referer: String?, title: String?): Resolver.Resolved? =
+        if (Net.probeForAudio(url, referer, 20000)) Resolver.Resolved(url, ext, name, referer, title?.ifBlank { null }) else null
 
     // ------------------------------------------------ reading the answers (pure, tested)
 
