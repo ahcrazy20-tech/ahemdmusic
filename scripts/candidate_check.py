@@ -151,7 +151,28 @@ def site(name):
     return name, out
 
 
+def manners(name):
+    """What the player and the downloader need: pieces on request, a known size, several songs at once."""
+    try:
+        url, ref = SITES[name]("dQw4w9WgXcQ")
+        h = {"Referer": ref} if ref else {}
+        for r in ("bytes=0-4095", "bytes=1000000-1004095"):
+            c, hd, b = req(url, headers={**h, "Range": r})
+            print(f"{name} {r}: http {c}, {len(b)}B, {hd.get('Content-Type')}, {hd.get('Content-Range')}")
+    except Exception as e: print(f"{name} pieces: {e!r}"[:200])
+    more = ["fJ9rUzIMcZQ", "9bZkp7q19f0", "JGwWNGJdvx8", "RgKAFK5djSk", "OPf0YbXqDm0", "hT_nvWreIhg"]
+    with cf.ThreadPoolExecutor(6) as ex:
+        def one(v):
+            try: SITES[name](v); return "ok"
+            except Exception as e: return f"{e!r}"[:90]
+        print(f"{name} six at once: {list(ex.map(one, more))}")
+
+
+SITES["yttowav m4a"] = lambda v: yttowav(v, "m4a")
+SITES["ytdl-neww m4a"] = simple("https://ytdl-neww.vercel.app/api/v2/ytmp3?quality=m4a&url=" + W + "{v}")
+
 if __name__ == "__main__":
+    for n in ("yttowav", "ytdl-neww", "api-cloud"): manners(n)
     with cf.ThreadPoolExecutor(8) as ex: res = list(ex.map(site, SITES))
     for name, out in sorted(res, key=lambda r: -sum(g for g, _ in r[1])):
         print(f"{sum(g for g, _ in out)}/{len(out)} {name}")
