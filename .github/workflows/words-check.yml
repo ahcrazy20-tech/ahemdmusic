@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["scripts/words_*.py", ".github/workflows/words-check.yml"]
+    paths: ["scripts/words_check.py", "scripts/WordsCheck.kt", ".github/workflows/words-check.yml"]
 
 permissions:
   contents: read
@@ -22,9 +22,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           (which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)) >/dev/null
-          pip install -q numpy onnx onnxruntime soundfile
+          pip install -q numpy
           cd scripts; mkdir -p nawah
           B=https://huggingface.co/oddadmix/Nawah-ASR-60M-Max-Arabic-ONNX/resolve/1fefe017350e857c7d2449f9c9b4547a0e49f72c
           for f in config.json encoder.int8.onnx decoder.onnx joiner.onnx tokenizer_bpe1024.json; do curl -sfL -o nawah/$f $B/$f; done
-          curl -sfL -o voice.onnx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx
+          M=https://repo1.maven.org/maven2
+          curl -sfL -o onnxruntime.jar $M/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
+          curl -sfL -o json.jar $M/org/json/json/20240303/json-20240303.jar
+          C=../android/app/src/main/java/com/ahmedsoliman/asmusic/core
+          kotlinc $C/WordEar.kt $C/WordSheet.kt $C/WordNet.kt $C/SoundSense.kt WordsCheck.kt -cp onnxruntime.jar:json.jar -include-runtime -d words.jar 2>/dev/null
           python3 words_check.py ${{ matrix.k }} 5
