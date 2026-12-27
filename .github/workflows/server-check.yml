@@ -3,7 +3,7 @@ name: Server check
 on:
   push:
     branches: ["claude/**"]
-    paths: ["scripts/server_check.py", "scripts/source_check.py", "scripts/candidate_check.py", "scripts/JoinCheck.kt", ".github/workflows/server-check.yml"]
+    paths: ["scripts/server_check.py", "scripts/source_check.py", "scripts/candidate_check.py", "scripts/ConvertersCheck.kt", "scripts/JoinCheck.kt", ".github/workflows/server-check.yml"]
   workflow_dispatch:
 
 jobs:
@@ -38,3 +38,10 @@ jobs:
       - run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
       - name: Try sites the app does not use yet (whole songs)
         run: python3 -u scripts/candidate_check.py
+      - name: The same through the app's own code
+        run: |
+          C=android/app/src/main/java/com/ahmedsoliman/asmusic/core
+          curl -sSfo json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          kotlinc -nowarn -cp json.jar $C/Net.kt $C/Race.kt $C/Converters.kt scripts/ConvertersCheck.kt -include-runtime -d conv.jar
+          java -cp conv.jar:json.jar com.ahmedsoliman.asmusic.core.ConvertersCheckKt
+          for f in app-*; do echo "$f $(ffprobe -v error -show_entries stream=codec_name,bit_rate:format=duration -of csv=p=0 $f | tr '\n' ' ')"; done
