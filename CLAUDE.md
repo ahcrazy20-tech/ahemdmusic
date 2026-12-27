@@ -12,7 +12,7 @@ are about to change it. Keep this map current when you add/rename a file.
   `extractServers`. Editing it on main changes servers without a new APK.
 - `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI; its `sources` job (`scripts/source_check.py`, `JoinCheck.kt`) downloads whole songs from the phone lane and SoundCloud.
 - `scripts/facts_check.py` + workflow "Facts check": what YouTube descriptions, Deezer and Wikipedia really say about 12 Arabic songs and singers (Wikipedia answers 429 after a few quick requests).
-- **Virtual phone**: workflow "Phone test" (`.github/workflows/phone-test.yml`, every `claude/**` push that touches `android/**`, or by hand) installs the app on an Android 14 emulator and uses it like a person: `scripts/phone_tour.py` (parts `player`, `pages`, `strain`, and `edge` = Android 15; makes its own songs, prints PASS/FAIL, app log, freeze stack). Screenshots are in the log of the step "Pictures" as base64 JPEG sheets. New screen or player rule → add a step there.
+- **Virtual phone**: workflow "Phone test" (`.github/workflows/phone-test.yml`, every `claude/**` push that touches `android/**`, or by hand) installs the app on an Android 14 emulator and uses it like a person: `scripts/phone_tour.py` (parts `player`, `pages`, `strain`, `car` = the car screen, and `edge` = Android 15; makes its own songs, prints PASS/FAIL, app log, freeze stack). Screenshots are in the log of the step "Pictures" as base64 JPEG sheets. New screen or player rule → add a step there.
 - `.github/workflows/build.yml` = iOS IPA (main/arena only). Ignore for Android.
 - Root `*.md` files (UPGRADES, PACK_*, SETUP_ONCE...) are old iOS notes.
 
@@ -36,7 +36,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: SoundSense, OnlineQueue, PlaybackRules, Acts, Agent, AiUse, BetterRules, BioPick, Credits, QueueStore, ListPick, Newest, AiModels, Skills (also scans the sources: every action, look, setting and page must be handled), Decide, HearRules, NameGuess, SpeechGate, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick, Hls, M4aWriter,
+Pure-Kotlin logic only: CarText, SoundSense, OnlineQueue, PlaybackRules, Acts, Agent, AiUse, BetterRules, BioPick, Credits, QueueStore, ListPick, Newest, AiModels, Skills (also scans the sources: every action, look, setting and page must be handled), Decide, HearRules, NameGuess, SpeechGate, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick, Hls, M4aWriter,
 OutputEq, Race, TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -79,7 +79,7 @@ Root: `AsMusicApp.kt` (above) · `MainActivity.kt` (Compose host, intents: share
 - **SongSense** (`SoundSense.kt` pure + tested: speed in bpm, energy, brightness, `moods/like/runs/flow`; `SongSense.kt`: listens to 24 s of every song after opening, `song_sense.json`). Used by `Smart.soundLists/soundsLike`, the AI DJ, `play_sound` in Ask Tarab, "Sounds like this" in the song menu, `SongInfoPage`.
 - **What counts as a play**: 30 s or half the song really heard (`PlaybackRules.countsAsPlay`); `PlayHistory` keeps the heard milliseconds and online songs too. `OnlineQueue.kt` (pure, tested) = the online queue saved across restarts.
 - Endless animations (`rememberInfiniteTransition`) only while something plays. Regexes that run per song are fields, never built inside the function. "Do I own it?" in a page = `rememberOwned` (off the main thread).
-- `PlaybackService.kt` media session + Android Auto tree. `CarTiles` (folder art), `AutoCheck` (why app hidden in car), `CarBluetooth` (autoplay on car BT).
+- `PlaybackService.kt` media session (car, lock screen, Bluetooth). **Car screen**: `CarMenu.kt` = every page of the car (exactly 4 tabs, a fifth hides behind "More") and what a tap plays (`plan` off the main thread, `run` through `PlayerController`, never ExoPlayer directly); `CarArt.kt` = exported read-only picture provider `content://….carart/{song|singer|list|sign|web}/id` drawn on demand by `CarTiles.kt`; `CarText.kt` (pure, tested) = short song names and Arabic singer names for the car, notification and Bluetooth (the library keeps its own titles) + `CarIds` (a tapped row carries its folder). Tab icons must be white shapes without a ground (`ic_car_*`), the car paints them. Tested by `android/cartest` (a pretend car screen, never shipped) in the phone test part `car`. `AutoCheck` (why app hidden in car), `CarBluetooth` (autoplay on car BT).
 - `Library.kt` songs/playlists/favourites/play counts/trash; files `library.json`, `playlists.json`, `Trash/`.
 - `Models.kt` `Song`, `Playlist`, `SearchResult` (ids derived from file name).
 - `Prefs.kt` main settings (prefs `asmusic`), each a StateFlow + setter.
@@ -142,7 +142,8 @@ Other pref files: `asmusic_boot` (crash_times/safe mode), `asmusic_session`, `as
 | Add Arab singers to discovery | `ArabArtists.kt` |
 | Recommendations | `ForYou.kt`, `ArtistDiscovery.kt`, `ArtistRanker.kt`, `Smart.kt` |
 | Credits read wrongly from a video's text | `Credits.kt` + `CreditsTest` |
-| Player behaviour | `PlayerController.kt`; car/lock screen/Auto: `PlaybackService.kt` |
+| Player behaviour | `PlayerController.kt`; lock screen: `PlaybackService.kt` |
+| Car screen pages, stations, taps | `CarMenu.kt` (pictures `CarArt.kt`, names `CarText.kt`) |
 | New tab/screen | `ui/App.kt` `when (shown)`; extra tools go in `MoreScreen.kt` |
 | Widget look/refresh | `widget/*`, `res/layout`, `res/xml/widget_*` |
 | Permissions/components | `android/app/src/main/AndroidManifest.xml` |
