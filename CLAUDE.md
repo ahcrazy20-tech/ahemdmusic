@@ -10,7 +10,7 @@ are about to change it. Keep this map current when you add/rename a file.
   (no more stacking). A push to `claude/**` builds and tests; only `main` releases.
 - `backend-registry.json` (root, read from **main** by the app): mirror lists +
   `extractServers`. Editing it on main changes servers without a new APK.
-- `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI; its `sources` job (`scripts/source_check.py`, `JoinCheck.kt`) downloads whole songs from the phone lane and SoundCloud.
+- `scripts/server_check.py` + workflow "Server check" (manual) tests ~100 servers from CI; its `sources` job (`scripts/source_check.py`, `JoinCheck.kt`) downloads whole songs from the phone lane and SoundCloud, its `candidates` job (`scripts/candidate_check.py`) tries download sites the app may not use yet, with whole songs.
 - `scripts/facts_check.py` + workflow "Facts check": what YouTube descriptions, Deezer and Wikipedia really say about 12 Arabic songs and singers (Wikipedia answers 429 after a few quick requests).
 - **Virtual phone**: workflow "Phone test" (`.github/workflows/phone-test.yml`, every `claude/**` push that touches `android/**`, or by hand) installs the app on an Android 14 emulator and uses it like a person: `scripts/phone_tour.py` (parts `player`, `pages`, `strain`, `studio` = voice separation with a known answer, recording, video and game, `car` = the car screen, and `party` = lit words on a real recitation, humming into a pretend microphone, a party mix, one singer over another song; `edge` = Android 15; makes its own songs, prints PASS/FAIL, app log, freeze stack). Screenshots are in the log of the step "Pictures" as base64 JPEG sheets. New screen or player rule → add a step there.
 - `.github/workflows/build.yml` = iOS IPA (main/arena only). Ignore for Android.
@@ -36,7 +36,7 @@ are about to change it. Keep this map current when you add/rename a file.
   No DI, no Room, no network lib: plain `HttpURLConnection` via `core/Net.kt`, JSON via org.json.
 
 ## Tests (`android/app/src/test/.../`, JUnit4, CI runs `:app:testReleaseUnitTest`)
-Pure-Kotlin logic only: WordsTest (WordSheet, WordMatch), HumTest, PartyTest (BeatEar, PartyPlan, PartyDesk, KeyFit, MashPlan, Stretch), CarText, SoundSense, OnlineQueue, PlaybackRules, Acts, Agent, AiUse, BetterRules, BioPick, Credits, QueueStore, ListPick, Newest, AiModels, Skills (also scans the sources: every action, look, setting and page must be handled), Decide, HearRules, NameGuess, SpeechGate, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick, Hls, M4aWriter,
+Pure-Kotlin logic only: Converters (reading their answers), WordsTest (WordSheet, WordMatch), HumTest, PartyTest (BeatEar, PartyPlan, PartyDesk, KeyFit, MashPlan, Stretch), CarText, SoundSense, OnlineQueue, PlaybackRules, Acts, Agent, AiUse, BetterRules, BioPick, Credits, QueueStore, ListPick, Newest, AiModels, Skills (also scans the sources: every action, look, setting and page must be handled), Decide, HearRules, NameGuess, SpeechGate, ArtistRanker, AskRules, CommandWords, LibraryFind, AutoKeep, CenterCut, MixPlan, RoomRules, Tr (also checks ar.txt), DownloadPolicy, DupMatch, FreshPick, Hls, M4aWriter,
 OutputEq, Race, StudioTest (StemMath, Melody, VoiceMix, GuessRules), TitleCleaner, widget/RefreshGate. Put new decision logic in a pure
 object (no Android types) and test it here.
 
@@ -54,7 +54,7 @@ switching, network watcher, release worker scheduling.
 ## Main flows
 - **Download**: UI → `DownloadCenter.enqueue(SearchResult)` (core/Downloads.kt) →
   `DownloadPolicy.decide` + `DupMatch` (already owned/queued?) → `Resolver.resolve(vid)`
-  (converter ladder, servers from `Servers.ranked`) → `ChunkedDownloader` →
+  (converter ladder: `Converters.kt` = yttowav, ytdl-neww, api-cloud; servers from `Servers.ranked`) → `ChunkedDownloader` →
   `Library` import → `AutoTag` / `Artwork`. `DownloadService` = foreground service.
 - **Stream**: `PlayerController.playOnline(results, i)` → `Resolver.resolveForStream`
   → `Race` (every server lane at once, first wins; losers closed via `Net.open` token).

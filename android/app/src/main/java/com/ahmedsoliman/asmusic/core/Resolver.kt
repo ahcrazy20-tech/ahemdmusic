@@ -1,27 +1,23 @@
 package com.ahmedsoliman.asmusic.core
 
 import org.json.JSONObject
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
  * The download resolver — Android port of `DownloadCenter.startFastRace` and its
- * fallback ladder (SmartDownloader.swift), re-ordered after live-testing every
- * backend on 2026-09-26:
+ * fallback ladder (SmartDownloader.swift). Order since the live test of 2026-12-27
+ * (cnvmp3's domain and the Mp3Juice worker are gone):
  *
- *   0. This phone  asks YouTube directly (DeviceExtractor), original sound; first since 2026-12
- *   1. cnvmp3      POST get_video_data -> download_video_ucep  ✅ returns a real
- *                  160 kbps MP3 with ID3 tags (this is the one that works today)
- *   2. CF worker   the mp3juice worker (?m=i&v=…) with progress polling
- *   3. Piped       /streams m4a — currently blocked by YouTube's "confirm you're
- *                  not a bot" wall on datacenter IPs, but often fine on a phone
- *   4. Invidious   /latest_version?itag=140
- *   5. Your own    BYO yt-dlp server from Settings (CustomExtractor.swift)
+ *   0. This phone   asks YouTube directly (DeviceExtractor), original sound
+ *   1. cnv.cx       converter, 320k
+ *   2. [Converters] yttowav, ytdl-neww, api-cloud, best-measured first
+ *   3. Invidious    a few public ones still serve the original AAC
+ *   4. Piped        blocked by YouTube's "confirm you're not a bot" wall for now
+ *   5. Your own     BYO yt-dlp server from Settings (CustomExtractor.swift)
+ *   6. Cobalt       public, slow and rate-limited
  *
- * 1 and 2 are raced in parallel (first validated URL wins); 3-5 run in order.
- * Every candidate must survive `Net.probeForAudio`, so an HTML error page can
+ * Candidates are checked with `Net.probeForAudio`, so an HTML error page can
  * never be saved as a song again.
  */
 object Resolver {
@@ -36,45 +32,19 @@ object Resolver {
         val hls: Boolean = false
     )
 
-    private val pool = Executors.newCachedThreadPool { r ->
-        Thread(r, "resolve").apply { isDaemon = true }
-    }
-
-    private const val WORKER = "https://fancy-sea-5d3d.holy-breeze-fec5.workers.dev/?m=i"
-    private const val CNV_INFO = "https://cnvmp3.com/get_video_data.php"
-    private const val CNV_CONVERT = "https://cnvmp3.com/download_video_ucep.php"
-    private const val CNV_REFERER = "https://cnvmp3.com/v55"
-
     @Volatile var customServer: String = ""
 
     /** Your own cobalt instance (see SELF-HOSTED-SERVER.md) — tried first when set. */
     @Volatile var cobaltUrl: String = ""
     @Volatile var cobaltKey: String = ""
 
-    /** cnvmp3 quality id: 0 = best (320k) … 4 = 128k (what the iOS app sends). */
+    /** The download quality setting: 0 = best (original sound first), 4 = fastest first. */
     @Volatile var quality: Int = 4
 
     /** Converter links expire within minutes, so the cache is deliberately short. */
     private val linkCache = java.util.Collections.synchronizedMap(HashMap<String, Pair<Long, Resolved>>())
     private const val CACHE_TTL_MS = 90_000L
     private const val CNVCX_REFERER = "https://mp3youtube.cc/"
-
-    /**
-     * cnvmp3 bans bursts (measured: >2 rapid calls -> 403, then 429 on everything).
-     * Two conversions at a time, at least 1.2 s apart, keeps it happy while still
-     * overlapping conversions across the queue.
-     */
-    private val cnvGate = java.util.concurrent.Semaphore(1, true)
-    private var lastCnvCall = 0L
-    private val cnvLock = Any()
-
-    private fun cnvSpace() {
-        synchronized(cnvLock) {
-            val since = System.currentTimeMillis() - lastCnvCall
-            if (since < 2500) Thread.sleep(2500 - since)
-            lastCnvCall = System.currentTimeMillis()
-        }
-    }
 
     fun resolve(vid: String, onStage: (String) -> Unit = {}): Resolved? {
         linkCache[vid]?.let { (at, r) ->
@@ -92,18 +62,15 @@ object Resolver {
         // The phone itself first: the original sound, no website in between.
         if (Servers.isOn(Servers.Kind.DEVICE)) chain.add(StreamPick.DEVICE)
         if (cobaltUrl.isNotBlank()) chain.add("My cobalt")
-        // cnv.cx is pinned ahead of the scored list: measured 1.1 s vs cnvmp3's 11.7 s,
-        // and it does not rate-limit. Health scoring still orders everything after it.
-        if (!BackendHealth.isParked("cnv.cx") && Servers.isOn(Servers.Kind.CNVCX)) chain.add("cnv.cx")
+        // cnv.cx is pinned ahead of the scored list: measured 1.1 s per song and no rate
+        // limit. With "Best available" the two converters that hand over the original sound
+        // go before it, because its 320k mp3 is that same sound squeezed a second time.
+        fun on(name: String) = Servers.all().any { it.kind.label == name }
+        if (quality == 0) chain.addAll(BackendHealth.order(Converters.ORIGINAL.filter { on(it) }))
+        if (!BackendHealth.isParked("cnv.cx") && on("cnv.cx")) chain.add("cnv.cx")
         // Servers removed in Settings → Servers are skipped here too.
-        val offline = HashSet<String>()
-        if (!Servers.isOn(Servers.Kind.CNVMP3)) offline.add("cnvmp3")
-        if (!Servers.isOn(Servers.Kind.MP3JUICE)) offline.add("Mp3Juice")
-        chain.addAll(
-            BackendHealth.order(
-                listOf("cnvmp3", "Mp3Juice", "Piped", "Invidious", "My server")
-            ).filter { it !in offline }
-        )
+        val ladder = Converters.NAMES.filter { on(it) && it !in chain }
+        chain.addAll(BackendHealth.order(ladder + listOf("Invidious", "Piped", "My server")))
         chain.add("Cobalt")   // public cobalt is slow (~20 s), so it is the last rung
         val order = chain
         for (backend in order) {
@@ -111,8 +78,7 @@ object Resolver {
             onStage("Trying $backend…")
             val r = when (backend) {
                 StreamPick.DEVICE -> DeviceExtractor.resolve(vid)
-                "cnvmp3" -> cnvmp3(vid)
-                "Mp3Juice" -> worker(vid)
+                in Converters.NAMES -> converter(backend, vid)
                 "Piped" -> pipedAudio(vid)
                 "Invidious" -> invidiousAudio(vid)
                 "Cobalt" -> Servers.ranked(Servers.Kind.COBALT).take(2).firstNotNullOfOrNull { cobaltAt(it, "", "Cobalt", vid) }
@@ -135,8 +101,8 @@ object Resolver {
 
     /**
      * **cnv.cx** — the engine behind mp3youtube.cc, and the best public route found in
-     * the September 2026 sweep: measured **1.1 s** to convert (cnvmp3 takes ~12 s),
-     * **320 kbps** output (cnvmp3 gives 128), and four conversions back to back with no
+     * the September 2026 sweep: measured **1.1 s** to convert,
+     * **320 kbps** output, and four conversions back to back with no
      * rate limiting at all.
      *
      * Two steps, mirroring their frontend exactly:
@@ -178,7 +144,7 @@ object Resolver {
      * Streaming resolve: **every** server is asked at once and the first one that hands
      * back a playable link wins; the rest are stopped immediately (see [Race]).
      *
-     * Lanes: your cobalt / your server (if set), cnv.cx, the Mp3Juice worker, cnvmp3,
+     * Lanes: your cobalt / your server (if set), cnv.cx, the [Converters],
      * each Piped mirror and each Invidious instance on its own lane, plus any extra
      * `extractServers` from the remote registry. Piped/Invidious used to be skipped
      * when listening, so when the three converters were down or slow the tap just sat
@@ -251,10 +217,9 @@ object Resolver {
         if (cobaltUrl.isNotBlank()) add("My cobalt") { cobalt(vid) }
         if (has(Servers.Kind.DEVICE)) add(StreamPick.DEVICE, 15_000L) { DeviceExtractor.resolve(vid) }
         if (has(Servers.Kind.CNVCX)) add("cnv.cx") { cnvcx(vid) }
-        if (has(Servers.Kind.MP3JUICE)) add("Mp3Juice") { worker(vid) }
         if (!full) return out
+        Converters.NAMES.forEach { n -> if (on.any { it.kind.label == n }) add(n) { converter(n, vid) } }
         if (customServer.isNotBlank()) add("My server") { customExtractor(vid) }
-        if (has(Servers.Kind.CNVMP3)) add("cnvmp3") { cnvmp3(vid) }
         Servers.ranked(Servers.Kind.EXTRACT).take(8).forEach { base -> add("extract ${host(base)}") { extractFrom(base, vid) } }
         Servers.ranked(Servers.Kind.COBALT).take(5).forEach { base -> add("Cobalt ${host(base)}") { cobaltAt(base, "", "Cobalt", vid) } }
         Servers.ranked(Servers.Kind.PIPED).take(6).forEach { base -> add("Piped ${host(base)}", 15_000L) { pipedOne(base, vid) } }
@@ -279,8 +244,7 @@ object Resolver {
         val run: () -> Resolved? = when (s.kind) {
             Servers.Kind.DEVICE -> { { DeviceExtractor.resolve(vid) } }
             Servers.Kind.CNVCX -> { { cnvcx(vid) } }
-            Servers.Kind.MP3JUICE -> { { worker(vid) } }
-            Servers.Kind.CNVMP3 -> { { cnvmp3(vid) } }
+            Servers.Kind.YTTOWAV, Servers.Kind.YTNEWW, Servers.Kind.APICLOUD -> { { converter(s.kind.label, vid) } }
             Servers.Kind.COBALT -> { { cobaltAt(s.url, "", "Cobalt", vid) } }
             Servers.Kind.PIPED -> { { pipedOne(s.url, vid) } }
             Servers.Kind.INVIDIOUS -> { { invidiousOne(s.url, vid) } }
@@ -320,124 +284,15 @@ object Resolver {
         linkCache.remove(vid)
     }
 
-    /** cnvmp3 and the Cloudflare worker at the same time; first valid answer wins. */
+    private fun converter(name: String, vid: String): Resolved? = Converters.resolve(name, vid)
+
+    /** Every converter at the same time; first valid answer wins, the others are stopped. */
     private fun fastRace(vid: String): Resolved? {
-        val ecs = ExecutorCompletionService<Resolved?>(pool)
-        val jobs = listOf<Callable<Resolved?>>(
-            Callable { cnvcx(vid) },
-            Callable { cnvmp3(vid) },
-            Callable { worker(vid) }
-        )
-        val futures = jobs.map { ecs.submit(it) }
-        var answer: Resolved? = null
-        try {
-            repeat(jobs.size) {
-                val f = ecs.poll(150, TimeUnit.SECONDS) ?: return@repeat
-                val r = runCatching { f.get() }.getOrNull()
-                if (r != null && answer == null) answer = r
-                if (answer != null) return@repeat
-            }
-        } catch (_: Throwable) {
-        } finally {
-            futures.forEach { it.cancel(true) }
-        }
-        return answer
-    }
-
-    // ------------------------------------------------------------- cnvmp3
-
-    private fun cnvmp3(vid: String): Resolved? = cnvGate.let { gate ->
-        gate.acquire()
-        try { cnvmp3Inner(vid) } finally { gate.release() }
-    }
-
-    private fun cnvmp3Inner(vid: String): Resolved? {
-        val watch = "https://www.youtube.com/watch?v=$vid"
-
-        cnvSpace()
-        val (infoCode, infoBody) = Net.postFull(
-            CNV_INFO,
-            JSONObject().put("url", watch).put("token", "1234").toString(),
-            timeoutMs = 20000,
-            referer = CNV_REFERER
-        )
-        if (infoCode == 429) {
-            BackendHealth.park("cnvmp3", 90); return null
-        }
-        val title = infoBody?.let { Net.parseObj(it) }?.optString("title", "")?.ifBlank { null }
-
-        // Preferred quality first, then the safe 128k rung the iOS app uses.
-        val ladder = if (quality == 4) listOf(4) else listOf(quality, 4)
-        var conv: JSONObject? = null
-        for (q in ladder) {
-            cnvSpace()
-            val (code, body) = Net.postFull(
-                CNV_CONVERT,
-                JSONObject()
-                    .put("url", watch)
-                    .put("quality", q)
-                    .put("title", title ?: vid)
-                    .put("formatValue", 1)   // 1 = mp3
-                    .toString(),
-                timeoutMs = 150000,
-                referer = CNV_REFERER
-            )
-            if (code == 429) {
-                BackendHealth.park("cnvmp3", 90); return null
-            }
-            val j = body?.let { Net.parseObj(it) }
-            if (j != null && j.optBoolean("success", false)) {
-                conv = j; break
-            }
-        }
-        if (conv == null) return null
-        val link = conv.optString("download_link", "").ifBlank { return null }
-        // No probe here on purpose: converter links expire fast, so the first
-        // request against them should be the real download.
-        return Resolved(link, "mp3", "cnvmp3", "https://cnvmp3.com/", title)
-    }
-
-    // ------------------------------------------------- Cloudflare worker
-
-    private fun worker(vid: String): Resolved? {
-        val ts = System.currentTimeMillis()
-        val first = Net.getJson("$WORKER&v=$vid&f=mp3&_=$ts", 25000) ?: return null
-        if (first.optInt("error", 0) != 0) return null
-
-        first.optString("downloadURL", "").ifBlank { null }?.let { dl ->
-            val decoded = decodeWorkerUrl(dl)
-            return if (Net.probeForAudio(decoded, "https://mp3juice.sc/")) {
-                Resolved(decoded, "mp3", "Mp3Juice", "https://mp3juice.sc/")
-            } else null
-        }
-
-        val progress = first.optString("progressURL", "").ifBlank { null } ?: return null
-        // Poll like `workerPoll`: 1.5 s ticks, generous ceiling for long encodes.
-        repeat(200) {
-            Thread.sleep(1500)
-            val p = Net.getJson(progress, 15000) ?: return@repeat
-            if (p.optInt("error", 0) != 0) return null
-            if (p.optString("status", "") == "download") {
-                val dl = p.optString("downloadURL", "").ifBlank { return null }
-                val decoded = decodeWorkerUrl(dl)
-                return if (Net.probeForAudio(decoded, "https://mp3juice.sc/")) {
-                    Resolved(decoded, "mp3", "Mp3Juice", "https://mp3juice.sc/")
-                } else null
-            }
-        }
-        return null
-    }
-
-    /** Port of `decodeWorkerURL`: the real link hides base64-encoded in `?u=`. */
-    private fun decodeWorkerUrl(s: String): String {
-        if (!s.contains("m=d&u=") && !s.contains("m=p&u=")) return s
-        val u = Regex("[?&]u=([^&]+)").find(s)?.groupValues?.get(1) ?: return s
-        return try {
-            val padded = u + "=".repeat((4 - u.length % 4) % 4)
-            String(android.util.Base64.decode(padded, android.util.Base64.DEFAULT))
-        } catch (_: Throwable) {
-            s
-        }
+        val lanes = ArrayList<Race.Lane<Resolved>>()
+        Converters.NAMES.filter { n -> Servers.all().any { it.kind.label == n } }
+            .forEach { n -> lanes.add(Race.Lane(n, 60_000L) { converter(n, vid) }) }
+        if (Servers.isOn(Servers.Kind.CNVCX)) lanes.add(Race.Lane("cnv.cx", 60_000L) { cnvcx(vid) })
+        return if (lanes.isEmpty()) null else Race.first(lanes, budgetMs = 60_000L)?.value
     }
 
     // -------------------------------------------------------------- Piped
@@ -469,7 +324,14 @@ object Resolver {
     /** One Invidious instance, for the streaming race. */
     private fun invidiousOne(base: String, vid: String): Resolved? {
         val c = "$base/latest_version?id=$vid&itag=140&local=true"
-        return if (Net.probeForAudio(c, null, 10000)) Resolved(c, "m4a", "Invidious", null) else null
+        if (Net.probeForAudio(c, null, 10000)) return Resolved(c, "m4a", "Invidious", null)
+        // some instances closed that door and answer only here (darkness.services)
+        val fm = Net.getJson("$base/api/v1/videos/$vid?local=true&fields=adaptiveFormats", 12000)
+            ?.optJSONArray("adaptiveFormats") ?: return null
+        val url = (0 until fm.length()).mapNotNull { fm.optJSONObject(it) }
+            .firstOrNull { it.optString("itag") == "140" }?.optString("url", "")?.ifBlank { null } ?: return null
+        val full = if (url.startsWith("/")) base + url else url
+        return if (Net.probeForAudio(full, null, 10000)) Resolved(full, "m4a", "Invidious", null) else null
     }
 
     /** A server from the registry's `extractServers`: same API as "My server". */
@@ -513,16 +375,7 @@ object Resolver {
     // ---------------------------------------------------------- Invidious
 
     private fun invidiousAudio(vid: String): Resolved? {
-        for (base in Servers.ranked(Servers.Kind.INVIDIOUS).take(6)) {
-            listOf(
-                "$base/latest_version?id=$vid&itag=140",
-                "$base/latest_version?id=$vid&itag=140&local=true"
-            ).forEach { c ->
-                if (Net.probeForAudio(c, "https://piped.video/", 12000)) {
-                    return Resolved(c, "m4a", "Invidious", "https://piped.video/")
-                }
-            }
-        }
+        for (base in Servers.ranked(Servers.Kind.INVIDIOUS).take(6)) invidiousOne(base, vid)?.let { return it }
         return null
     }
 

@@ -20,7 +20,7 @@ object Net {
      */
     fun streamReferer(host: String): String? = when {
         host.contains("yt-dl.click") || host.contains("cnv.cx") -> "https://mp3youtube.cc/"
-        host.contains("cnvmp3") -> "https://cnvmp3.com/"
+        host.contains("yttowav") -> "https://yttowav.net/"
         host.contains("sndcdn") || host.contains("soundcloud") -> "https://soundcloud.com/"
         else -> null
     }

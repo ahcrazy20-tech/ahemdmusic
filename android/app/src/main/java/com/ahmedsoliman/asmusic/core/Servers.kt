@@ -26,8 +26,9 @@ object Servers {
     enum class Kind(val label: String, val needsUrl: Boolean) {
         DEVICE(StreamPick.DEVICE, false),
         CNVCX("cnv.cx", false),
-        MP3JUICE("Mp3Juice", false),
-        CNVMP3("cnvmp3", false),
+        YTTOWAV(Converters.YTTOWAV, false),
+        YTNEWW(Converters.YTNEWW, false),
+        APICLOUD(Converters.APICLOUD, false),
         COBALT("Cobalt", true),
         PIPED("Piped", true),
         INVIDIOUS("Invidious", true),
@@ -94,8 +95,9 @@ object Servers {
         fun put(s: Server) { if (s.id !in removed && s.id !in out) out[s.id] = s }
         put(Server(Kind.DEVICE, "device", true))
         put(Server(Kind.CNVCX, "https://cnv.cx", true))
-        put(Server(Kind.MP3JUICE, "worker", true))
-        put(Server(Kind.CNVMP3, "https://cnvmp3.com", true))
+        put(Server(Kind.YTTOWAV, "https://yttowav.net", true))
+        put(Server(Kind.YTNEWW, "https://ytdl-neww.vercel.app", true))
+        put(Server(Kind.APICLOUD, "https://api-cloud.my.id", true))
         Registry.cobalt().forEach { put(Server(Kind.COBALT, it, true)) }
         Registry.extractServers().forEach { put(Server(Kind.EXTRACT, it, true)) }
         Registry.piped().forEach { put(Server(Kind.PIPED, it, true)) }

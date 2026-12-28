@@ -77,7 +77,7 @@ def extend_lists():
 
 def cobalt_list():
     out = []
-    c, d = jget("https://instances.cobalt.best/api/instances.json", 20, {"User-Agent": "tarab-server-check/1.0 (+github)"})
+    c, d = jget("https://instances.cobalt.best/api/instances.json", 20, {"User-Agent": "server-check/1.0"})
     if isinstance(d, list):
         for i in d:
             api = i.get("api") or i.get("api_url") or ""
