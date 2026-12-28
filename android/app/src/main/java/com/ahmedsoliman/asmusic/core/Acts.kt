@@ -39,6 +39,14 @@ object Acts {
         "status_video" to "a short video of a song with its words, for WhatsApp status; song/artist, or empty for the current one",
         "party" to "a DJ mix: several songs of the phone joined on the beat into one long song that is saved (takes a few minutes): refs, or artist, or empty = lively songs they like; n = how many songs",
         "mash" to "one singer's voice over the music of another song: song/artist = whose voice, or empty for the current one; they pick the music on the page",
+        "clip" to "watch the song's video clip: song/artist, or empty for the current one",
+        "mixer" to "the volume of the drums, the bass, the singer and the rest of the band, each by itself: song/artist, or empty for the current one",
+        "clean_recording" to "takes the hiss and crackle out of an old recording: song/artist, or empty for the current one",
+        "chords" to "the chords and the maqam of a song, for whoever plays an instrument: song/artist, or empty for the current one",
+        "story" to "makes a spoken episode about a singer's life with their songs in between, in a few minutes: artist, or empty for the singer of the current song (for a plain question about a singer use ask)",
+        "skip_intro" to "jumps to where the singer comes in", "next_part" to "jumps to the next verse of a long song; value=back for the one before",
+        "key" to "moves the song higher or lower without changing its speed: n half steps (negative = lower), 0 = as recorded, or value up|down",
+        "steps" to "on: the speed of the song follows their walking or running",
         "queue_next" to "song/artist: plays right after this one", "queue_add" to "song/artist: plays at the end",
         "queue_save" to "list = name: saves what is in the queue now as a playlist",
         "song_info" to "who wrote, composed or arranged a song, its album, its date or what it is about: value writer|composer|arranger|album|date|meaning|all; song/artist, or empty for the current one",
@@ -71,7 +79,7 @@ object Acts {
 
     /** On/off switches [AppControl] can flip (n = seconds or dB for the ones that say so). */
     val SETTINGS = listOf(
-        "crossfade (n seconds, 0 = off)", "smart_mix", "gapless", "same_volume", "night_sound", "surround", "louder (n 0-10)", "wifi_only", "night_downloads",
+        "crossfade (n seconds, 0 = off)", "smart_mix", "gapless", "same_volume", "night_sound", "surround", "skip_intro", "louder (n 0-10)", "wifi_only", "night_downloads",
         "battery_saver", "moving_background", "auto_tags", "skip_owned", "auto_keep", "resume_after_call", "stop_on_swipe",
         "cover_colors", "phone_colors", "dj_voice"
     )
@@ -89,6 +97,8 @@ object Acts {
         "settings:stats" to listOf("الاحصائيات", "stats", "statistics"), "car" to listOf("وضع العربيه", "وضع السواقه", "car mode"),
         "studio" to listOf("الاستوديو", "استوديو طرب", "studio", "tarab studio"), "party" to listOf("الدي جي", "دي جي الحفله", "صفحه الحفله", "party dj"), "hum" to listOf("الدندنه", "صفحه الدندنه", "دندنه", "hum", "humming"),
         "guess" to listOf("خمن الاغنيه", "لعبه خمن الاغنيه", "لعبه", "guess the song", "game"),
+        "mixer" to listOf("ميكسر الالات", "الميكسر", "ميكسر", "instrument mixer", "mixer"), "clean" to listOf("تنضيف التسجيلات", "احياء التسجيلات القديمه", "التسجيلات القديمه", "old recordings"),
+        "chords" to listOf("الكوردات", "الاكوردات", "وضع العازفين", "صفحه العازفين", "chords"), "story" to listOf("حكايه مطرب", "حكايات المطربين", "singer stories"),
         "radio" to listOf("صفحه الراديو", "radio page"), "quran" to listOf("صفحه القران", "quran page"), "podcast" to listOf("البودكاست", "podcasts"),
         "identify" to listOf("التعرف علي الاغاني", "identify"), "wrapped" to listOf("ملخص السنه", "wrapped"), "taste" to listOf("ذوقي", "my taste"),
         "import" to listOf("استيراد قايمه", "سبوتيفاي", "import")
@@ -180,6 +190,17 @@ object Acts {
         Rule("(?:انا )?(?:عايز |عاوز |ممكن )?(?:ا?دندن|هدندن)(?: ?ل(?:ك|كي))?(?: (?:لحن|اغنيه|نغمه|حاجه))?(?: و(?:ا?عرفها|انت ا?عرفها|تعرفها))?|(?:let me |i'll )?hum (?:a|the) (?:tune|song)") { Act("open", value = "hum") },
         Rule("(?:ركب|حط) صوت (?:المطرب|المغني|المطربه)(?: ده| دي)? علي (?:موسيقي|مزيكا|لحن)(?: اغنيه)? (?:تاني|تانيه)") { Act("mash") },
         Rule("(?:يلا |تعالي )?(?:ا?نلعب|العب معايا|عايز العب)(?: (?:خمن|لعبه)(?: الاغنيه)?)?|let's play a game") { Act("open", value = "guess") },
+        Rule("(?:$PLAYV |وريني |اتفرج علي |فرجني علي |play |watch |show me )(?:لي )?(?:the )?(?:ال)?(?:كليب|فيديو كليب|video clip|music video|clip)(?: (?:بتاع(?:ها|ه)?|of|for))?(?: ?$THIS)?") { Act("clip") },
+        Rule("(?:$PLAYV |وريني |اتفرج علي |فرجني علي |play |watch |show me )(?:لي )?(?:the )?(?:كليب|فيديو كليب|music video of|clip of) (.+)") { Act("clip", song = it.g(1)) },
+        Rule("(?:احكي(?:لي)?|قول(?:ي|لي)?|اعمل(?:ي|لي)?) (?:لي )?(?:حكايه|قصه|حلقه عن) (?!$THIS$)(.+)|(?:tell me |make )(?:the |a )?story (?:of|about) (.+)") { m -> Act("story", artist = singer(m.g(1).ifBlank { m.g(2) })) },
+        Rule("(?:نضف|نضفلي|نقي) (?:صوت )?(?:$THIS|التسجيل(?: ده)?)|شيل (?:ال)?(?:وش|خشخشه|تشويش)(?: من $THIS)?|clean (?:$THIS|the recording)") { Act("clean_recording") },
+        Rule("(?:هات(?:لي)? |وريني |طلع(?:لي)? |show me )?(?:the )?(?:ال)?(?:كوردات|اكوردات|chords)(?: (?:of ))?(?: ?$THIS)?|(?:$THIS )?(?:من )?مقام ايه(?: $THIS)?") { Act("chords") },
+        Rule("(?:فوت|عدي|تخطي|اتخطي|skip)(?:لي)? (?:the )?(?:ال)?(?:مقدمه|intro|introduction)|(?:هات|روح) (?:ل)?(?:اول )?(?:ال)?(?:غنا|غني)") { Act("skip_intro") },
+        Rule("(?:هات |روح (?:لل|ل)?|شغل )?(?:ال)?(?:كوبليه|كوبليهات|مقطع)(?: (?:اللي بعده|الجاي|التاني|بعده))|next verse") { Act("next_part") },
+        Rule("(?:هات |روح (?:لل|ل)?|شغل )?(?:ال)?(?:كوبليه|مقطع)(?: (?:اللي قبله|اللي فات))|previous verse") { Act("next_part", value = "back") },
+        Rule("(?:$UP) (?:ال)?طبقه|raise the key|higher key") { Act("key", value = "up") },
+        Rule("(?:$DOWN) (?:ال)?طبقه|lower the key|lower key") { Act("key", value = "down") },
+        Rule("(?:خلي )?(?:الاغنيه |المزيكا )?(?:تمشي|امشي) (?:علي|مع) (?:خطوتي|خطوتى|خطواتي|مشيتي)|follow my steps") { Act("steps") },
         // player
         Rule("(?:كرر|repeat) ?(?:$THIS)?|كررها") { Act("repeat", value = "one") },
         Rule("(?:كرر|repeat) (?:الكل|القايمه|all)") { Act("repeat", value = "all") },

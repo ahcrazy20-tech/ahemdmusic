@@ -45,6 +45,9 @@ object AsIcons {
         "M21,3H3c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h5v2h8v-2h5c1.1,0 1.99,-0.9 1.99,-2L23,5c0,-1.1 -0.9,-2 -2,-2zM21," +
             "17H3V5h18v12z"
     )
+    /** A picture with a smaller one floating in its corner. */
+    val Window = vec("window", "M19,11h-8v6h8v-6zM23,19V4.98C23,3.88 22.1,3 21,3H3c-1.1,0 -2,0.88 -2,1.98V19c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2zM21,19.02H3V4.97h18v14.05z")
+    val Expand = vec("expand", "M7,14H5v5h5v-2H7v-3zM5,10h2V7h3V5H5v5zM17,17h-3v2h5v-5h-2v3zM14,5v2h3v3h2V5h-5z")
     val Pause = vec("pause", "M6,19h4V5H6v14zm8,-14v14h4V5h-4z")
     val Next = vec("next", "M6,18l8.5,-6L6,6v12zM16,6v12h2V6h-2z")
     val Prev = vec("prev", "M6,6h2v12H6zm3.5,6l8.5,6V6z")

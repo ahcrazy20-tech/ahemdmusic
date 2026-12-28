@@ -86,6 +86,17 @@
             </intent-filter>
         </activity>
 
+        <!-- the video clip of a song; its own task, so the small window lives on while the app is used or closed -->
+        <activity
+            android:name=".ClipActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ahmedsoliman.asmusic4.clip"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.AsMusic" />
+
         <!-- talk to Tarab over any screen; its own task, so it never drags the app forward -->
         <activity
             android:name=".TalkActivity"

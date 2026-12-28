@@ -57,6 +57,10 @@ fun MoreScreen(app: AsMusicApp, go: (Int) -> Unit) {
         Group("Sing and play")
         MoreRow(AsIcons.Mic, "Tarab studio", "Take the singer out, sing instead, get a score") { StudioStore.open.value = StudioPage.Home }
         MoreRow(AsIcons.Equalizer, "Party DJ", "Your songs in one long mix, each on the beat of the last") { StudioStore.open.value = StudioPage.Party }
+        MoreRow(AsIcons.Person, "The story of a singer", "An episode about their life, with their songs in between") { StudioStore.open.value = StudioPage.Tale() }
+        MoreRow(AsIcons.Tune, "Instrument mixer", "Drums, bass, voice and the rest, each with its own volume") { StudioStore.open.value = StudioPage.Mixer() }
+        MoreRow(AsIcons.LibraryMusic, "Chords and maqam", "For whoever plays an instrument") { StudioStore.open.value = StudioPage.Players() }
+        MoreRow(AsIcons.Sparkles, "Bring old recordings back", "Takes out hiss and crackle, your file stays") { StudioStore.open.value = StudioPage.Clean() }
         MoreRow(AsIcons.Search, "Hum it", "Hum a tune and find the song in your library") { StudioStore.open.value = StudioPage.Hum }
         MoreRow(AsIcons.Shuffle, "One singer, another music", "A voice from one song over the music of another") { StudioStore.open.value = StudioPage.Mash() }
         MoreRow(AsIcons.Chart, "Guess the song", "A game with your own songs, alone or with friends") { StudioStore.open.value = StudioPage.Guess }

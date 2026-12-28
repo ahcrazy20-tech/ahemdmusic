@@ -130,6 +130,13 @@ class AsMusicApp : Application() {
         com.ahmedsoliman.asmusic.core.WordSync.init(this)
         com.ahmedsoliman.asmusic.core.HumBook.init(this)
         com.ahmedsoliman.asmusic.core.Party.init(this)
+        com.ahmedsoliman.asmusic.core.Bench.init(this)
+        com.ahmedsoliman.asmusic.core.SongParts.init(this)
+        com.ahmedsoliman.asmusic.core.Revive.init(this)
+        com.ahmedsoliman.asmusic.core.Band.init(this)
+        com.ahmedsoliman.asmusic.core.PlayAlong.init(this)
+        com.ahmedsoliman.asmusic.core.StepPace.init(this)
+        com.ahmedsoliman.asmusic.core.Story.init(this)
         mark("caches")
         com.ahmedsoliman.asmusic.core.ForYou.init(this)
         com.ahmedsoliman.asmusic.core.ArtistDiscovery.init(this)
@@ -234,6 +241,8 @@ class AsMusicApp : Application() {
                     it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
             }
             val car = bt && runCatching { com.ahmedsoliman.asmusic.core.CarBluetooth.connectedNow(this) }.getOrDefault(false)
+            // the surround sound is only for headphones, so it follows what is plugged in
+            if (prefs.spatial.value) runCatching { player.applyAudioSettings() }
             val out = com.ahmedsoliman.asmusic.core.OutputEq.output(car, bt, wired)
             val target = com.ahmedsoliman.asmusic.core.OutputEq.pick(out, prefs.carEq.value, prefs.btEq.value, prefs.wiredEq.value)
             val before = prefs.eqBefore

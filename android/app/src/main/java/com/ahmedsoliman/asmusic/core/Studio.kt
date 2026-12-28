@@ -1,21 +1,13 @@
 package com.ahmedsoliman.asmusic.core
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
-import android.app.ActivityManager
-import android.content.Context
 import android.os.SystemClock
 import com.ahmedsoliman.asmusic.AsMusicApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import java.security.MessageDigest
 import kotlin.concurrent.thread
 
@@ -147,13 +139,13 @@ object Studio {
         show(song, Step.CUTTING, 0f)
         val notes = ArrayList<Short>()
         val ear = PitchEar { notes.add(it) }
-        VoiceNet(app, file).use { net ->
+        CutNet(app, file, StemCutter.Cut.VOICE).use { net ->
             PcmReader(song.path).use { pcm ->
                 M4aFile(File(dir, "music.m4a")).use { music ->
                     M4aFile(File(dir, "voice.m4a"), 128_000).use { voice ->
                         val total = (pcm.durationMs * StemCutter.RATE / 1000).coerceAtLeast(1)
                         var done = 0L
-                        val cutter = StemCutter(net::run) { v, m, n ->
+                        val cutter = StemCutter(model = net::run) { v, m, n ->
                             if (stop()) throw Stopped()
                             for (i in 0 until n) ear.push((v[2 * i] + v[2 * i + 1]) * 0.5f)
                             voice.write(v, n); music.write(m, n)
@@ -200,34 +192,6 @@ object Studio {
         NetFile.get(modelFile(), MODEL_SHA, MODEL_URLS, stop, progress)?.let { return it }
         if (stop()) throw Stopped()
         throw NoModel()
-    }
-
-    private class VoiceNet(ctx: Context, file: File) : Closeable {
-        private val env = OrtEnvironment.getEnvironment()
-        private val session: OrtSession
-        private val input: FloatBuffer = ByteBuffer.allocateDirect(4 * StemCutter.BINS * StemCutter.FRAMES * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        private val output = FloatArray(4 * StemCutter.BINS * StemCutter.FRAMES)
-
-        init {
-            val mem = ActivityManager.MemoryInfo().also { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
-            if (mem.availMem < 700L * 1024 * 1024) throw OutOfMemoryError("only ${mem.availMem shr 20} MB free")
-            val o = OrtSession.SessionOptions()
-            // the fast cores only; the slow ones would hold the others up
-            o.setIntraOpNumThreads(NetFile.threads())
-            // half the memory for a few percent of the speed
-            o.setCPUArenaAllocator(false); o.setMemoryPatternOptimization(false)
-            session = env.createSession(file.path, o)
-        }
-
-        fun run(spec: FloatArray): FloatArray {
-            input.clear(); input.put(spec); input.flip()
-            OnnxTensor.createTensor(env, input, longArrayOf(1, 4, StemCutter.BINS.toLong(), StemCutter.FRAMES.toLong())).use { t ->
-                session.run(mapOf("input" to t)).use { r -> (r[0] as OnnxTensor).floatBuffer.get(output) }
-            }
-            return output
-        }
-
-        override fun close() { runCatching { session.close() } }
     }
 
     // ---------------------------------------------------------------- results

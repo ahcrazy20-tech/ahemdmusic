@@ -144,6 +144,10 @@ class Prefs(ctx: Context) {
     private val _smartMix = MutableStateFlow(p.getBoolean("smart_mix", false))
     /** Blend songs at the point where each one really ends, instead of a fixed time. */
     val smartMix: StateFlow<Boolean> = _smartMix
+    private val _skipIntro = MutableStateFlow(p.getBoolean("skip_intro", false))
+    /** Start a song where the singer comes in, when its parts are known ([SongParts]). */
+    val skipIntro: StateFlow<Boolean> = _skipIntro
+    fun setSkipIntro(v: Boolean) { _skipIntro.value = v; p.edit().putBoolean("skip_intro", v).apply() }
     fun setSmartMix(v: Boolean) { _smartMix.value = v; p.edit().putBoolean("smart_mix", v).apply() }
 
     private val _nightSound = MutableStateFlow(p.getBoolean("night_sound", false))

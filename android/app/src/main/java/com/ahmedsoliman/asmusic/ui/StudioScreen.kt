@@ -63,6 +63,11 @@ sealed interface StudioPage {
     data object Party : StudioPage
     /** [singer] = the song whose singer it should be, when that is already chosen. */
     data class Mash(val singer: Song? = null) : StudioPage
+    /** Null = the song is picked on the page. */
+    data class Mixer(val song: Song? = null) : StudioPage
+    data class Clean(val song: Song? = null) : StudioPage
+    data class Players(val song: Song? = null) : StudioPage
+    data class Tale(val singer: String? = null) : StudioPage
 }
 
 object StudioStore {
@@ -90,6 +95,10 @@ fun StudioHost(app: AsMusicApp) {
         StudioPage.Hum -> HumScreen(app, back)
         StudioPage.Party -> PartyScreen(app, back)
         is StudioPage.Mash -> MashScreen(app, p.singer, back)
+        is StudioPage.Mixer -> BandScreen(app, p.song, back)
+        is StudioPage.Clean -> CleanScreen(app, p.song, back)
+        is StudioPage.Players -> PlayersScreen(app, p.song, back)
+        is StudioPage.Tale -> TaleScreen(app, p.singer, back)
     }
 }
 
@@ -191,6 +200,10 @@ private fun StudioHome(app: AsMusicApp, onClose: () -> Unit) {
             }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StudioChip("Instrument mixer", false, AsIcons.Tune) { StudioStore.open.value = StudioPage.Mixer() }
+                    StudioChip("Chords and maqam", false, AsIcons.LibraryMusic) { StudioStore.open.value = StudioPage.Players() }
+                    StudioChip("Bring old recordings back", false, AsIcons.Sparkles) { StudioStore.open.value = StudioPage.Clean() }
+                    StudioChip("The story of a singer", false, AsIcons.Person) { StudioStore.open.value = StudioPage.Tale() }
                     StudioChip("Party DJ", false, AsIcons.Equalizer) { StudioStore.open.value = StudioPage.Party }
                     StudioChip("Hum it", false, AsIcons.Search) { StudioStore.open.value = StudioPage.Hum }
                     StudioChip("One singer, another music", false, AsIcons.Shuffle) { StudioStore.open.value = StudioPage.Mash() }

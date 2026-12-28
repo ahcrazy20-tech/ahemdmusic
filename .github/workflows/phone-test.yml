@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.part && format('["{0}"]', inputs.part) || '["player", "pages", "strain", "edge", "car", "studio", "party"]') }}
+        part: ${{ fromJSON(inputs.part && format('["{0}"]', inputs.part) || '["player", "pages", "strain", "edge", "car", "studio", "party", "eight"]') }}
     env:
       PART: ${{ matrix.part }}
       API: ${{ matrix.part == 'edge' && '35' || '34' }}

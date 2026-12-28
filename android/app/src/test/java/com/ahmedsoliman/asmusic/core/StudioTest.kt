@@ -18,7 +18,7 @@ class StudioTest {
         val n = 400_000
         val song = FloatArray(n * 2) { (0.3 * sin(it * 0.031) + 0.2 * sin(it * 0.0047)).toFloat() }
         val voice = FloatArray(n * 2); val music = FloatArray(n * 2); var at = 0
-        val c = StemCutter({ it.copyOf() }) { v, m, k ->
+        val c = StemCutter(model = { it.copyOf() }) { v, m, k ->
             System.arraycopy(v, 0, voice, at * 2, k * 2); System.arraycopy(m, 0, music, at * 2, k * 2); at += k
         }
         var i = 0

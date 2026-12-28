@@ -120,6 +120,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
     var showKaraoke by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var showParts by remember { mutableStateOf(false) }
+    val parts = if (streaming) null else rememberParts(s)
     var pickPlaylist by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     // which side was double tapped (-1, 1; 0 = nothing to show) and how many times
@@ -128,7 +130,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
     LaunchedEffect(jumps) { if (jumps > 0) { kotlinx.coroutines.delay(700); jump = 0 } }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     if (showSpeed) SpeedSheet(app, speed) { showSpeed = false }
-    if (showMore) PlayerMoreSheet(app, s, streaming, onDismiss = { showMore = false }, onPlaylist = { showMore = false; pickPlaylist = true }, onClosePlayer = onClose)
+    if (showMore) PlayerMoreSheet(app, s, streaming, onDismiss = { showMore = false }, onPlaylist = { showMore = false; pickPlaylist = true }, onParts = { showMore = false; showParts = true }, onClosePlayer = onClose)
+    if (showParts) PartsSheet(app, s) { showParts = false }
     if (pickPlaylist) PlaylistPickerSheet(app, s) { pickPlaylist = false }
     if (showKaraoke) KaraokeDialog(app) { showKaraoke = false }
     if (showEdit) AudioEditDialog(app, s) { showEdit = false }
@@ -329,6 +332,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             val total = if (duration > 0) duration.toFloat() else 1f
             val part by app.player.part.collectAsState()
             SeekBar(
+                marks = remember(parts, total) { parts.orEmpty().drop(1).map { (it.from * 1000f / total).coerceIn(0f, 1f) } },
                 part = part?.let { (it.start / total).coerceIn(0f, 1f)..((if (it.end > 0) it.end else position).coerceAtLeast(it.start) / total).coerceIn(0f, 1f) },
                 progress = if (dragging) dragValue / total else (position.toFloat() / total).coerceIn(0f, 1f),
                 accent = accent,
@@ -344,6 +348,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 Text(formatTime(if (dragging) dragValue.toLong() else position), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                 Text("-" + formatTime((duration - position).coerceAtLeast(0)), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
             }
+
+            if (part == null && !parts.isNullOrEmpty()) PartsLine(app, parts, (position / 1000).toInt()) { showParts = true }
 
             part?.let { p ->
                 Row(
@@ -415,6 +421,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PillAction(null, "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}×", false) { showSpeed = true }
+                if (!app.player.casting) PillAction(AsIcons.Tv, "Clip", false) { com.ahmedsoliman.asmusic.ClipActivity.open(app, s) }
                 PillAction(AsIcons.Mic, "Karaoke", karaokeOn, accent) { showKaraoke = true }
                 PillAction(AsIcons.Info, "Lyrics", showLyrics, accent) { showLyrics = !showLyrics }
                 if (!streaming) PillAction(AsIcons.Tune, "Edit", false) { showEdit = true }
@@ -423,6 +430,18 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             NextUpLine(app, s, shuffle, repeat, streaming, onQueue)
             Spacer(Modifier.height(6.dp))
         }
+    }
+}
+
+/** Where we are in the song, and past the introduction or on to the next verse with one tap. */
+@Composable
+private fun PartsLine(app: AsMusicApp, parts: List<com.ahmedsoliman.asmusic.core.SongMap.Part>, sec: Int, onList: () -> Unit) {
+    val map = com.ahmedsoliman.asmusic.core.SongMap
+    val now = parts[map.at(parts, sec)]
+    val ahead = map.jump(parts, sec, true)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        SheetChip(com.ahmedsoliman.asmusic.core.SongParts.name(now), Color.White, onClick = onList)
+        if (ahead != null) SheetChip(if (now.kind == com.ahmedsoliman.asmusic.core.SongMap.Kind.INTRO) "Skip the introduction" else "Next verse", Color.White) { app.player.seekTo((ahead - 1).coerceAtLeast(0) * 1000L) }
     }
 }
 
@@ -458,8 +477,43 @@ private fun SpeedSheet(app: AsMusicApp, speed: Float, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(0.5f, 0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f).forEach { v ->
-                SheetChip(if (v == 1f) "Normal" else "$v×", on = v == speed) { app.player.setSpeed(v); onDismiss() }
+                SheetChip(if (v == 1f) "Normal" else "$v×", on = v == speed) { com.ahmedsoliman.asmusic.core.StepPace.set(false); app.player.setSpeed(v); onDismiss() }
             }
+        }
+        WalkCard(app)
+    }
+}
+
+/** The song walks at the pace of whoever carries the phone. */
+@Composable
+private fun WalkCard(app: AsMusicApp) {
+    val pace = com.ahmedsoliman.asmusic.core.StepPace
+    if (!pace.possible()) return
+    val on by pace.on.collectAsState()
+    val steps by pace.steps.collectAsState()
+    val fits by pace.fits.collectAsState()
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("The song follows my steps", style = MaterialTheme.typography.bodyLarge)
+                Text("Walk or run with the phone on you; the speed follows and the voice stays the same", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(on, { pace.set(it) })
+        }
+        if (on) {
+            Text(
+                when { steps == 0 -> "Waiting for your steps…"; fits -> "$steps steps a minute"; else -> "$steps steps a minute. This song is too far from your pace" },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary
+            )
+            if (steps > 0) SheetChip("Play songs for my pace", on = true) {
+                scope.launch {
+                    val l = withContext(Dispatchers.IO) { pace.songs(steps) }
+                    if (l.isEmpty()) note = "No song on the phone fits this pace yet" else { app.player.play(l, 0); note = "" }
+                }
+            }
+            if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -613,7 +667,9 @@ private fun SeekBar(
     onDone: (Float) -> Unit,
     modifier: Modifier = Modifier,
     /** The part being repeated, drawn as a brighter stretch with two marks. */
-    part: ClosedFloatingPointRange<Float>? = null
+    part: ClosedFloatingPointRange<Float>? = null,
+    /** Where the parts of the song begin ([SongMap]). */
+    marks: List<Float> = emptyList()
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val drag by androidx.compose.runtime.rememberUpdatedState(onDrag)
@@ -666,6 +722,10 @@ private fun SeekBar(
                 topLeft = androidx.compose.ui.geometry.Offset(x0, cy - h / 2),
                 size = androidx.compose.ui.geometry.Size(fill.coerceAtLeast(h), h), cornerRadius = r
             )
+            marks.forEach { m ->
+                val x = if (rtl) size.width * (1f - m) else size.width * m
+                drawLine(Color.White.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(x, cy - h / 2 - 2.dp.toPx()), androidx.compose.ui.geometry.Offset(x, cy + h / 2 + 2.dp.toPx()), 1.5.dp.toPx())
+            }
             val tx = if (rtl) size.width - fill else fill
             val tr = 6.dp.toPx() + 3.dp.toPx() * grow
             drawCircle(
@@ -685,6 +745,7 @@ private fun PlayerMoreSheet(
     streaming: Boolean,
     onDismiss: () -> Unit,
     onPlaylist: () -> Unit,
+    onParts: () -> Unit,
     onClosePlayer: () -> Unit
 ) {
     val favs by app.library.favorites.collectAsState()
@@ -719,6 +780,9 @@ private fun PlayerMoreSheet(
         if (!s.artist.startsWith("Unknown")) SheetItem(AsIcons.Person, "Go to artist", s.artist) {
             ArtistPageStore.open.value = s.artist; onDismiss(); onClosePlayer()
         }
+        if (!app.player.casting && (!streaming || com.ahmedsoliman.asmusic.core.SongFacts.vidOf(s).isNotEmpty()))
+            SheetItem(AsIcons.Tv, "Watch the clip", "Here or in a small window over other apps") { com.ahmedsoliman.asmusic.ClipActivity.open(ctx, s); onDismiss() }
+        if (!streaming && !app.player.casting) SheetItem(AsIcons.Playlist, "Parts of the song", "Jump to a verse, or skip the introduction") { onParts() }
         val part by app.player.part.collectAsState()
         if (!app.player.casting) SheetItem(
             AsIcons.Repeat, "Repeat a part", if (part != null) "On. Tap to stop" else "Tap where it starts, then where it ends"
@@ -732,6 +796,9 @@ private fun PlayerMoreSheet(
         if (!streaming) {
             SheetItem(AsIcons.Mic, "Sing it in the studio", "Without the singer's voice, with a score") { StudioStore.open.value = StudioPage.Sing(s); onDismiss() }
             SheetItem(AsIcons.Tv, "Status video", "A part of the song with its words, for WhatsApp") { StudioStore.open.value = StudioPage.Video(s, app.player.position.value); onDismiss() }
+            SheetItem(AsIcons.Tune, "Instrument mixer", "Drums, bass, voice and the rest, each with its own volume") { StudioStore.open.value = StudioPage.Mixer(s); onDismiss() }
+            SheetItem(AsIcons.LibraryMusic, "Chords and maqam", "For whoever plays an instrument") { StudioStore.open.value = StudioPage.Players(s); onDismiss() }
+            SheetItem(AsIcons.Sparkles, "Bring old recordings back", "Takes out hiss and crackle, your file stays") { StudioStore.open.value = StudioPage.Clean(s); onDismiss() }
         }
         SheetItem(AsIcons.Equalizer, "Equalizer", eq.label) { eqOpen = !eqOpen }
         // stays open while you try them, the sound changes at once

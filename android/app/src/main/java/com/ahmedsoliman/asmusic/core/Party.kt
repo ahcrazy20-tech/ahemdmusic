@@ -129,7 +129,7 @@ object Party {
     }
 
     /** Writes a new song of the library and returns its id. */
-    private fun save(title: String, artist: String, art: String?, write: (M4aFile) -> Unit): String {
+    internal fun save(title: String, artist: String, art: String?, write: (M4aFile) -> Unit): String {
         val base = TitleCleaner.safeFileName("$artist - $title")
         val target = generateSequence(1) { it + 1 }.map { File(app.library.musicDir, if (it == 1) "$base.m4a" else "$base $it.m4a") }.first { !it.exists() }
         M4aFile(target).use { f -> write(f); f.finish() }
@@ -227,7 +227,7 @@ object Party {
     // ---------------------------------------------------------------- what is known about a song
 
     /** [beats] null = no beat was found. */
-    private class Known(val beats: BeatEar.Beats?, val loud: FloatArray, /** [KeyFit.colour] */ val colour: FloatArray)
+    internal class Known(val beats: BeatEar.Beats?, val loud: FloatArray, /** [KeyFit.colour] */ val colour: FloatArray)
 
     /** Opens the network only when a song needs it. */
     private class Ears(private val file: () -> File) : Closeable {
@@ -241,7 +241,7 @@ object Party {
             ?: if (stopped) throw Stopped() else throw Say("Couldn't get the beat listener. Check the internet and try again.")
     }.use(use)
 
-    private fun know(song: Song, ears: Ears): Known {
+    private fun know(song: Song, ears: Ears, stop: () -> Boolean = { stopped }, mine: Boolean = true): Known {
         val f = File(app.filesDir, "beats/${song.id.replace(Regex("[^A-Za-z0-9-]"), "_")}.bin")
         if (f.exists()) runCatching { return DataInputStream(f.inputStream().buffered()).use { d ->
             val n = d.readInt()
@@ -249,11 +249,11 @@ object Party {
             else Known(BeatEar.Beats(DoubleArray(n) { d.readFloat().toDouble() }, d.readInt(), d.readDouble(), d.readFloat()), FloatArray(d.readInt()) { d.readFloat() }, FloatArray(d.readInt()) { d.readFloat() })
         } }
         f.parentFile?.mkdirs()
-        val net = ears.get(); val was = _work.value
+        val net = ears.get(); val was = _work.value.takeIf { mine }
         if (was != null) _work.value = was.copy(step = Step.LISTENING, title = song.title)
-        val pcm = PcmLoad.mono(song.path, BeatEar.RATE, LONGEST, { stopped }) ?: throw Stopped()
-        val b = BeatEar.listen(pcm, net) { stopped }
-        if (stopped) throw Stopped()
+        val pcm = PcmLoad.mono(song.path, BeatEar.RATE, LONGEST, stop) ?: throw Stopped()
+        val b = BeatEar.listen(pcm, net, stop)
+        if (stop()) throw Stopped()
         val loud = b?.let { BeatEar.loud(pcm, it) } ?: FloatArray(0); val colour = if (b == null) FloatArray(0) else KeyFit.colour(pcm)
         DataOutputStream(f.outputStream().buffered()).use { d ->
             d.writeInt(b?.at?.size ?: 0)
@@ -261,6 +261,10 @@ object Party {
         }
         return Known(b, loud, colour)
     }
+    /** Beats and notes of a song for the other pages of the studio. */
+    internal fun learn(song: Song, d: Bench.Desk): Known = try {
+        Ears { d.net(modelFile(), SHA, listOf(URL), "Getting the beat listener (once only)") }.use { know(song, it, d::stop, false) }
+    } catch (_: Stopped) { throw Bench.Stopped() }
     private const val LONGEST = 8 * 60_000L
 
     private class BeatNet(file: File) : BeatEar.Net, Closeable {
@@ -279,7 +283,7 @@ object Party {
 
     // ---------------------------------------------------------------- songs as tapes
 
-    private fun open(path: String, fromMs: Double, late: Int = 0): PcmReader {
+    internal fun open(path: String, fromMs: Double, late: Int = 0): PcmReader {
         val r = PcmReader(path)
         try {
             var skip = (fromMs * PartyDesk.PER_MS).toLong() + late
@@ -317,7 +321,7 @@ object Party {
     }
 
     /** Frames by which this phone's AAC encoder delays what it writes (about 40 ms on most): measured once with a click. */
-    private val late: Int by lazy {
+    internal val late: Int by lazy {
         runCatching {
             val f = File(app.cacheDir, "click.m4a"); val n = StemCutter.RATE / 2; val at = n / 2
             M4aFile(f).use { m -> m.write(FloatArray(n * 2).also { for (i in 0 until 32) { it[(at + i) * 2] = 0.9f; it[(at + i) * 2 + 1] = 0.9f } }, n); m.finish() }

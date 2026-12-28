@@ -4,8 +4,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** A Fourier transform: in place, forward and unscaled. */
+interface Turn { fun run(re: FloatArray, im: FloatArray) }
+
 /** Fourier transform for 3 × a power of two, the size the voice model was trained with. */
-class Fft3(private val n: Int) {
+class Fft3(private val n: Int) : Turn {
     private val m = n / 3
     private val cosM = FloatArray(m / 2) { cos(2 * PI * it / m).toFloat() }
     private val sinM = FloatArray(m / 2) { sin(2 * PI * it / m).toFloat() }
@@ -21,7 +24,7 @@ class Fft3(private val n: Int) {
     init { require(n % 3 == 0 && Integer.bitCount(m) == 1) }
 
     /** In place, forward and unscaled. The inverse is the same with [re] and [im] exchanged. */
-    fun run(re: FloatArray, im: FloatArray) {
+    override fun run(re: FloatArray, im: FloatArray) {
         for (p in 0..2) {
             val r = re3[p]; val i = im3[p]
             for (k in 0 until m) { val at = swap[k] * 3 + p; r[k] = re[at]; i[k] = im[at] }
@@ -75,11 +78,17 @@ class Fft3(private val n: Int) {
  * exactly as long as what went in.
  */
 class StemCutter(
-    /** [4][BINS][FRAMES] flattened: left real, left imaginary, right real, right imaginary. */
+    /** What the network was trained to take out decides how the pictures are made. */
+    private val cut: Cut = Cut.VOICE,
+    /** 4 x [BINS] x [Cut.frames] flattened: left real, left imaginary, right real, right imaginary. */
     private val model: (FloatArray) -> FloatArray,
     private val out: (voice: FloatArray, music: FloatArray, frames: Int) -> Unit
 ) {
-    private val fft = Fft3(N)
+    private val N = cut.size; private val FRAMES = cut.frames; private val CHUNK = HOP * (FRAMES - 1)
+    /** Both ends of a piece are heard by the model but not used: it is unsure there. */
+    private val EDGE = N / 2
+    private val STEP = CHUNK - 2 * EDGE
+    private val fft: Turn = if (cut == Cut.VOICE) Fft3(N) else Fft(N)
     private val window = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / N)).toFloat() }
     private val inL = FloatArray(CHUNK); private val inR = FloatArray(CHUNK)
     private val spec = FloatArray(4 * BINS * FRAMES)
@@ -151,20 +160,16 @@ class StemCutter(
         fill = CHUNK - STEP
     }
 
+    private fun at(c: Int, k: Int, t: Int) = (c * BINS + k) * FRAMES + t
     private fun mirror(i: Int) = if (i < 0) -i else if (i >= CHUNK) 2 * CHUNK - 2 - i else i
+
+    /** [size] = samples looked at together, [frames] = pictures in a row. */
+    enum class Cut(val size: Int, val frames: Int) { VOICE(6144, 256), DRUMS(4096, 128), BASS(16_384, 256) }
 
     companion object {
         const val RATE = 44_100
         const val BINS = 2048
-        const val FRAMES = 256
-        private const val N = 6144
         private const val HOP = 1024
-        private const val CHUNK = HOP * (FRAMES - 1)
-        /** Both ends of a piece are heard by the model but not used: it is unsure there. */
-        private const val EDGE = N / 2
-        const val STEP = CHUNK - 2 * EDGE
-
-        private fun at(c: Int, k: Int, t: Int) = (c * BINS + k) * FRAMES + t
     }
 }
 
