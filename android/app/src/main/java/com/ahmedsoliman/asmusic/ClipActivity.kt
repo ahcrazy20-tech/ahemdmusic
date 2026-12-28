@@ -123,7 +123,7 @@ class ClipActivity : ComponentActivity() {
         begin()
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (wanted?.id != song?.id) begin() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (wanted?.id != song?.id || intent.data != null) { setIntent(intent); begin() } }
 
     private fun begin() {
         val s = wanted ?: song ?: app.player.current.value ?: return finish()
@@ -136,6 +136,8 @@ class ClipActivity : ComponentActivity() {
         player.stop(); player.clearMediaItems()
         state.value = State(s.title, s.artist, small = state.value.small)
         work?.cancel()
+        // a video file, for trying the page without YouTube; the activity isn't open to other apps
+        intent.data?.let { ways.clear(); ways += DefaultMediaSourceFactory(app.player.dataSourceFactory).createMediaSource(MediaItem.fromUri(it)); next(0); return }
         work = scope.launch {
             found = withContext(Dispatchers.IO) { Clip.find(app, s, songMs) }; which = 0
             state.value = state.value.copy(others = found.size > 1)

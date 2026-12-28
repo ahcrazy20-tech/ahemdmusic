@@ -70,7 +70,7 @@ fun ClipScreen(a: ClipActivity) {
                         RawText(s.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         RawText(s.artist, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
-                    if (a.canFloat()) IconButton(onClick = { a.float() }) { Icon(AsIcons.Window, "Small window", tint = Color.White) }
+                    if (a.canFloat() && s.message.isEmpty()) IconButton(onClick = { a.float() }) { Icon(AsIcons.Window, "Small window", tint = Color.White) }
                     IconButton(onClick = { a.turn() }) { Icon(AsIcons.Expand, "Turn the picture", tint = Color.White) }
                 }
                 if (s.message.isEmpty() && !s.busy) IconButton(onClick = { a.toggle(); touched++ }, modifier = Modifier.size(84.dp).align(Alignment.Center)) {

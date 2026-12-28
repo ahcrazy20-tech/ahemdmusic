@@ -789,14 +789,16 @@ def studio():
     start(); time.sleep(2); shot("studio mixer")
     tap("Play"); time.sleep(5); shot("studio playing"); tap("Pause")
     report(media()[0] != 3, "the main player is quiet meanwhile", str(media()))
+    began = time.time()
     if tap("Sing and record"):
         time.sleep(1); shot("studio countdown"); time.sleep(9); shot("studio singing")
-        tap("I'm done"); time.sleep(5); shot("studio result")
+        tap("I'm done"); sang = time.time() - began; time.sleep(5); shot("studio result")
         ok = tap("Save", 6) and find("Share", 60); shot("studio saved")
         n = shell(f"ls /sdcard/Android/data/{PKG}/files/Sung | grep -c m4a").strip()
         f = shell(f"ls /sdcard/Android/data/{PKG}/files/Sung/*.m4a").strip()
         length = len(pcm(pull(f, "sung.m4a"), 4000)) / 4000 if n == "1" else 0
-        report(bool(ok) and 4 < length < 16, "a recording is mixed and saved", f"{length:.1f} s")
+        # as long as the singing took on this machine, less the countdown and the taps
+        report(bool(ok) and max(4, sang - 9) < length < sang, "a recording is mixed and saved", f"{length:.1f} s, {sang:.1f} s between the taps")
     else:
         report(False, "the sing button is there")
     d.press("back"); time.sleep(1.5); shot("studio home after")
@@ -1070,6 +1072,23 @@ def eight_songs():
     song(x, "سيد", "أربع كوردات")
 
 
+def nearness(got, want):
+    """How far what is left over lies under the song, in dB. Files start a little late, not always by whole samples, and that is no fault."""
+    import numpy as np
+    n = 1 << 19; a, b = np.array(got[:n], float), np.array(want[:n], float)
+    c = np.fft.irfft(np.fft.rfft(a, 2 * n) * np.conj(np.fft.rfft(b, 2 * n))); late = int(np.argmax(c[:8000]))
+    m = min(len(a) - late, len(b)) - 10; x = np.stack([a[max(0, late + k):][:m - 4] for k in range(-2, 3)], 1) if late > 2 else np.stack([a[k:][:m - 4] for k in range(5)], 1)
+    y = b[:len(x)]; k = np.linalg.lstsq(x, y, rcond=None)[0]
+    return 10 * np.log10(np.sum(y ** 2) / np.sum((x @ k - y) ** 2))
+
+
+def open_player(title):
+    """From the mini player to the full one."""
+    play(title); home_base("Home")
+    if not tap(title, 3):
+        w, h = d.window_size(); d.click(w * 0.6, h * 0.885); time.sleep(1.5)
+
+
 def eight():
     import json
     import numpy as np
@@ -1080,14 +1099,13 @@ def eight():
         t = time.time(); ok = wait(lambda: "about" in shell(f"ls {STUDIO}/clean-*/ 2>/dev/null"), 120, 1); time.sleep(3); shot("clean done")
         report(bool(ok), "an old recording is cleaned", f"{time.time() - t:.0f} s for 30 s of song")
         if ok:
-            f = shell(f"ls {STUDIO}/clean-*/clean.m4a").strip(); a = np.array(pcm(pull(f, "clean.m4a"), r := 22050), float); b = np.array(pcm(f"{OUT}/songs/w/clean.wav", r), float)
-            c = np.array(pcm(f"{OUT}/songs/منيرة - اسطوانة قديمة.mp3", r), float)
-            def off(y):
-                best = 1e9
-                for lag in range(0, 1400):              # the encoder starts a moment late
-                    y2, b2 = y[lag:lag + 200000:9], b[:200000:9]; k = (y2 @ b2) / (y2 @ y2); best = min(best, float(np.mean((k * y2 - b2) ** 2)))
-                return best
-            gain = 10 * np.log10(off(c) / off(a)); report(gain > 3, "it is nearer to the clean song than before", f"{gain:.1f} dB")
+            f = shell(f"ls {STUDIO}/clean-*/clean.m4a").strip(); want = pcm(f"{OUT}/songs/w/clean.wav", 44100)
+            gain = nearness(pcm(pull(f, "clean.m4a"), 44100), want) - nearness(pcm(f"{OUT}/songs/منيرة - اسطوانة قديمة.mp3", 44100), want)
+            report(gain > 1, "it is nearer to the clean song than before", f"{gain:.1f} dB")
+            # the melody rests from 3.2 to 4 s of every 4: there the hiss is heard alone
+            def rests(path):
+                x = np.array(pcm(path, 44100), float); return 10 * np.log10(np.mean([np.mean(x[int((4 * i + 3.4) * 44100):int((4 * i + 3.9) * 44100)] ** 2) for i in range(1, 7)]))
+            less = rests(f"{OUT}/songs/منيرة - اسطوانة قديمة.mp3") - rests(f"{OUT}/clean.m4a"); report(less > 8, "the hiss between the notes is gone", f"{less:.0f} dB quieter")
             tap("Before"); time.sleep(1.5); shot("clean before"); tap("After")
         n = len(shell(f"ls {MUSIC}").splitlines()); tap("Save it as a song", scroll=True); time.sleep(3)
         report(len(shell(f"ls {MUSIC}").splitlines()) == n + 1, "the cleaned song is a new one, the old stays")
@@ -1123,8 +1141,7 @@ def eight():
 
 def parts():
     """The parts of a song and the introduction that is skipped."""
-    play("سهرانة"); shell("input keyevent KEYCODE_MEDIA_PAUSE"); home_base("Home")
-    if not tap("سهرانة", 3): w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
+    open_player("سهرانة"); shell("input keyevent KEYCODE_MEDIA_PAUSE")
     tap("More"); shot("player more")
     if not tap("Parts of the song", scroll=True): return report(False, "the player offers the parts")
     ok = wait(lambda: ".json" in shell(f"ls {FILES}/parts"), 120, 2); time.sleep(1.5); shot("parts")
@@ -1134,15 +1151,23 @@ def parts():
 
 def clip():
     """YouTube often turns away computers in data centres, so only the page itself is judged here."""
-    play("نور العين"); home_base("Home")
-    if not tap("نور العين", 3): w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
+    open_player("نور العين")
     if not tap("Clip"): return report(False, "the player offers the clip")
     time.sleep(25); shot("clip")
     top = shell("dumpsys activity activities | grep -m1 topResumedActivity"); report("ClipActivity" in top, "the clip page is open", top.strip()[-120:])
     note("clip", [e.info.get("text") for e in d(packageName=PKG, className="android.widget.TextView")])
+    # a video of our own, so that the picture, the small window and the way back can be judged
+    f = f"{OUT}/songs/w/clip.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=25", "-f", "lavfi", "-i", "sine=440", "-t", "60", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac", f], check=True)
+    to = f"/sdcard/Android/data/{PKG}/files/clip.mp4"; sh("push", f, to); d.press("back"); time.sleep(1.5)
+    page = f"am start -n {PKG}/com.ahmedsoliman.asmusic.ClipActivity"
+    shell(f"{page} -d file://{to}"); time.sleep(5); shot("clip playing")
+    d.click(0.5, 0.75); time.sleep(0.8); shot("clip buttons")
     if tap("Small window", 2):
-        time.sleep(3); shot("clip small window"); report("mode=pinned" in shell("dumpsys activity activities") or "pinned" in shell("dumpsys window | grep -i pinned"), "the clip floats over the home screen")
-        shell(f"am start -n {PKG}/.ClipActivity"); time.sleep(2)
+        time.sleep(3); shot("clip small window"); report("mode=pinned" in shell("dumpsys activity activities"), "the clip floats over the app")
+        report(media()[0] == 3, "and goes on playing there", str(media()))
+        shell(page); time.sleep(2); shot("clip large again")
+    else: report(False, "the clip has a button for the small window")
     d.press("back"); time.sleep(2); shot("clip closed")
     report("ClipActivity" not in shell("dumpsys activity activities | grep -m1 topResumedActivity"), "back leads to the song again")
     shell("input keyevent KEYCODE_MEDIA_PAUSE")
@@ -1151,8 +1176,7 @@ def clip():
 def walking():
     """Steps are played into the motion sensor over the emulator's console."""
     import math, socket
-    play("تملي معاك"); home_base("Home")
-    if not tap("تملي معاك", 3): w, h = d.window_size(); d.click(w * 0.6, h * 0.86); time.sleep(1.5)
+    open_player("تملي معاك")
     if not tap("Speed"): return report(False, "the speed sheet opens")
     sw = d(packageName=PKG, className="android.view.View", checkable=True)
     if not sw.exists: shot("walking no switch"); return report(False, "the switch for steps is there")
@@ -1164,9 +1188,7 @@ def walking():
         t = time.time() - t0; up = 9.8 + 2.6 * math.sin(2 * math.pi * 110 / 60 * t) + 0.8 * math.sin(4 * math.pi * 110 / 60 * t)
         c.sendall(f"sensor set acceleration 0.5:{up:.2f}:1.0\n".encode()); time.sleep(0.02)
         if int(t * 50) % 200 == 199: c.setblocking(False); _ = c.recv(65536) if t > 1 else b""; c.setblocking(True)
-    for e in d(packageName=PKG, className="android.widget.TextView"):
-        m = re.search(r"(\d+) (?:خطوة|steps)", e.info.get("text") or "")
-        if m: seen = int(m[1])
+    m = re.search(r"(\d+) (?:خطوة|steps)", d.dump_hierarchy()); seen = int(m[1]) if m else None
     shot("walking"); c.close(); shell("input keyevent KEYCODE_MEDIA_PAUSE")
     report(seen is not None and abs(seen - 110) <= 6, "the steps are counted (110 a minute)", str(seen))
     d.press("back"); time.sleep(1); d.press("back"); time.sleep(1)
