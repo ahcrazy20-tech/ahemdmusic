@@ -1142,7 +1142,10 @@ def eight():
 def parts():
     """The parts of a song and the introduction that is skipped."""
     open_player("سهرانة"); shell("input keyevent KEYCODE_MEDIA_PAUSE")
-    tap("More"); shot("player more")
+    # by its description: the bottom bar, still there while the player opens, has a text with the same name
+    dots = d(packageName=PKG, description=AR.get("More", "More"))
+    if dots.wait(timeout=6): time.sleep(0.8); dots.click()
+    time.sleep(1.5); shot("player more")
     if not tap("Parts of the song", scroll=True): return report(False, "the player offers the parts")
     ok = wait(lambda: ".json" in shell(f"ls {FILES}/parts"), 120, 2); time.sleep(1.5); shot("parts")
     report(bool(ok), "the song is listened to for its parts", shell(f"cat {FILES}/parts/*.json")[:200])
