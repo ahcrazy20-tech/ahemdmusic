@@ -69,6 +69,32 @@ object DeviceExtractor {
         return Resolver.Resolved(list, "m4a", StreamPick.DEVICE, null, hls = true)
     }
 
+    /** What a video can be played from: the list of pieces (picture and sound, any sharpness), one file with both, or two files. */
+    class Video(val hls: String?, val both: ClipPick.File?, val picture: ClipPick.File?, val sound: String?, val title: String)
+
+    fun video(vid: String, most: Int): Video? {
+        if (vid.isBlank() || !ready) return null
+        val info = try { StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$vid") } catch (e: Throwable) { rest(e); return null }
+        fun files(l: List<org.schabi.newpipe.extractor.stream.VideoStream>, sound: Boolean) =
+            l.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                .map { ClipPick.File(it.content, it.height.takeIf { h -> h > 0 } ?: Regex("(\\d{3,4})p").find(it.getResolution())?.groupValues?.get(1)?.toIntOrNull() ?: 0, it.format?.suffix == "mp4", sound) }
+        val sound = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            .map { StreamPick.Option(it.content, it.format?.suffix ?: "m4a", it.averageBitrate, it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL) }
+            .let { StreamPick.best(it) }?.url
+        return Video(runCatching { info.hlsUrl }.getOrNull()?.ifBlank { null }, ClipPick.best(files(info.videoStreams, true), most), ClipPick.best(files(info.videoOnlyStreams, false), most), sound, info.name.orEmpty())
+            .takeIf { it.hls != null || it.both != null || (it.picture != null && it.sound != null) }
+    }
+
+    /** Videos as they are named on YouTube. */
+    fun searchVideos(query: String): List<ClipPick.Found> {
+        if (!ready) return emptyList()
+        val handler = ServiceList.YouTube.searchQHFactory.fromQuery(query, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
+        return SearchInfo.getInfo(ServiceList.YouTube, handler).relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { s ->
+            val vid = Regex("[?&]v=([\\w-]{11})").find(s.url)?.groupValues?.get(1) ?: return@mapNotNull null
+            ClipPick.Found(vid, s.name, s.uploaderName.orEmpty(), s.duration.toInt().coerceAtLeast(0))
+        }
+    }
+
     /** Songs only (no clips, reactions or hour-long mixes), from YouTube Music's catalogue. */
     fun searchSongs(query: String): List<SearchResult> {
         if (!ready) return emptyList()

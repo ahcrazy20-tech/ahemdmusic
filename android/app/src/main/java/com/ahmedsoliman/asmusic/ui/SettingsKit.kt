@@ -253,7 +253,7 @@ private val settingsIndex = listOf(
     "Stop when swiped away" to "sound", "Volume levelling (ReplayGain)" to "sound", "Level volume across the library" to "sound",
     "Keep what I keep playing" to "downloads", "Auto-tag finished downloads" to "downloads", "Parallel streams per track" to "downloads",
     "Recently deleted" to "library", "What song is this?" to "library", "Clean up song names with AI" to "library", "Bluetooth headphones preset" to "sound", "Loudness boost" to "sound",
-    "Crossfade and gapless" to "sound", "Smart mix" to "sound", "Sleep timer" to "sound", "Spatial widener" to "sound",
+    "Crossfade and gapless" to "sound", "Smart mix" to "sound", "Sleep timer" to "sound", "Surround sound" to "sound", "Always skip the introduction" to "sound",
     "Language / اللغة" to "look", "Themes and colours" to "look", "Interface size, text size, density" to "look", "App icon" to "look",
     "Animated background" to "look", "Dark, light, AMOLED" to "look",
     "Wi-Fi only downloads" to "downloads", "Night downloads" to "downloads", "Battery saver" to "downloads",

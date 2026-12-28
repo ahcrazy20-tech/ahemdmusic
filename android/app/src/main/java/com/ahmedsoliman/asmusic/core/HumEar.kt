@@ -12,14 +12,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Fourier transform for any power of two. One thread at a time. */
-class Fft(val n: Int) {
+class Fft(val n: Int) : Turn {
     private val c = FloatArray(n / 2) { cos(2 * PI * it / n).toFloat() }
     private val s = FloatArray(n / 2) { -sin(2 * PI * it / n).toFloat() }
     private val swap = IntArray(n).also { r -> val bits = Integer.numberOfTrailingZeros(n); for (i in 0 until n) r[i] = Integer.reverse(i) ushr (32 - bits) }
     init { require(Integer.bitCount(n) == 1) }
 
     /** In place, forward and unscaled; exchange [re] and [im] for the way back. */
-    fun run(re: FloatArray, im: FloatArray) {
+    override fun run(re: FloatArray, im: FloatArray) {
         for (i in 0 until n) { val j = swap[i]; if (i < j) { val a = re[i]; re[i] = re[j]; re[j] = a; val b = im[i]; im[i] = im[j]; im[j] = b } }
         var len = 2
         while (len <= n) {

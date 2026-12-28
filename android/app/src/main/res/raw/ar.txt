@@ -542,7 +542,6 @@ Equalizer presets|أوضاع الإيكولايزر
 Bluetooth headphones preset|وضع سماعات البلوتوث
 Loudness boost|تعلية الصوت
 Crossfade and gapless|الدمج من غير فواصل
-Spatial widener|توسيع الصوت
 Themes and colours|الثيمات والألوان
 Interface size, text size, density|حجم الواجهة والخط
 App icon|أيقونة التطبيق
@@ -592,7 +591,6 @@ Car preset (your car's Bluetooth, set in Car mode)|وضع العربية (بلو
 Same as Bluetooth|زي البلوتوث
 Wired / USB-C headphones preset|وضع السماعات السلك / USB-C
 Loudness boost: +{} dB|تعلية الصوت: +{} ديسيبل
-Wider stereo on headphones|ستيريو أوسع في السماعات
 Themes|الثيمات
 Size & density|الحجم
 Accent colour|اللون الأساسي
@@ -1749,3 +1747,134 @@ Now pick the music for that voice|اختار بقى الموسيقى اللي ه
 I need at least two songs on this phone for a party|محتاج أغنيتين على الأقل على الموبايل عشان الحفلة
 I'm still busy with the last mix|لسه بخلص الميكس اللي فات
 Mixing {} songs into one party. It will be in your library in a few minutes|بخلط {} أغنية في حفلة واحدة. هتلاقيها في مكتبتك كمان كام دقيقة
+On headphones: the singer in front of you, the band around you|في السماعات: المطرب قدامك والفرقة حواليك
+Always skip the introduction|فوّت المقدمة دايمًا
+Starts where the singer comes in, for songs whose parts are known|يبدأ من أول ما المطرب يغني، للأغاني اللي محطاتها اتعرفت
+For songs whose parts are known|للأغاني اللي محطاتها اتعرفت
+Parts of the song|محطات الأغنية
+Jump to a verse, or skip the introduction|روح لكوبليه معين أو فوّت المقدمة
+Skip the introduction|فوّت المقدمة
+Next verse|الكوبليه اللي بعده
+Introduction|المقدمة
+Verse {}|كوبليه {}
+Applause|تصفيق
+Talking|كلام
+Ending|الختام
+This song goes on without a break, so there are no parts to choose from|الأغنية دي ماشية من غير وقفات، فمفيش محطات تختار منها
+Finding the parts of the song|بدور على محطات الأغنية
+Getting the listener (6 MB, once only)|بجيب أداة السمع (6 ميجا، مرة واحدة بس)
+Watch the clip|اتفرج على الكليب
+Clip|الكليب
+Here or in a small window over other apps|هنا أو في شباك صغير فوق البرامج التانية
+There is no clip for this song|مفيش كليب للأغنية دي
+Couldn't play the clip right now|الكليب مش راضي يشتغل دلوقتي
+Another clip|كليب تاني
+Back to the song|ارجع للأغنية
+Small window|شباك صغير
+Turn the picture|لف الصورة
+Instrument mixer|ميكسر الآلات
+Drums, bass, voice and the rest, each with its own volume|الطبلة والبيز والصوت والباقي، كل واحد بمستواه
+The singer, the drums, the bass and the rest of the band, each with its own volume.|المطرب والطبلة والبيز وباقي الفرقة، كل واحد تعلّيه وتوطّيه لوحده.
+The song is taken apart on this phone. It takes several minutes, once per song.|الأغنية بتتفك على موبايلك نفسه. بتاخد كذا دقيقة، مرة واحدة لكل أغنية.
+Take the band apart|فك الفرقة
+Drums|الطبلة والإيقاع
+Bass|البيز
+The rest of the band|باقي الفرقة
+Only this|ده بس
+The band around me|الفرقة حواليّا
+For headphones: the singer in front, the drums behind you|للسماعات: المطرب قدامك والطبلة وراك
+My mix|ميكسي
+Another song|أغنية تانية
+Getting the drum listener (22 MB, once only)|بجيب أداة سمع الطبلة (22 ميجا، مرة واحدة بس)
+Getting the bass listener (30 MB, once only)|بجيب أداة سمع البيز (30 ميجا، مرة واحدة بس)
+Taking the singer out first|بطلّع صوت المطرب الأول
+Taking the drums out|بطلّع الطبلة
+Taking the bass out|بطلّع البيز
+About {} min left|باقي حوالي {} دقيقة
+That didn't work with this song|مانفعش مع الأغنية دي
+Couldn't get what this needs. Check the internet and try again.|معرفتش أنزّل اللي محتاجه. شوف النت وجرّب تاني.
+Bring old recordings back|إحياء التسجيلات القديمة
+Takes out hiss and crackle, your file stays|بيشيل الوش والخشخشة، وملفك زي ما هو
+Takes the hiss and the crackle out of old recordings. Your file stays as it is.|بيشيل الوش والخشخشة من التسجيلات القديمة. ملفك الأصلي بيفضل زي ما هو.
+How strongly?|بقوة قد إيه؟
+Gently|خفيف
+Strongly|قوي
+Stronger takes more hiss away, but the music may sound a little duller.|كل ما تقوّيه يشيل وش أكتر، بس المزيكا ممكن تبقى مكتومة سنة.
+Clean it|نضّفها
+Switch while it plays and hear the difference:|بدّل وهي شغالة واسمع الفرق:
+Before|قبل
+After|بعد
+This recording was already clean, so there is little to hear|التسجيل ده كان نضيف أصلًا، فمش هتسمع فرق كبير
+Hiss lowered, and about {} crackles a minute mended|الوش قلّ، واتصلّح حوالي {} خشخشة في الدقيقة
+Hiss lowered; there were hardly any crackles|الوش قلّ، والخشخشة كانت شبه مش موجودة
+Learning what the hiss sounds like|بتعرف على شكل الوش
+Cleaning the recording|بنضّف التسجيل
+Cleaned|بعد التنضيف
+Chords and maqam|الأكوردات والمقام
+For whoever plays an instrument|للي بيعزف على آلة
+For whoever plays an instrument: the chords as the song goes, its maqam, and a key that suits you.|للي بيعزف: الأكوردات ماشية مع الأغنية، ومقامها، والطبقة اللي تناسبك.
+Tarab listens to the whole song once. It takes about a minute.|طرب بيسمع الأغنية كلها مرة. بتاخد حوالي دقيقة.
+Find the chords|هات الأكوردات
+Getting the chord listener (3 MB, once only)|بجيب أداة سمع الأكوردات (3 ميجا، مرة واحدة بس)
+Listening for the chords|بسمع الأكوردات
+Finding the maqam|بحدد المقام
+No chords could be heard in this song|مقدرتش أسمع أكوردات في الأغنية دي
+Play the song|شغّل الأغنية
+Simple chords|أكوردات سهلة
+Normal speed|السرعة العادية
+Slower|أبطأ
+Maqam {}, from {}|مقام {}، من {}
+Not sure; it may be {}|مش متأكد، ممكن يكون {}
+Heard from the singer's voice alone|متسمّع من صوت المطرب لوحده
+A guess from the whole sound. Take the singer out in the studio and look again for a better one.|تخمين من الصوت كله. طلّع صوت المطرب في الاستوديو وجرّب تاني عشان يبقى أدق.
+Listen again|اسمع تاني
+No maqam could be made out|معرفتش أحدد المقام
+In concert pitch: a tuned instrument fits|على الدوزان المظبوط: آلتك المدوزنة هتركب عليها
+The recording is {} cents high: tune your instrument up by that much|التسجيل عالي {} سنت: عَلّي دوزان آلتك بنفس القدر
+The recording is {} cents low: tune your instrument down by that much|التسجيل واطي {} سنت: وَطّي دوزان آلتك بنفس القدر
+Another key|طبقة تانية
+The song itself moves, and the chords with it|الأغنية نفسها بتتنقل والأكوردات معاها
+As recorded|زي التسجيل
+{} half steps up|أعلى {} نص تون
+{} half steps down|أوطى {} نص تون
+Easiest on a guitar|الأسهل على الجيتار
+The story of a singer|حكاية مطرب
+The story of|حكاية
+An episode about their life, with their songs in between|حلقة عن حياته وأغانيه بين الكلام
+An episode like on the radio: the life of a singer in a few minutes, with their songs from your phone in between. The facts come from Wikipedia.|حلقة زي بتاعة الراديو: حياة مطرب في كام دقيقة وأغانيه اللي عندك بين الكلام. المعلومات من ويكيبيديا.
+Make the episode|اعمل الحلقة
+Make it again|اعملها تاني
+Your episodes|حلقاتك
+Source: Wikipedia|المصدر: ويكيبيديا
+Pick a singer|اختار مطرب
+Reading about the singer|بقرا عن المطرب
+Writing the episode|بكتب الحلقة
+Recording the voice|بسجّل الكلام
+Putting the episode together|بركّب الحلقة
+There is no song by this singer on the phone|مفيش أغاني للمطرب ده على الموبايل
+Couldn't find a page about this singer|ملقتش صفحة عن المطرب ده
+Couldn't read the page about this singer. Check the internet and try again.|معرفتش أقرا صفحة المطرب ده. شوف النت وجرّب تاني.
+The page about this singer is too short for a story|الصفحة بتاعة المطرب ده قصيرة على حكاية
+This phone has no voice to read with. Install one in the phone's settings under Text-to-speech|الموبايل مفيهوش صوت يقرا بيه. نزّل واحد من إعدادات الموبايل، تحويل النص إلى كلام
+This phone has no voice for this language. Install one in the phone's settings under Text-to-speech|الموبايل مفيهوش صوت عربي. نزّله من إعدادات الموبايل، تحويل النص إلى كلام
+The phone's voice couldn't read the story|صوت الموبايل معرفش يقرا الحكاية
+The song follows my steps|الأغنية تمشي على خطوتي
+Walk or run with the phone on you; the speed follows and the voice stays the same|امشي أو اجري والموبايل معاك، السرعة بتمشي معاك والصوت زي ما هو
+Waiting for your steps…|مستني خطوتك…
+{} steps a minute|{} خطوة في الدقيقة
+{} steps a minute. This song is too far from your pace|{} خطوة في الدقيقة. الأغنية دي بعيدة عن سرعتك
+Play songs for my pace|شغّل أغاني على سرعتي
+No song on the phone fits this pace yet|لسه مفيش أغنية على الموبايل تناسب السرعة دي
+Here is the clip|الكليب أهو
+The clip can't be sent to the other device|الكليب ماينفعش يتبعت للجهاز التاني
+Here is the band, one by one|الفرقة أهي، واحد واحد
+Here you can clean it|من هنا تنضّفها
+Here are the chords|الأكوردات أهي
+Pick the song|اختار الأغنية
+Making the episode. It will be in your library in a few minutes|بعمل الحلقة. هتلاقيها في مكتبتك بعد كام دقيقة
+I'm listening to the song to find its parts. Ask me again in a moment|بسمع الأغنية عشان أعرف محطاتها. اسألني تاني كمان شوية
+There is no introduction to skip here|مفيش مقدمة تتفوّت هنا
+There is no other verse|مفيش كوبليه تاني
+Key: {}|الطبقة: {}
+This phone has no motion sensor|الموبايل ده مفيهوش حساس حركة
+Try again|جرّب تاني

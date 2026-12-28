@@ -20,7 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** Keeps the phone from stopping [Studio] and [Party] while they work with the screen off, and shows how far it is. */
+/** Keeps the phone from stopping [Studio], [Party] and [Bench] while they work with the screen off, and shows how far it is. */
 class StudioService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CrashLog.handler("studio service"))
@@ -37,7 +37,7 @@ class StudioService : Service() {
         }
         scope.launch {
             var shown = ""
-            combine(Studio.jobs, Party.work) { jobs, party -> jobs.firstOrNull()?.let { show(it) } ?: party?.let { show(it) } }.collect { j ->
+            combine(Studio.jobs, Party.work, Bench.jobs) { jobs, party, bench -> bench.firstOrNull()?.let { Shown(it.text, it.title, it.progress) } ?: jobs.firstOrNull()?.let { show(it) } ?: party?.let { show(it) } }.collect { j ->
                 if (j == null) { stopSelf(); return@collect }
                 // once per percent: a notification a few times a second is refused by the phone
                 val now = "${j.title}|${j.text}|${(j.progress * 100).toInt()}"
@@ -47,13 +47,13 @@ class StudioService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Studio.jobs.value.isEmpty() && Party.work.value == null) stopSelf()
+        if (Studio.jobs.value.isEmpty() && Party.work.value == null && Bench.jobs.value.isEmpty()) stopSelf()
         return START_NOT_STICKY
     }
 
     /** Android 15 gives this kind of work six hours a day; not stopping then would crash the app. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Studio.cancelAll(); Party.cancel()
+        Bench.cancelAll(); Studio.cancelAll(); Party.cancel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }

@@ -65,6 +65,53 @@ object AppControl {
                 AppNav.go.value = "mash:${s?.id.orEmpty()}"
                 Step("Now pick the music for that voice")
             }
+            "clip" -> {
+                val s = target(app, a) ?: p.current.value?.takeIf { a.song.isBlank() && a.refs.isEmpty() }
+                if (s == null) { if (a.song.isBlank()) Step("Which song?") else notOwned(app, a) }
+                else if (p.casting) Step("The clip can't be sent to the other device")
+                else { com.ahmedsoliman.asmusic.ClipActivity.open(app, s); Step("Here is the clip") }
+            }
+            // these too need the whole song on the phone; without one it is picked on the page
+            "mixer", "clean_recording", "chords" -> {
+                val s = target(app, a)
+                if (s == null && a.song.isNotBlank()) notOwned(app, a)
+                else if (s == null && now != null) Step("Download the song first, then I can do that")
+                else {
+                    val page = when (a.name) { "mixer" -> "mixer"; "clean_recording" -> "clean"; else -> "chords" }
+                    AppNav.go.value = if (s == null) page else "$page:${s.id}"
+                    Step(if (s == null) "Pick the song" else when (page) { "mixer" -> "Here is the band, one by one"; "clean" -> "Here you can clean it"; else -> "Here are the chords" })
+                }
+            }
+            "story" -> {
+                val who = a.artist.ifBlank { a.song }.ifBlank { p.current.value?.artist.orEmpty() }
+                val songs = if (who.isBlank()) emptyList() else withContext(Dispatchers.IO) { Story.songs(who) }
+                if (who.isBlank()) Step("Which singer?")
+                else if (songs.isEmpty()) Step("There is no song by this singer on the phone")
+                else {
+                    // under the name the library uses
+                    val name = songs.groupingBy { it.artist }.eachCount().maxByOrNull { it.value }!!.key
+                    Story.make(name); AppNav.go.value = "story:$name"
+                    Step("Making the episode. It will be in your library in a few minutes", undo = { Bench.cancel(Bench.Kind.STORY, name) })
+                }
+            }
+            "skip_intro", "next_part" -> {
+                val s = p.current.value; val parts = s?.takeIf { !it.id.startsWith("stream:") }?.let { withContext(Dispatchers.IO) { SongParts.of(it.id) } }
+                val at = p.position.value; val sec = (at / 1000).toInt()
+                val to = parts?.let { if (a.name == "skip_intro") SongMap.voiceAt(it) else SongMap.jump(it, sec, a.value != "back") }
+                when {
+                    s == null -> Step("Nothing playing")
+                    parts == null && !s.id.startsWith("stream:") -> { SongParts.find(s); Step("I'm listening to the song to find its parts. Ask me again in a moment") }
+                    parts == null -> Step("Download the song first, then I can do that")
+                    to == null || (a.name == "skip_intro" && to <= sec) -> Step(if (a.name == "skip_intro") "There is no introduction to skip here" else "There is no other verse")
+                    else -> { p.seekTo(to * 1000L); Step("Done", undo = { p.seekTo(at) }) }
+                }
+            }
+            "key" -> {
+                val was = p.key.value
+                p.setKey(when (a.value) { "up" -> was + 1; "down" -> was - 1; else -> (a.n ?: 0.0).toInt() })
+                Step("Key: ${p.key.value}", undo = { p.setKey(was) })
+            }
+            "steps" -> if (StepPace.set(a.on)) switch("The song follows my steps", a.on) { StepPace.set(!a.on) } else Step("This phone has no motion sensor")
             "party" -> {
                 val count = (a.n?.toInt() ?: 12).coerceIn(2, 25)
                 val songs = withContext(Dispatchers.IO) {
@@ -452,7 +499,7 @@ object AppControl {
         val volume = am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val on = listOf(
             "smart_mix" to s.smartMix.value, "gapless" to s.gapless.value, "same_volume" to s.replayGain.value, "night_sound" to s.nightSound.value,
-            "surround" to s.spatial.value, "wifi_only" to s.wifiOnly.value, "night_downloads" to s.nightOnly.value, "battery_saver" to s.saver.value,
+            "surround" to s.spatial.value, "skip_intro" to s.skipIntro.value, "wifi_only" to s.wifiOnly.value, "night_downloads" to s.nightOnly.value, "battery_saver" to s.saver.value,
             "moving_background" to s.animBg.value, "auto_tags" to s.autoTag.value, "skip_owned" to s.skipExisting.value, "auto_keep" to s.autoKeep.value,
             "resume_after_call" to s.resumeAfterCall.value, "stop_on_swipe" to s.stopOnSwipe.value, "cover_colors" to s.coverColors.value,
             "phone_colors" to s.dynamicColor.value, "dj_voice" to DjVoice.enabled
@@ -482,6 +529,7 @@ object AppControl {
             "night_sound" -> if (android.os.Build.VERSION.SDK_INT < 28) Step("Needs Android 9 or newer")
                 else flip("Night sound", s.nightSound.value) { s.setNightSound(it); p.applyAudioSettings() }
             "surround" -> flip("Surround sound", s.spatial.value) { s.setSpatial(it); p.applyAudioSettings() }
+            "skip_intro" -> flip("Always skip the introduction", s.skipIntro.value) { s.setSkipIntro(it) }
             "wifi_only" -> flip("Download on Wi-Fi only", s.wifiOnly.value) { s.setWifiOnly(it) }
             "night_downloads" -> flip("Download at night only", s.nightOnly.value) { s.setNightOnly(it) }
             "battery_saver" -> { val bg = s.animBg.value; flip("Battery saver", s.saver.value) { s.setSaver(it); if (!it && bg) s.setAnimBg(true) } }

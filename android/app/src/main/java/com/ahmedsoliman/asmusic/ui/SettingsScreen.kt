@@ -479,6 +479,11 @@ fun SettingsScreen(app: AsMusicApp) {
                 SettingText("Volume levelling (ReplayGain)", "Even out loud and quiet songs", Modifier.weight(1f))
                 Switch(checked = replayGain, onCheckedChange = { app.prefs.setReplayGain(it) })
             }
+            val skipIntro by app.prefs.skipIntro.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText("Always skip the introduction", "Starts where the singer comes in, for songs whose parts are known", Modifier.weight(1f))
+                Switch(checked = skipIntro, onCheckedChange = { app.prefs.setSkipIntro(it) })
+            }
             val smartMix by app.prefs.smartMix.collectAsState()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Smart mix", "Matches the overlap to each song's ending", Modifier.weight(1f))
@@ -557,7 +562,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SettingText("Spatial widener", "Wider stereo on headphones", Modifier.weight(1f))
+                SettingText("Surround sound", "On headphones: the singer in front of you, the band around you", Modifier.weight(1f))
                 Switch(
                     checked = spatial,
                     onCheckedChange = {

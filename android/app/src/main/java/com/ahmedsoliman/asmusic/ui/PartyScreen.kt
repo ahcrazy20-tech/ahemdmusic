@@ -158,7 +158,7 @@ internal fun StudioSearch(query: String, set: (String) -> Unit) = OutlinedTextFi
 )
 
 @Composable
-private fun PickRow(s: Song, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, tap: () -> Unit) =
+internal fun PickRow(s: Song, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, tap: () -> Unit) =
     Row(Modifier.fillMaxWidth().bounceClick(onClick = tap).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         SongArt(s, size = 44)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

@@ -216,6 +216,14 @@ object SongFacts {
         return null
     }
 
+    /** Everything the page of [b] says, for a story about the singer. Null without an answer. */
+    fun page(b: Bio): String? {
+        val lang = b.url.substringAfter("https://").substringBefore('.')
+        val pages = Net.getString("https://$lang.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=extracts&explaintext=1&titles=${Net.enc(b.title)}",
+            15000, headers = mapOf("User-Agent" to "Tarab/4.0 (Android music player)"))?.let { Net.parseObj(it) }?.optJSONObject("query")?.optJSONObject("pages") ?: return null
+        return pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }.firstOrNull()?.optString("extract")?.ifBlank { null }
+    }
+
     /** What Wikipedia says about anything, for the AI; Google's own web search isn't in the free plan. */
     fun wiki(topic: String): String {
         val l = if (ArabArtists.hasArabic(topic)) "ar" else "en"

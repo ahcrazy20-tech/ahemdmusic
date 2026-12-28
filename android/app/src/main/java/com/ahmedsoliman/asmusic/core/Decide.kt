@@ -42,6 +42,10 @@ object Decide {
         o("sleep_end", "Stop the music when this song ends", Act("sleep_end")); o("sleep_off", "Cancel the sleep timer", Act("sleep_off"))
         o("downloads_pause", "Pause the downloads", Act("downloads_pause")); o("downloads_resume", "Continue the downloads", Act("downloads_resume"))
         o("downloads_clear", "Clear finished downloads from the list", Act("downloads_clear"))
+        o("clip", "Watch the video clip of the song that plays", Act("clip")); o("mixer", "Change how loud the drums, the bass or the band are", Act("mixer"))
+        o("chords", "The chords or the maqam of this song, to play it on an instrument", Act("chords")); o("clean", "Clean the noise out of this old recording", Act("clean_recording"))
+        o("skip_intro_now", "Skip the introduction, go to where the singing starts", Act("skip_intro")); o("next_part", "Go to the next verse of this song", Act("next_part"))
+        o("steps_on", "The song should follow the pace of their walking or running", Act("steps"))
         o("bass", "More bass", Act("eq", value = "BASS")); o("vocal", "Make the singer's voice clearer", Act("eq", value = "VOCAL"))
         o("normal_sound", "Normal sound without effects", Act("eq", value = "FLAT"))
         o("dark", "Dark look", Act("theme", value = "dark")); o("light", "Light look", Act("theme", value = "light"))
@@ -49,7 +53,7 @@ object Decide {
         o("text_up", "Bigger letters", Act("text_size", value = "up")); o("text_down", "Smaller letters", Act("text_size", value = "down"))
         listOf(
             "crossfade" to "songs blend into each other", "smart_mix" to "smart mixing between songs", "gapless" to "no gap between songs",
-            "same_volume" to "all songs equally loud", "surround" to "surround sound", "wifi_only" to "download on Wi-Fi only",
+            "same_volume" to "all songs equally loud", "surround" to "surround sound", "skip_intro" to "always skip the introduction of songs", "wifi_only" to "download on Wi-Fi only",
             "night_downloads" to "download at night only", "battery_saver" to "save battery", "moving_background" to "moving background",
             "skip_owned" to "don't download songs they already have", "auto_keep" to "keep songs they replay by itself",
             "resume_after_call" to "continue the music after a phone call", "stop_on_swipe" to "stop the music when the app is swiped away",

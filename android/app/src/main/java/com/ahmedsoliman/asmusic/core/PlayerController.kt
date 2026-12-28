@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
-import android.media.audiofx.Virtualizer
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -27,7 +26,7 @@ import java.io.File
 /**
  * Port of the playback half of MusicManager.swift onto ExoPlayer:
  * queue, shuffle, repeat, speed, seek, EQ presets, loudness boost and the
- * "spatial" widener. Background playback + lock-screen controls come from
+ * surround ([Stage]). Background playback + lock-screen controls come from
  * PlaybackService, which shares this exact player instance.
  */
 @OptIn(UnstableApi::class)
@@ -39,7 +38,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
      * header once the URI is known, which plain DefaultHttpDataSource cannot do.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory = run {
+    internal val dataSourceFactory: androidx.media3.datasource.DataSource.Factory = run {
         val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20000)
@@ -78,7 +77,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             )
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun renderers(vocals: VocalRemover) = object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+    private fun renderers(vocals: VocalRemover, stage: StageProcessor) = object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
         // Karaoke: the vocal remover sits in the audio chain and passes audio
         // through untouched until it is switched on.
         override fun buildAudioSink(
@@ -89,12 +88,12 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(vocals))
+                .setAudioProcessors(arrayOf(vocals, stage))
                 .build()
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    val player: ExoPlayer = ExoPlayer.Builder(ctx, renderers(Karaoke.processor))
+    val player: ExoPlayer = ExoPlayer.Builder(ctx, renderers(Karaoke.processor, Stage.processor))
         .setMediaSourceFactory(
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cachedFactory)
         )
@@ -196,7 +195,6 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     private var equalizer: Equalizer? = null
     private var loudness: LoudnessEnhancer? = null
-    private var virtualizer: Virtualizer? = null
 
     /** Wakes the progress ticker early (play, app shown, screen on). */
     private val tickerPoke = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -245,6 +243,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 val song = mediaItem?.mediaId?.let { library.song(it) ?: streamSongs[it] }
                 if (_part.value != null && song?.id != partSong) partOff()
                 openListen(song)
+                if (_key.value != 0 && song?.id != _current.value?.id) { _key.value = 0; player.playbackParameters = androidx.media3.common.PlaybackParameters(_speed.value) }
                 _current.value = song
                 // Only after the new song is set: this used to run first, so the widget's
                 // worker could read the previous song and nothing redrew it until the next
@@ -264,6 +263,11 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     if (DjVoice.enabled && player.playWhenReady) {
                         val ai = aiForRadio
                         scope.launch(Dispatchers.IO) { DjVoice.introduce(s, ai) }
+                    }
+                    if (prefs.skipIntro.value && !casting && !s.id.startsWith("stream:") && !mixHandover) scope.launch {
+                        val at = withContext(Dispatchers.IO) { SongParts.of(s.id)?.let { SongMap.voiceAt(it) } } ?: return@launch
+                        // opened in the middle, or moved by hand in the meantime: leave it
+                        if (_current.value?.id == s.id && !mixing && player.currentPosition < 3000) seekTo(at * 1000L)
                     }
                 }
             }
@@ -300,6 +304,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     if (_streaming.value) streamFails = 0
                     _duration.value = player.duration.coerceAtLeast(0L)
                     attachEffects()
+                    _current.value?.let { if (!_streaming.value && player.playWhenReady) SongParts.playing(it, _duration.value) }
                 }
             }
         })
@@ -396,7 +401,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     private var blendedIn: String? = null
 
     private fun canMix(): Boolean = !casting && _sleepLeft.value == 0 && _part.value == null &&
-        _repeat.value != RepeatMode.ONE && _speed.value == 1f &&
+        _repeat.value != RepeatMode.ONE && _speed.value == 1f && _key.value == 0 &&
         (if (_streaming.value) nextOnline() != null else player.hasNextMediaItem()) &&
         (prefs.smartMix.value || prefs.crossfade.value > 0)
 
@@ -441,7 +446,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private suspend fun runMix(song: Song, m: MixPlan.Mix) {
-        val t = tail ?: ExoPlayer.Builder(ctx, renderers(Karaoke.tailProcessor))
+        val t = tail ?: ExoPlayer.Builder(ctx, renderers(Karaoke.tailProcessor, Stage.tailProcessor))
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cachedFactory))
             .build().also { tail = it }
         val online = _streaming.value
@@ -1530,6 +1535,17 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (casting) cast?.setSpeed(to)
     }
 
+    private val _key = MutableStateFlow(0)
+    /** Semitones the song is moved up or down, for somebody who plays or sings along. Back to 0 with the next song. */
+    val key: StateFlow<Int> = _key
+
+    fun setKey(semitones: Int) {
+        val to = semitones.coerceIn(-6, 6)
+        _key.value = to
+        if (mixing) endMix()
+        player.playbackParameters = androidx.media3.common.PlaybackParameters(_speed.value, Math.pow(2.0, to / 12.0).toFloat())
+    }
+
     /** Jump straight to a position in the current (local) queue. */
     fun jumpTo(index: Int) {
         if (index !in _queue.value.indices) return
@@ -1736,8 +1752,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (effectsSession != sessionId) {
             runCatching { equalizer?.release() }
             runCatching { loudness?.release() }
-            runCatching { virtualizer?.release() }
-            equalizer = null; loudness = null; virtualizer = null
+            equalizer = null; loudness = null
             runCatching { night?.release() }
             night = null
             effectsSession = sessionId
@@ -1761,9 +1776,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             loudness?.enabled = prefs.loudness.value > 0
         }
         runCatching {
-            if (virtualizer == null) virtualizer = Virtualizer(0, sessionId)
-            virtualizer?.enabled = prefs.spatial.value
-            if (prefs.spatial.value) virtualizer?.setStrength(800)
+            // from the phone's own speaker the trick for headphones only sounds hollow
+            Stage.set(prefs.spatial.value && MixDeck.headphones(ctx))
         }
         if (android.os.Build.VERSION.SDK_INT >= 28) runCatching {
             if (prefs.nightSound.value && night == null) night = nightEffect(sessionId)
@@ -1789,7 +1803,6 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     fun release() {
         runCatching { equalizer?.release() }
         runCatching { loudness?.release() }
-        runCatching { virtualizer?.release() }
         runCatching { night?.release() }
         endMix()
         runCatching { tail?.release() }

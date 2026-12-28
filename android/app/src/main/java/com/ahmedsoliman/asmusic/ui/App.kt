@@ -353,6 +353,10 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
             to == "hum" -> StudioStore.open.value = StudioPage.Hum
             to == "party" -> StudioStore.open.value = StudioPage.Party
             to.startsWith("mash:") -> StudioStore.open.value = StudioPage.Mash(app.library.song(to.removePrefix("mash:")))
+            to.startsWith("mixer") -> StudioStore.open.value = StudioPage.Mixer(app.library.song(to.substringAfter(':', "")))
+            to.startsWith("clean") -> StudioStore.open.value = StudioPage.Clean(app.library.song(to.substringAfter(':', "")))
+            to.startsWith("chords") -> StudioStore.open.value = StudioPage.Players(app.library.song(to.substringAfter(':', "")))
+            to.startsWith("story") -> StudioStore.open.value = StudioPage.Tale(to.substringAfter(':', "").ifEmpty { null })
             to == "guess" -> StudioStore.open.value = StudioPage.Guess
             else -> {
                 val at = mapOf("home" to TAB_HOME, "library" to 0, "discover" to 1, "playlists" to 2, "downloads" to 3, "browser" to 4)[to]
