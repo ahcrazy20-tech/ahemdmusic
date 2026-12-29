@@ -3,6 +3,9 @@
 package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -83,7 +86,17 @@ internal fun rememberArtAccent(song: Song): Color {
                 val bmp = com.ahmedsoliman.asmusic.core.Artwork.cached(song.id)
                     ?: com.ahmedsoliman.asmusic.core.Artwork.load(song.id)
                     ?: return@runCatching null
-                coverAccent(android.graphics.Bitmap.createScaledBitmap(bmp, 1, 1, true).getPixel(0, 0))
+                // Weight colourful regions without allocating another bitmap.
+                var red = 0; var green = 0; var blue = 0; var weight = 0
+                for (y in 0..6) for (x in 0..6) {
+                    val pixel = bmp.getPixel((2 * x + 1) * bmp.width / 14, (2 * y + 1) * bmp.height / 14)
+                    val r = android.graphics.Color.red(pixel)
+                    val g = android.graphics.Color.green(pixel)
+                    val b = android.graphics.Color.blue(pixel)
+                    val w = 1 + (maxOf(r, g, b) - minOf(r, g, b)) / 16
+                    red += r * w; green += g * w; blue += b * w; weight += w
+                }
+                coverAccent(android.graphics.Color.rgb(red / weight, green / weight, blue / weight))
             }.getOrNull()
         }
         if (c != null) color = c
@@ -154,6 +167,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
         // accent glow from the top
         Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent), center = center.copy(y = size.height * 0.28f), radius = size.width))
+            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent, Color.Black.copy(alpha = 0.68f))))
         })
 
         Column(
@@ -228,6 +242,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                                 }
                                 .shadow(40.dp, RoundedCornerShape(30.dp), ambientColor = accent, spotColor = accent)
                                 .clip(RoundedCornerShape(30.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(30.dp))
                                 .pointerInput(s.id) {
                                     var dx = 0f; var dy = 0f
                                     detectDragGestures(
@@ -272,7 +287,9 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                                     )
                                 }
                         ) {
-                            SongArt(song = s, size = side.value.toInt(), rounded = 30)
+                            androidx.compose.animation.Crossfade(targetState = s, animationSpec = tween(300), label = "albumChange") { track ->
+                                SongArt(song = track, size = side.value.toInt().coerceAtLeast(1), rounded = 30)
+                            }
                             if (jump != 0) RawText(
                                 if (jump > 0) "+10" else "−10",
                                 color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black,
@@ -378,7 +395,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                     modifier = Modifier.clip(CircleShape)
                         .background(if (shuffle) accent.copy(alpha = 0.28f) else Color.Transparent)
                 ) {
-                    Icon(AsIcons.Shuffle, "Shuffle", tint = if (shuffle) accent else Color.White.copy(alpha = 0.4f))
+                    Icon(AsIcons.Shuffle, "Shuffle", tint = if (shuffle) accent else Color.White.copy(alpha = 0.68f))
                 }
                 Box(Modifier.size(56.dp).clip(CircleShape).bounceClick { app.player.previous() }, contentAlignment = Alignment.Center) {
                     Icon(AsIcons.Prev, "Previous", tint = Color.White, modifier = Modifier.size(36.dp))
@@ -421,7 +438,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
 
             // ---- actions
             Row(
-                Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -526,7 +543,7 @@ private fun WalkCard(app: AsMusicApp) {
 @Composable
 private fun PillAction(icon: androidx.compose.ui.graphics.vector.ImageVector?, label: String, on: Boolean, accent: Color = Color.White, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).bounceClick(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) accent.copy(alpha = 0.19f) else Color.Transparent).bounceClick(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (icon != null) Icon(icon, null, tint = if (on) accent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))

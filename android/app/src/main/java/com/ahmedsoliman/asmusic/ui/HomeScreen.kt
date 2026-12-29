@@ -1,6 +1,13 @@
 package com.ahmedsoliman.asmusic.ui
 
+import com.ahmedsoliman.asmusic.core.formatTime
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,6 +122,10 @@ fun HomeScreen(app: AsMusicApp, go: (Int) -> Unit) {
                 IconButton(onClick = { go(TAB_SETTINGS) }) { Icon(AsIcons.Settings, contentDescription = "Settings") }
             }
         }
+        val featured = current ?: recent.firstOrNull()
+        if (featured != null) item(key = "resume") {
+            ResumeCard(app, featured, playing = current != null)
+        }
         item(key = "listen") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -124,17 +135,17 @@ fun HomeScreen(app: AsMusicApp, go: (Int) -> Unit) {
             }
         }
         item(key = "offline") { OfflineNote() }
-        if (songs.isEmpty() && recent.isEmpty()) item(key = "empty") {
+        if (songs.isEmpty() && featured == null) item(key = "empty") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 FancyEmpty(AsIcons.LibraryMusic, "Your mix starts here", "Tarab learns from every song you play")
                 GradientButton("Search for your first song", icon = AsIcons.Search) { go(TAB_DISCOVER) }
             }
         }
         if (recent.isNotEmpty()) {
-            item(key = "resume") { ResumeCard(app, current ?: recent.first(), playing = current != null) }
-            if (recent.size > 2) item(key = "recent") {
+            val others = recent.filterNot { it.id == featured?.id }.take(6)
+            if (others.isNotEmpty()) item(key = "recent") {
                 HomeTitle("Jump back in", "")
-                RecentGrid(recent.drop(1).take(6), current?.id) { app.player.playSong(it, songs) }
+                RecentGrid(others, current?.id) { app.player.playSong(it, songs) }
             }
         }
         if (mix.isNotEmpty()) item(key = "mix") {
@@ -235,24 +246,53 @@ private fun PlayAll(onClick: () -> Unit) = IconButton(onClick = onClick) {
 @Composable
 private fun ResumeCard(app: AsMusicApp, s: Song, playing: Boolean) {
     val isPlaying by app.player.isPlaying.collectAsState()
-    if (isPlaying) return   // the mini player already shows it
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).glass().padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SongArt(song = s, size = 64, rounded = 16)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text("Continue where you left off", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            RawText(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            RawText(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+    val accent by animateColorAsState(rememberArtAccent(s), tween(550), label = "homeAccent")
+    val ink = Color(0xFF10121B)
+    val tint = lerp(accent, Color.White, 0.52f)
+    val shape = RoundedCornerShape(26.dp)
+    val active = playing && isPlaying
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+        .clip(shape).background(Brush.linearGradient(listOf(lerp(ink, accent, 0.38f), ink)))
+        .border(1.dp, tint.copy(alpha = 0.23f), shape)
+        .bounceClick {
+            if (playing) app.player.toggle() else app.player.playSong(s, app.library.songs.value)
+        }.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.animation.Crossfade(targetState = s, animationSpec = tween(320), label = "homeCover") { track ->
+                SongArt(song = track, size = 84, rounded = 18)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(if (active) "Now playing" else "Continue where you left off",
+                    style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                RawText(s.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                RawText(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            Box(Modifier.size(48.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+                Icon(if (active) AsIcons.Pause else AsIcons.Play, if (active) "Pause" else "Resume",
+                    tint = ink, modifier = Modifier.size(26.dp))
+            }
         }
-        Box(
-            Modifier.size(46.dp).clip(CircleShape).background(brandBrush()).bounceClick {
-                // a restored session keeps its queue and position: carry on with that
-                if (playing) app.player.toggle() else app.player.playSong(s, app.library.songs.value)
-            },
-            contentAlignment = Alignment.Center
-        ) { Icon(AsIcons.Play, contentDescription = "Resume", tint = Color.White, modifier = Modifier.size(24.dp)) }
+        if (playing) HomeProgress(app, tint)
+    }
+}
+
+@Composable
+private fun HomeProgress(app: AsMusicApp, tint: Color) {
+    val duration by app.player.duration.collectAsState()
+    if (duration <= 0L) return
+    val position by app.player.position.collectAsState()
+    Ltr {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((position.toFloat() / duration).coerceIn(0f, 1f)).background(tint))
+            }
+            Text(formatTime(position.coerceIn(0L, duration)) + " / " + formatTime(duration),
+                color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(start = 12.dp))
+        }
     }
 }
 
