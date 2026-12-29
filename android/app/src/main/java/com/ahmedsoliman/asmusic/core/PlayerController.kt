@@ -138,6 +138,40 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     /** Volume the current track should play at once ReplayGain is applied. */
     private var trackVolume = 1f
+    private var soundProfile: SoundSense.Sound? = null
+    private var profileJob: kotlinx.coroutines.Job? = null
+
+    fun refreshTrackSound() {
+        profileJob?.cancel()
+        val song = _current.value
+        val hadAdaptive = soundProfile != null
+        soundProfile = null
+        if (hadAdaptive) attachEffects()
+        if (song == null || song.path.isBlank() || (!prefs.replayGain.value && !prefs.adaptiveEq.value)) {
+            trackVolume = 1f
+            applyVolumeCurve()
+            return
+        }
+        profileJob = scope.launch {
+            val (gain, sound) = withContext(Dispatchers.IO) {
+                val g = if (prefs.replayGain.value) runCatching { ReplayGain.volumeFor(song) }.getOrDefault(1f) else 1f
+                val sound = if (prefs.adaptiveEq.value) runCatching { SongSense.of(song.id) }.getOrNull() else null
+                g to sound
+            }
+            if (_current.value?.id != song.id) return@launch
+            soundProfile = sound
+            if (sound != null) attachEffects()
+            val start = trackVolume
+            val target = gain.coerceIn(0f, 1f)
+            if (start == target) { applyVolumeCurve(); return@launch }
+            for (step in 1..8) {
+                if (_current.value?.id != song.id) return@launch
+                trackVolume = start + (target - start) * step / 8f
+                applyVolumeCurve()
+                delay(20L)
+            }
+        }
+    }
 
     /** Lowered while the DJ voice talks over the start of a song. */
     @Volatile private var duck = 1f
@@ -267,11 +301,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     if (casting && !s.id.startsWith("stream:")) library.notePlayed(s)
                     // Reading ID3 ReplayGain tags opens the file and scans up to 512 KB —
                     // never on the UI thread. Volume snaps in when it is ready.
-                    trackVolume = 1f
-                    if (prefs.replayGain.value) scope.launch {
-                        val v = withContext(Dispatchers.IO) { ReplayGain.volumeFor(s) }
-                        if (_current.value?.id == s.id) trackVolume = v
-                    }
+                    refreshTrackSound()
                     com.ahmedsoliman.asmusic.core.Artwork.ensure(s)
                     if (DjVoice.enabled && player.playWhenReady) {
                         val ai = aiForRadio
@@ -431,7 +461,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val dur = player.duration
         if (dur <= 0 || !canMix()) { if (!mixing) { mixJob?.cancel(); mixPlan = null; mixPlanKey = "" }; return }
         val smart = prefs.smartMix.value
-        val key = "${song.id}|$dur|$smart|${prefs.crossfade.value}"
+        val incoming = if (smart && !_streaming.value) _queue.value.getOrNull(player.nextMediaItemIndex)?.id else null
+        val key = "${song.id}|$dur|$smart|${prefs.crossfade.value}|$incoming"
         if (key != mixPlanKey) {
             mixPlanKey = key
             val fallback = MixPlan.fixed(dur, (prefs.crossfade.value.takeIf { it > 0 } ?: 5) * 1000L)
@@ -440,8 +471,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 val shift = AudioEdit.get(song.id)?.startMs ?: 0L      // trimmed songs start later in the file
                 val from = (dur - 30_000L).coerceAtLeast(0L)
                 val lv = withContext(Dispatchers.IO) { AudioEdit.levels(song.path, from + shift, dur + shift) }
-                val bpm = withContext(Dispatchers.IO) { SongSense.of(song.id)?.bpm?.toInt() ?: 0 }
-                val best = (lv?.let { MixPlan.smart(it, from, dur) } ?: fallback)?.let { MixPlan.onBeat(it, bpm) }
+                val (bpm, nextBpm) = withContext(Dispatchers.IO) {
+                    (SongSense.of(song.id)?.bpm ?: 0) to (incoming?.let { SongSense.of(it)?.bpm } ?: 0)
+                }
+                val best = (lv?.let { MixPlan.smart(it, from, dur) } ?: fallback)?.let { MixPlan.pair(it, bpm, nextBpm) }
                 if (mixPlanKey == key && best != null) { mixPlan = best; pokeTicker() }
             }
         }
@@ -1285,7 +1318,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             player.seekTo(idx, if (e?.trimmed == true) 0L else pos)
         }
         ReplayGain.forget()
-        if (_current.value?.id == song.id && prefs.replayGain.value) trackVolume = ReplayGain.volumeFor(song)
+        if (_current.value?.id == song.id) refreshTrackSound()
     }
 
     /** Puts a song right after the one playing (the old "Play next" added it at the end). */
@@ -1767,7 +1800,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             if (equalizer == null) equalizer = Equalizer(0, sessionId).apply { enabled = true }
             val eq = equalizer ?: return@runCatching
             val bands = eq.numberOfBands.toInt()
-            val gains = prefs.eq.value.gains
+            val gains = if (prefs.adaptiveEq.value) OutputEq.adapt(prefs.eq.value.gains, soundProfile?.bright, soundProfile?.energy) else prefs.eq.value.gains
             val range = eq.bandLevelRange
             for (b in 0 until bands) {
                 val src = if (bands == 1) 0 else b * (gains.size - 1) / (bands - 1)
@@ -1783,6 +1816,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         }
         runCatching {
             // from the phone's own speaker the trick for headphones only sounds hollow
+            Stage.depth = prefs.spatialDepth.value / 100f
             Stage.set(prefs.spatial.value && MixDeck.headphones(ctx))
         }
         if (android.os.Build.VERSION.SDK_INT >= 28) runCatching {

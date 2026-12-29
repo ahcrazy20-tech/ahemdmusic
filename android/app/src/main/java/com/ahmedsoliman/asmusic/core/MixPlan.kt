@@ -9,6 +9,16 @@ package com.ahmedsoliman.asmusic.core
  */
 object MixPlan {
     // Round overlap to whole beats while keeping its analysed endpoint.
+    fun pair(mix: Mix, bpm: Int, incoming: Int): Mix {
+        if (incoming !in 60..200 || bpm !in 60..200 || mix.fadeMs < 1500L) return onBeat(mix, bpm)
+        val ratio = maxOf(bpm, incoming).toDouble() / minOf(bpm, incoming)
+        val adjusted = if (ratio > 1.18 && ratio < 1.85 || ratio > 2.15) {
+            val short = minOf(mix.fadeMs, 2200L)
+            Mix(mix.startMs + mix.fadeMs - short, short)
+        } else mix
+        return onBeat(adjusted, bpm)
+    }
+
     fun onBeat(mix: Mix, bpm: Int): Mix {
         if (bpm !in 60..200 || mix.fadeMs < 1500L) return mix
         val beats = (mix.fadeMs * bpm + 30000L) / 60000L

@@ -89,6 +89,17 @@ class Prefs(ctx: Context) {
     val animBg: StateFlow<Boolean> = _animBg
     fun setAnimBg(v: Boolean) { _animBg.value = v; p.edit().putBoolean("anim_bg", v).apply() }
 
+    val adaptiveEq = MutableStateFlow(p.getBoolean("adaptive_eq", false))
+    fun setAdaptiveEq(on: Boolean) { adaptiveEq.value = on; p.edit().putBoolean("adaptive_eq", on).apply() }
+    val spatialDepth = MutableStateFlow(p.getInt("spatial_depth", 100).coerceIn(0,100))
+    fun setSpatialDepth(percent: Int) {
+        spatialDepth.value = percent.coerceIn(0,100)
+        p.edit().putInt("spatial_depth", spatialDepth.value).apply()
+    }
+    fun devicePreset(address: String) = p.getString("output_eq_$address", "").orEmpty()
+    fun saveDevicePreset(address: String, preset: String) {
+        p.edit().putString("output_eq_$address", preset).apply()
+    }
     private val _btEq = MutableStateFlow(p.getString("bt_eq", "") ?: "")
     /** Preset applied automatically while Bluetooth headphones are connected ("" = off). */
     val btEq: StateFlow<String> = _btEq

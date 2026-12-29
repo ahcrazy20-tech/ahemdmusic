@@ -8,6 +8,19 @@ package com.ahmedsoliman.asmusic.core
  */
 object OutputEq {
 
+    // Subtractive only: keep headroom and leave the user's preset intact.
+    fun adapt(bands: List<Int>, brightness: Float?, energy: Float?): List<Int> {
+        if (brightness == null || energy == null || bands.size < 5) return bands
+        return bands.mapIndexed { index, gain ->
+            when {
+                index >= bands.size - 3 && brightness > 0.70f -> gain - 2
+                index < 3 && brightness < 0.25f -> gain - 1
+                index < 2 && energy > 0.82f -> gain - 1
+                else -> gain
+            }
+        }
+    }
+
     enum class Output { CAR, BLUETOOTH, WIRED, SPEAKER }
 
     fun output(car: Boolean, bluetooth: Boolean, wired: Boolean): Output = when {

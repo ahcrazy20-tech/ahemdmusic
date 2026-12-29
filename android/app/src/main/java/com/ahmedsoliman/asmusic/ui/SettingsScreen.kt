@@ -493,7 +493,7 @@ fun SettingsScreen(app: AsMusicApp) {
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SettingText("Volume levelling (ReplayGain)", "Even out loud and quiet songs", Modifier.weight(1f))
-                Switch(checked = replayGain, onCheckedChange = { app.prefs.setReplayGain(it) })
+                Switch(checked = replayGain, onCheckedChange = { app.prefs.setReplayGain(it); app.player.refreshTrackSound() })
             }
             val skipIntro by app.prefs.skipIntro.collectAsState()
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -586,6 +586,44 @@ fun SettingsScreen(app: AsMusicApp) {
                         app.player.applyAudioSettings()
                     }
                 )
+            }
+        }
+        val audioAr = com.ahmedsoliman.asmusic.core.Tr.arabic
+        SectionHeader("Audio Pro")
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val adaptive by app.prefs.adaptiveEq.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingText(if (audioAr) "معادل صوت متكيّف" else "Adaptive EQ",
+                    if (audioAr) "يخفف الترددات الحادة أو الجهير للأغاني المحللة فقط، مع الاحتفاظ بإعدادك الأصلي." else "Gently attenuate highs or bass on analysed songs while preserving your preset.", Modifier.weight(1f))
+                Switch(checked = adaptive, onCheckedChange = {
+                    app.prefs.setAdaptiveEq(it); app.player.refreshTrackSound()
+                })
+            }
+            if (spatial) {
+                val depth by app.prefs.spatialDepth.collectAsState()
+                Text(if (audioAr) "عمق الصوت المحيطي" else "Headphone surround depth")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(25, 50, 75, 100).forEach { amount ->
+                        FilterChip(selected = depth == amount, onClick = {
+                            app.prefs.setSpatialDepth(amount); app.player.applyAudioSettings()
+                        }, label = { Text("$amount%") })
+                    }
+                }
+            }
+            val device by app.personalOutput.collectAsState()
+            device?.let { (address, name) ->
+                var selectedDeviceEq by remember(address) { mutableStateOf(app.prefs.devicePreset(address)) }
+                Text(if (audioAr) "إعداد خاص بسماعة $name" else "Preset for $name")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = selectedDeviceEq.isEmpty(), onClick = {
+                        app.prefs.saveDevicePreset(address, ""); selectedDeviceEq = ""; app.refreshOutputEq()
+                    }, label = { Text(if (audioAr) "الإعداد العام" else "Default") })
+                    EqPreset.entries.forEach { preset ->
+                        FilterChip(selected = selectedDeviceEq == preset.name, onClick = {
+                            app.prefs.saveDevicePreset(address, preset.name); selectedDeviceEq = preset.name; app.refreshOutputEq()
+                        }, label = { Text(preset.label) })
+                    }
+                }
             }
         }
         SectionHeader("Sound engine")
