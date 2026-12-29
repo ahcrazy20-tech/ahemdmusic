@@ -168,16 +168,22 @@ fun LibraryScreen(app: AsMusicApp, openPlayer: () -> Unit) {
                         }
                     }
                 )
+                if (query.isNotEmpty()) IconButton(
+                    modifier = Modifier.size(36.dp),
+                    onClick = { query = ""; smartResult = null; smartNote = "" }
+                ) { Icon(AsIcons.Close, contentDescription = if (com.ahmedsoliman.asmusic.core.Tr.arabic) "مسح البحث" else "Clear search", modifier = Modifier.size(18.dp)) }
                 IconButton(
                     enabled = !smartBusy && query.isNotBlank(),
                     modifier = Modifier.size(36.dp),
                     onClick = {
+                        val requested = query
                         smartBusy = true; smartNote = "Thinking…"
                         scope.launch {
                             val hits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                com.ahmedsoliman.asmusic.core.AiBrain.findInLibrary(query, app.library, app.ai)
+                                com.ahmedsoliman.asmusic.core.AiBrain.findInLibrary(requested, app.library, app.ai)
                             }
                             smartBusy = false
+                            if (query != requested) return@launch
                             smartResult = hits.ifEmpty { null }
                             smartNote = if (hits.isEmpty()) "Nothing matched that description"
                             else "${hits.size} matches · tap ✕ to clear"

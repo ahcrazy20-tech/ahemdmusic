@@ -267,23 +267,42 @@ private val settingsIndex = listOf(
 )
 
 @Composable
-fun SettingsSearch(onOpen: (String) -> Unit) {
-    var q by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+fun SettingsSearch(q: String, change: (String) -> Unit, onOpen: (String) -> Unit) {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val ar = com.ahmedsoliman.asmusic.core.Tr.arabic
     androidx.compose.material3.OutlinedTextField(
-        value = q, onValueChange = { q = it }, singleLine = true,
+        value = q, onValueChange = change, singleLine = true,
+        leadingIcon = { Icon(AsIcons.Search, contentDescription = null) },
+        trailingIcon = {
+            if (q.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { change(""); focus.clearFocus() }) {
+                Icon(AsIcons.Close, contentDescription = if (ar) "مسح البحث" else "Clear search")
+            }
+        },
         placeholder = { Text("Search settings") },
         shape = RoundedCornerShape(28.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
     )
-    if (q.isNotBlank()) {
-        val hits = settingsIndex.filter { (name, page) ->
-            // either language finds it
-            val title = settingsPageTitles[page] ?: ""
-            listOf(name, title, com.ahmedsoliman.asmusic.core.tr(name), com.ahmedsoliman.asmusic.core.tr(title)).any { it.contains(q.trim(), ignoreCase = true) }
-        }
-        if (hits.isEmpty()) Text("No setting called that", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
-        hits.forEach { (name, page) ->
-            ActionRow("$name  ·  ${settingsPageTitles[page]}") { q = ""; onOpen(page) }
+    if (q.isBlank()) return
+    val hits = remember(q, ar) {
+        settingsIndex.filter { (name, page) ->
+            val title = settingsPageTitles[page].orEmpty()
+            com.ahmedsoliman.asmusic.core.UiRules.matches(q, name, title,
+                com.ahmedsoliman.asmusic.core.tr(name), com.ahmedsoliman.asmusic.core.tr(title))
+        }.groupBy { it.second }
+    }
+    if (hits.isEmpty()) Text("No setting called that", modifier = Modifier.padding(20.dp))
+    hits.forEach { (page, matches) ->
+        SettingsCard(null) {
+            Row(Modifier.fillMaxWidth().clickable { focus.clearFocus(); onOpen(page) }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(settingsPageTitles[page].orEmpty(), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(matches.joinToString("  ·  ") { com.ahmedsoliman.asmusic.core.tr(it.first) },
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Chevron()
+            }
         }
     }
 }

@@ -327,29 +327,34 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
 
             // ---- seek (left to right in every language, like the clock under it)
             Ltr {
-            var dragging by remember { mutableStateOf(false) }
-            var dragValue by remember { mutableStateOf(0f) }
+            var dragging by remember(s.id, duration) { mutableStateOf(false) }
+            var dragValue by remember(s.id, duration) { mutableStateOf(0f) }
+            val preview = com.ahmedsoliman.asmusic.core.UiRules.preview(position, duration, if (dragging) dragValue else null)
             val total = if (duration > 0) duration.toFloat() else 1f
             val part by app.player.part.collectAsState()
             SeekBar(
                 marks = remember(parts, total) { parts.orEmpty().drop(1).map { (it.from * 1000f / total).coerceIn(0f, 1f) } },
                 part = part?.let { (it.start / total).coerceIn(0f, 1f)..((if (it.end > 0) it.end else position).coerceAtLeast(it.start) / total).coerceIn(0f, 1f) },
-                progress = if (dragging) dragValue / total else (position.toFloat() / total).coerceIn(0f, 1f),
+                progress = if (duration > 0) preview / total else 0f,
                 accent = accent,
                 accent2 = accent2,
-                onDrag = { f -> dragging = true; dragValue = f * total },
+                onDrag = { f -> dragging = duration > 0; dragValue = f * total },
                 onDone = { f ->
-                    app.player.seekTo((f * total).toLong()); dragging = false
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    dragging = false
+                    if (duration > 0) {
+                        app.player.seekTo((f.coerceIn(0f, 1f) * total).toLong())
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    }
                 },
                 modifier = Modifier.padding(top = 4.dp)
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(if (dragging) dragValue.toLong() else position), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
-                Text("-" + formatTime((duration - position).coerceAtLeast(0)), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+                Text(formatTime(preview), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                if (dragging && duration > 0) Text("${(preview * 100 / duration)}%", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (duration > 0) "−" + formatTime(duration - preview) else "—", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
             }
 
-            if (part == null && !parts.isNullOrEmpty()) PartsLine(app, parts, (position / 1000).toInt()) { showParts = true }
+            if (part == null && !parts.isNullOrEmpty()) PartsLine(app, parts, (preview / 1000).toInt()) { showParts = true }
 
             part?.let { p ->
                 Row(
