@@ -142,23 +142,26 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Lowered while the DJ voice talks over the start of a song. */
     @Volatile private var duck = 1f
 
-    private fun baseVolume() = (if (prefs.replayGain.value) trackVolume else 1f) * duck
+    private var fadeSeconds: Int? = null
+    private fun baseVolume() = PlaybackRules.timedGain(
+        (if (prefs.replayGain.value) trackVolume else 1f) * duck, fadeSeconds
+    )
 
     /** Fade/crossfade + ReplayGain, driven from the position ticker. */
     private fun applyVolumeCurve() {
-        if (mixing) return                       // the blend moves both volumes itself
+        if (mixing || casting) return            // the blend moves both volumes itself
         val fade = prefs.crossfade.value
         val base = baseVolume()
         // songs overlap (see "blend" below); an online song only does when the next one's
         // link is ready in time, otherwise it still fades out and in
         if (fade <= 0 || !_streaming.value) {
-            if (_sleepLeft.value == 0) player.volume = base
+            player.volume = base
             return
         }
         // a song that came in through a blend has had its fade-in already
         if (_current.value?.id == blendedIn && player.currentPosition < player.duration / 2) { player.volume = base; return }
         val factor = PlaybackRules.fadeFactor(player.currentPosition, player.duration, fade * 1000L)
-        if (_sleepLeft.value == 0) player.volume = base * factor
+        player.volume = base * factor
     }
 
     /** Minutes left on the sleep timer, 0 = off. */
@@ -172,7 +175,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Sleep timer with a 20-second fade-out so it never cuts a song dead. */
     fun startSleepTimer(minutes: Int) {
         sleepJob?.cancel()
-        if (minutes <= 0) { _sleepLeft.value = 0; if (!casting) player.volume = 1f; return }
+        fadeSeconds = null
+        applyVolumeCurve()
+        if (minutes <= 0) { _sleepLeft.value = 0; return }
         _sleepLeft.value = minutes
         sleepJob = timerScope.launch {
             var left = minutes * 60
@@ -183,11 +188,15 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 kotlinx.coroutines.delay(chunk * 1000L)
                 left -= chunk
                 _sleepLeft.value = PlaybackRules.sleepMinutesShown(left)
-                if (left in 1 until PlaybackRules.SLEEP_FADE_S && !casting) player.volume = PlaybackRules.sleepVolume(left)
+                if (left < PlaybackRules.SLEEP_FADE_S) {
+                    fadeSeconds = left
+                    applyVolumeCurve()
+                }
             }
             pauseOutput()
-            if (!casting) player.volume = 1f
+            fadeSeconds = null
             _sleepLeft.value = 0
+            applyVolumeCurve()
         }
     }
 
@@ -204,6 +213,10 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     init {
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId != effectsSession) attachEffects()
+            }
+
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 // Casting: the TV plays, the phone only keeps its place. Anything that
                 // tries to start the phone's player (a widget, an old code path) is held.
@@ -312,7 +325,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         DjVoice.onDuck = { v ->
             scope.launch {
                 duck = v
-                if (_sleepLeft.value == 0) player.volume = (if (prefs.replayGain.value) trackVolume else 1f) * v
+                applyVolumeCurve()
             }
         }
 
@@ -477,7 +490,13 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             mixing = true
             // hand the ending over to the second player (a blink, so no doubling is heard)
             val from = player.volume
-            for (i in 1..5) { t.volume = from * i / 5f; player.volume = from * (1 - i / 5f); delay(16) }
+            for (i in 1..5) {
+                if (!still()) return
+                t.volume = from * i / 5f
+                player.volume = from * (1 - i / 5f)
+                delay(16)
+            }
+            if (!still()) return
             mixHandover = true
             if (online) {
                 blendWaiting = true
@@ -505,7 +524,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
             val was = mixing
             mixing = false
             runCatching { t.stop(); t.clearMediaItems() }
-            if (was && !casting && _sleepLeft.value == 0) player.volume = baseVolume()
+            if (was && !casting) player.volume = baseVolume()
         }
     }
 
@@ -693,7 +712,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val keepPlaying = player.playWhenReady && player.mediaItemCount > 0 && !prefs.stopOnSwipe.value
         if (keepPlaying) return false
         runCatching { saveSession() }
-        runCatching { sleepJob?.cancel(); _sleepLeft.value = 0 }
+        runCatching { sleepJob?.cancel(); fadeSeconds = null; _sleepLeft.value = 0 }
         cancelInterruption()
         idleJob?.cancel()
         runCatching { player.pause() }
@@ -1568,6 +1587,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** Stop when the current song finishes, instead of after N minutes. */
     fun sleepAtEndOfTrack() {
         sleepJob?.cancel()
+        fadeSeconds = null
+        applyVolumeCurve()
         _sleepLeft.value = 1
         sleepJob = timerScope.launch {
             // one wake just before the end instead of every 500 ms for the whole song
@@ -1580,8 +1601,9 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 kotlinx.coroutines.delay(if (casting) wait.coerceAtMost(2000L) else wait)
             }
             pauseOutput()
-            if (!casting) player.volume = 1f
+            fadeSeconds = null
             _sleepLeft.value = 0
+            applyVolumeCurve()
         }
     }
 
@@ -1699,7 +1721,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     /** The TV let go: carry on from the same song and second on the phone, paused. */
     internal fun leaveCast(id: String?, pos: Long) {
         _isPlaying.value = false
-        runCatching { player.volume = 1f }
+        runCatching { player.volume = baseVolume() }
         if (_streaming.value) {
             val q = _streamQueue.value
             val i = q.indexOfFirst { streamIdOf(it) == id }.takeIf { it >= 0 } ?: streamIndex

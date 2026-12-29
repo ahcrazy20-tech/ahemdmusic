@@ -5,6 +5,16 @@ package com.ahmedsoliman.asmusic.core
  * the plain JVM (see PlaybackRulesTest). PlayerController only wires them to ExoPlayer.
  */
 object PlaybackRules {
+    fun timedGain(base: Float, secondsLeft: Int?): Float =
+        base.coerceIn(0f, 1f) * (secondsLeft?.let { sleepVolume(it) } ?: 1f)
+
+    fun <T> carPage(items: List<T>, page: Int, size: Int): List<T> {
+        if (page < 0 || size <= 0) return emptyList()
+        val start = page.toLong() * size
+        if (start >= items.size) return emptyList()
+        return items.subList(start.toInt(), minOf(start + size, items.size.toLong()).toInt())
+    }
+
     enum class CallAction { WAIT, RESUME, STAY_PAUSED }
 
     fun callAction(elapsedMs: Long, clearSamples: Int, allowed: Boolean, otherAudio: Boolean): CallAction = when {

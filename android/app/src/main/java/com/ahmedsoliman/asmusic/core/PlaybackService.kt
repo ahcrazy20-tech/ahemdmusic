@@ -268,7 +268,7 @@ class PlaybackService : MediaLibraryService() {
             later {
                 val items = runCatching { menu.children(parentId) }
                     .onFailure { CrashLog.note("car page $parentId failed: ${it.javaClass.simpleName} ${it.message}") }.getOrDefault(emptyList())
-                LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+                LibraryResult.ofItemList(ImmutableList.copyOf(PlaybackRules.carPage(items, page, pageSize)), params)
             }
 
         /**
@@ -327,8 +327,7 @@ class PlaybackService : MediaLibraryService() {
             // thread), so car search only ever found songs already in the library.
             backgroundExecutor.execute {
                 val found = runCatching { menu.search(query) }.getOrDefault(emptyList())
-                lastSearch = query
-                lastSearchResults = found
+                lastSearch = query to found
                 runCatching { session.notifySearchResultChanged(browser, query, found.size, params) }
             }
             return Futures.immediateFuture(LibraryResult.ofVoid())
@@ -343,9 +342,10 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             return later {
-                val items = if (query == lastSearch) lastSearchResults
+                val snapshot = lastSearch
+                val items = if (snapshot?.first == query) snapshot.second
                 else runCatching { menu.search(query) }.getOrDefault(emptyList())
-                LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+                LibraryResult.ofItemList(ImmutableList.copyOf(PlaybackRules.carPage(items, page, pageSize)), params)
             }
         }
 
@@ -442,8 +442,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
     private var lastResumptionLog = 0L
-    @Volatile private var lastSearch: String = ""
-    @Volatile private var lastSearchResults: List<MediaItem> = emptyList()
+    @Volatile private var lastSearch: Pair<String, List<MediaItem>>? = null
 
     companion object {
         private const val ACTION_SHUFFLE = "com.ahmedsoliman.asmusic.SHUFFLE"
