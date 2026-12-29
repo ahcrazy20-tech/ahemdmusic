@@ -428,13 +428,39 @@ internal fun ForYouCard(
     onDismiss: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(16.dp)
+    var explain by remember(r.vid, r.title) { mutableStateOf(false) }
+    val ar = com.ahmedsoliman.asmusic.core.Tr.arabic
+    if (explain) {
+        var reason by remember { mutableStateOf("…") }
+        LaunchedEffect(r) {
+            reason = withContext(Dispatchers.Default) {
+                val p = com.ahmedsoliman.asmusic.core.TasteStore.profile()
+                val a = com.ahmedsoliman.asmusic.core.TasteModel.artistKey(r.artist)
+                val track = p.songs[com.ahmedsoliman.asmusic.core.TasteModel.songKey(r.title, r.artist)]
+                when {
+                    track?.liked == true -> if (ar) "الأغنية ضمن إعجاباتك." else "You liked this track."
+                    (track?.repeats ?: 0) > 0 -> if (ar) "رجعت للأغنية دي في أيام مختلفة." else "You returned to this track on different days."
+                    a in p.weekdayBoost -> if (ar) "سمعت الفنان ده في نفس يوم الأسبوع أكتر من مرة." else "You often listen to this artist on this weekday."
+                    p.partLift(a, com.ahmedsoliman.asmusic.core.TasteStore.partNow()) > 1.2 -> if (ar) "بتسمع الفنان ده أكتر في الوقت ده من اليوم." else "You play this artist more at this time of day."
+                    (p.artists[a] ?: 0.0) > 0 -> if (ar) "سجلّك فيه تفاعل إيجابي مع الفنان ده." else "Your history shows interest in this artist."
+                    else -> if (ar) "مفيش سجل كفاية لتحديد سبب شخصي للأغنية دي." else "There is not enough history to identify a personal match."
+                }
+            }
+        }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { explain = false },
+            title = { RawText(r.title) }, text = { Text(reason) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { explain = false }) { Text(if (ar) "تمام" else "OK") } },
+            dismissButton = { if (onDismiss != null) androidx.compose.material3.TextButton(onClick = { explain = false; onDismiss() }) {
+                Text(if (ar) "مش مهتم" else "Not interested")
+            } })
+    }
     Box(
         modifier = Modifier
             .width(112.dp)
             .height(144.dp)
             .shadow(if (playing) 12.dp else 4.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary)
             .clip(shape)
-            .bounceClick(onLongClick = onDismiss, onClick = onPlay)
+            .bounceClick(onLongClick = { explain = true }, onClick = onPlay)
     ) {
         ResultArt(r.copy(durationSec = 0), size = 144)
         Box(

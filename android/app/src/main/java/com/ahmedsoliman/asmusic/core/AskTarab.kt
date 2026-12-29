@@ -128,6 +128,36 @@ object AskTarab {
             if (o?.act?.name == "nothing") return Msg(false, "OK, I left it as it is")
             if (o != null) return if (o.act != null) perform(app, listOf(o.act), q, asked = true) else single(app, o.label, asked = true)
         }
+        // Explicit correction and a fully constrained local listening request.
+        Regex("^(?:لما اقول|اذا قلت) (.{1,45}?) (?:اقصد|قصدي|اعني) (.{1,60})$").matchEntire(AskRules.fold(q))?.let {
+            val heard = it.groupValues[1]
+            val meant = it.groupValues[2]
+            AskMemory.learn(heard, meant)
+            return Msg(false, "حفظت التصحيح: $heard ← $meant")
+        }
+        val folded = AskRules.fold(q)
+        if (Regex("^(?:شغل|شغلي|شغللي|سمعني|ابي|ابغي|حط لي)").containsMatchIn(folded) &&
+            Regex("رايق|هادي|هادئ|روقان").containsMatchIn(folded) && folded.contains("تسعين") &&
+            Regex("بلاش|من غير|بدون|استبعد|ما ابي").containsMatchIn(folded) && folded.contains("اسبوع") &&
+            !Regex("حذف|امسح|نزل|حمل|الغ|غير التسعين").containsMatchIn(folded)) {
+            val timer = if (Regex("اقفل|وقف|طفي|سكر").containsMatchIn(folded)) AskRules.minutes(folded) else null
+            val picks = withContext(Dispatchers.Default) {
+                val cutoff = System.currentTimeMillis() - 7L * 86400000L
+                val recent = PlayHistory.all().filter { it.at >= cutoff }.map { TasteModel.songKey(it.title, it.artist) }.toSet()
+                val moods = SongSense.moods()
+                val candidates = app.library.songs.value.filter { song ->
+                    val year = app.library.tag(song.id, "year")?.take(4)?.toIntOrNull() ?: 0
+                    year in 1990..1999 && TasteModel.songKey(song.title, song.artist) !in recent &&
+                        (moods[song.id] == SoundSense.Mood.CALM || Smart.CALM.any { word -> song.title.contains(word, true) })
+                }
+                TasteModel.spread(candidates.shuffled(), 40) { it.artist }
+            }
+            if (picks.isEmpty()) return Msg(false, "ملقيتش في مكتبتك أغاني هادية من التسعينات بسنة معروفة خارج آخر ٧ أيام.")
+            app.player.play(picks, 0)
+            if (timer != null) app.player.startSleepTimer(timer)
+            return Msg(false, "شغلت ${picks.size} من مكتبتك، من غير اللي سمعته آخر ٧ أيام." +
+                (timer?.let { " مؤقت النوم: $it دقيقة." } ?: ""))
+        }
         // spoken, with a name in it: the AI puts it right first, and only then is it done
         if (voice != null && app.ai.isConfigured() && !plain(q)) return decide(app, q) ?: agent(app, q, voice = voice)
         // it leans on the conversation or on their lists: the words alone would be misread

@@ -30,6 +30,13 @@ class TasteModelTest {
     private fun l(title: String, artist: String, o: Outcome, daysAgo: Int = 1, hour: Int = 20) =
         Listen(TasteModel.songKey(title, artist), artist, title, now - daysAgo * day, hour, o)
 
+    @Test fun weekdayNeedsTwoSeparateDays() {
+        val first = l("song", "Artist", Outcome.COMPLETE, 7)
+        val key = TasteModel.artistKey("Artist")
+        assertFalse(key in TasteModel.build(listOf(first, first), emptyMap(), now).weekdayBoost)
+        assertTrue(key in TasteModel.build(listOf(first, l("song", "Artist", Outcome.COMPLETE, 14)), emptyMap(), now).weekdayBoost)
+    }
+
     @Test fun outcomes() {
         assertEquals(Outcome.SKIP, TasteModel.outcome(8_000, 240_000, false))
         assertEquals(Outcome.PARTIAL, TasteModel.outcome(90_000, 240_000, false))
