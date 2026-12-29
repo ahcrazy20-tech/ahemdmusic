@@ -63,6 +63,26 @@ import com.ahmedsoliman.asmusic.core.formatTime
 
 @Composable
 fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
+    val prefs = remember(app) { app.getSharedPreferences("tarab_ui", 0) }
+    val style = remember { mutableStateOf(prefs.getBoolean("premium", true)) }
+    androidx.compose.runtime.CompositionLocalProvider(TarabStyle provides style) {
+        TarabRoot(app, initialTab)
+    }
+}
+
+internal val TarabStyle = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<Boolean>> { mutableStateOf(false) }
+
+@Composable
+private fun TarabRoot(app: AsMusicApp, initialTab: Int) {
+    val premium = TarabStyle.current.value
+    val homeState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val cardVisible by remember(homeState) {
+        androidx.compose.runtime.derivedStateOf {
+            val layout = homeState.layoutInfo
+            layout.visibleItemsInfo.any { it.key == "resume" && it.offset + it.size / 2 >= layout.viewportStartOffset &&
+                it.offset + it.size / 2 < layout.viewportEndOffset }
+        }
+    }
     var tab by remember { mutableStateOf(initialTab.coerceIn(0, TAB_HOME)) }
     var safeBanner by remember { mutableStateOf(app.safeMode) }
     var showPlayer by remember { mutableStateOf(false) }
@@ -238,7 +258,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
                         }
                     }
                 }
-                current?.let { song ->
+                if (!premium || tab != TAB_HOME || !cardVisible) current?.let { song ->
                     MiniPlayer(
                         app = app,
                         song = song,
@@ -309,7 +329,7 @@ fun AppRoot(app: AsMusicApp, initialTab: Int = TAB_HOME) {
                 3 -> DownloadsScreen(app)
                 4 -> BrowserScreen(app)
                 5 -> SettingsScreen(app)
-                TAB_HOME -> HomeScreen(app) { tab = it }
+                TAB_HOME -> HomeScreen(app, homeState, { showPlayer = true }, { showUpNext = true }) { tab = it }
                 else -> MoreScreen(app) { tab = it }
                 }
             }
@@ -664,7 +684,8 @@ private fun GlassNavBar(
     busy: Int,
     onSelect: (Int) -> Unit
 ) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    val modern = TarabStyle.current.value
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (modern) 22.dp else 28.dp)
     Row(
         Modifier
             .navigationBarsPadding()
@@ -689,7 +710,7 @@ private fun GlassNavBar(
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(Modifier.size(width = 52.dp, height = 32.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = if (modern) 44.dp else 52.dp, height = 32.dp), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
                             .matchParentSize()
@@ -710,7 +731,7 @@ private fun GlassNavBar(
                 Text(
                     label,
                     modifier = Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(if (modern) 11f else 10f, androidx.compose.ui.unit.TextUnitType.Sp)),
                     maxLines = 1,
                     softWrap = false,
                     color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

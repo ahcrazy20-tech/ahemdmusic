@@ -123,6 +123,8 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
     val scope = rememberCoroutineScope()
     val s = song ?: return
 
+    val modern = TarabStyle.current.value
+    val themeMode by app.prefs.themeMode.collectAsState()
     val accentRaw = rememberArtAccent(s)
     val accent by animateColorAsState(accentRaw, tween(700), label = "acc")
     val accent2 = accent.lighten(0.35f)
@@ -163,7 +165,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             // swallow taps so nothing underneath the player reacts
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
     ) {
-        CoverBackdrop(s, Modifier.fillMaxSize(), dim = 0.5f)
+        CoverBackdrop(s, Modifier.fillMaxSize(), dim = if (modern && themeMode == ThemeMode.AMOLED.name) 0.78f else 0.5f)
         // accent glow from the top
         Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent), center = center.copy(y = size.height * 0.28f), radius = size.width))
@@ -227,10 +229,13 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
 
             // ---- cover or lyrics
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val side = minOf(maxWidth, maxHeight) * 0.94f
+                val side = minOf(maxWidth, maxHeight) * (if (modern) 0.99f else 0.94f)
+                if (modern && !showLyrics && side > 0.dp) Box(Modifier.size(side).drawBehind {
+                    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.48f), Color.Transparent), radius = size.minDimension * 0.78f), radius = size.minDimension * 0.78f)
+                })
                 AnimatedContent(targetState = showLyrics, transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(250)) }, label = "lyr") { lyr ->
                     if (!lyr) {
-                        val coverScale by animateFloatAsState(if (isPlaying) 1f else 0.86f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cs")
+                        val coverScale by animateFloatAsState(if (isPlaying) 1f else if (modern) 0.96f else 0.86f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cs")
                         Box(
                             Modifier
                                 .size(side)
@@ -338,6 +343,7 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
             AudioBars(
                 sessionId = runCatching { app.player.player.audioSessionId }.getOrDefault(0),
                 playing = isPlaying,
+                bars = if (modern) 48 else 32,
                 colors = listOf(accent, accent2),
                 modifier = Modifier.fillMaxWidth().height(40.dp).padding(vertical = 6.dp)
             )
@@ -403,10 +409,11 @@ fun NowPlaying(app: AsMusicApp, onClose: () -> Unit, onQueue: () -> Unit) {
                 val glow by animateFloatAsState(if (isPlaying) 1f else 0.4f, tween(500), label = "g")
                 Box(
                     Modifier
-                        .size(84.dp)
+                        .size(if (modern) 88.dp else 84.dp)
                         .drawBehind {
                             drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f * glow), Color.Transparent)), radius = size.minDimension * 0.85f)
                         }
+                        .then(if (modern) Modifier.border(1.dp, accent2.copy(alpha = 0.55f), CircleShape) else Modifier)
                         .padding(6.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(accent2, accent)))
@@ -474,6 +481,28 @@ private fun NextUpLine(app: AsMusicApp, s: Song, shuffle: Boolean, repeat: Repea
     val online by app.player.streamQueue.collectAsState()
     val radio by app.player.radioMode.collectAsState()
     val next = remember(s.id, shuffle, repeat, streaming, local, online, radio) { runCatching { app.player.nextUp() }.getOrNull() } ?: return
+    if (TarabStyle.current.value) {
+        val track = remember(next, local, online, streaming) {
+            if (!streaming) local.firstOrNull { it.title == next.first && it.artist == next.second }
+            else online.firstOrNull { it.vid.isNotBlank() && it.title == next.first && it.artist == next.second }?.let {
+                Song(id = "stream:" + it.vid, title = it.title, artist = it.artist, path = "", artworkUrl = it.thumbnail)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.09f)).clickable(onClick = onQueue).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (track != null) SongArt(song = track, size = 38, rounded = 10)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("Next:", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+                RawText(next.first, color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            if (next.second.isNotBlank() && !next.second.startsWith("Unknown")) RawText(next.second,
+                modifier = Modifier.weight(0.65f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+            Icon(AsIcons.Playlist, "Queue", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        return
+    }
     Row(
         Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).clickable(onClick = onQueue).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -693,6 +722,7 @@ private fun SeekBar(
     /** Where the parts of the song begin ([SongMap]). */
     marks: List<Float> = emptyList()
 ) {
+    val modernSeek = TarabStyle.current.value
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val drag by androidx.compose.runtime.rememberUpdatedState(onDrag)
     val done by androidx.compose.runtime.rememberUpdatedState(onDone)
@@ -720,7 +750,7 @@ private fun SeekBar(
     ) {
         androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
             val p = progress.coerceIn(0f, 1f)
-            val h = (4.dp.toPx() + 6.dp.toPx() * grow)
+            val h = ((if (modernSeek) 6.dp else 4.dp).toPx() + 6.dp.toPx() * grow)
             val cy = size.height / 2
             val r = androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2)
             drawRoundRect(
@@ -751,7 +781,7 @@ private fun SeekBar(
             val tx = if (rtl) size.width - fill else fill
             val tr = 6.dp.toPx() + 3.dp.toPx() * grow
             drawCircle(
-                Brush.radialGradient(listOf(accent.copy(alpha = 0.55f * grow), Color.Transparent), center = androidx.compose.ui.geometry.Offset(tx, cy), radius = tr * 2.6f),
+                Brush.radialGradient(listOf(accent.copy(alpha = 0.55f * (if (modernSeek) 0.4f + 0.6f * grow else grow)), Color.Transparent), center = androidx.compose.ui.geometry.Offset(tx, cy), radius = tr * 2.6f),
                 radius = tr * 2.6f, center = androidx.compose.ui.geometry.Offset(tx, cy)
             )
             drawCircle(Color.White, radius = tr, center = androidx.compose.ui.geometry.Offset(tx, cy))
