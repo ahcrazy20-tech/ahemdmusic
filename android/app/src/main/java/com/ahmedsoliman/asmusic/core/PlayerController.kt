@@ -320,7 +320,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         // paused, fast only while something on screen (or a fade) needs it, and up to
         // 5 s apart with the screen off. It used to run every 250 ms forever.
         scope.launch {
-            var lastSaved = System.currentTimeMillis()
+            var lastSaved = android.os.SystemClock.elapsedRealtime()
             var lastTickAt = android.os.SystemClock.elapsedRealtime()
             var wasPlaying = false
             while (true) {
@@ -342,7 +342,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                     applyVolumeCurve()
                     planMix()
                     resyncCurrent()
-                    val now = System.currentTimeMillis()
+                    val now = tickAt
                     if (PlaybackRules.shouldSaveSession(now, lastSaved)) {
                         lastSaved = now
                         saveSession()
@@ -1139,6 +1139,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
 
     // ------------------------------------------------------------- resume
 
+    private var savedLocal = java.lang.ref.WeakReference<List<Song>>(null)
     private var savedOnline: List<SearchResult>? = null
     private val sessionPrefs = ctx.getSharedPreferences("asmusic_session", android.content.Context.MODE_PRIVATE)
 
@@ -1167,12 +1168,15 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         val q = _queue.value
         val cur = _current.value ?: return@runCatching
         if (q.isEmpty() || cur.id.startsWith("stream:")) return@runCatching
-        sessionPrefs.edit()
-            .putString("ids", q.joinToString("\n") { it.id })
+        val editor = sessionPrefs.edit()
+        val changed = savedLocal.get() !== q || !sessionPrefs.contains("ids")
+        if (changed) editor.putString("ids", q.joinToString("\n") { it.id })
+        editor
             .putString("current", cur.id)
             .remove("online").remove("online_now")
             .putLong("pos", player.currentPosition.coerceAtLeast(0L))
             .apply()
+        if (changed) savedLocal = java.lang.ref.WeakReference(q)
     }
 
     /** Loads the saved session paused. Does nothing if something is already playing. */
@@ -1300,7 +1304,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         applyRepeatToPlayer()               // back to the user's real repeat setting
         ensureMediaSession()
         if (songs.isEmpty()) return
-        _queue.value = songs
+        if (!loaded) _queue.value = songs.toList()
         val at = startIndex.coerceIn(0, songs.lastIndex)
         // the names of the first songs now, the rest of a long queue came from the background
         songs.subList(at, minOf(at + 30, songs.size)).forEach { CarText.of(it.title, it.artist) }
