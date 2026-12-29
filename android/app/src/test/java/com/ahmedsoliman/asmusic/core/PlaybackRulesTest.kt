@@ -8,6 +8,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackRulesTest {
+    @Test fun sleepFadeNeverBoostsQuietOrDuckedTracks() {
+        assertEquals(0.4f, PlaybackRules.timedGain(0.4f, null), 0.001f)
+        assertEquals(0.4f, PlaybackRules.timedGain(0.4f, 30), 0.001f)
+        assertEquals(0.2f, PlaybackRules.timedGain(0.4f, 10), 0.001f)
+        assertEquals(0f, PlaybackRules.timedGain(0.4f, 0), 0.001f)
+    }
+
+    @Test fun carPagesAreDisjointAndHandleFullLibraryRequests() {
+        val all = (1..5).toList()
+        assertEquals(all, PlaybackRules.carPage(all, 0, Int.MAX_VALUE))
+        assertEquals(listOf(3, 4), PlaybackRules.carPage(all, 1, 2))
+        assertEquals(listOf(5), PlaybackRules.carPage(all, 2, 2))
+        assertTrue(PlaybackRules.carPage(all, Int.MAX_VALUE, Int.MAX_VALUE).isEmpty())
+        assertTrue(PlaybackRules.carPage(all, 0, 0).isEmpty())
+    }
+
     @Test fun screenOffOverridesStaleVisibilityButKeepsFades() {
         assertEquals(5000L, PlaybackRules.tickDelayMs(true, true, false, 60000, 200000, 0))
         assertEquals(250L, PlaybackRules.tickDelayMs(true, true, false, 199000, 200000, 4000))

@@ -38,7 +38,9 @@ object CarBluetooth {
         if (Build.VERSION.SDK_INT < 28) return false
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
         return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
-            (it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) &&
+            (it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))) &&
                 it.address.equals(saved, true)
         }
     }
@@ -66,7 +68,11 @@ object CarBluetooth {
             val pending = goAsync()
             // give the car a moment to switch the audio route
             Handler(Looper.getMainLooper()).postDelayed({
-                runCatching { app.player.resumeForCar() }
+                runCatching {
+                    if (device(ctx)?.first == wanted && (Build.VERSION.SDK_INT < 28 || connectedNow(ctx))) {
+                        app.player.resumeForCar()
+                    }
+                }
                 pending.finish()
             }, 2500)
         }
