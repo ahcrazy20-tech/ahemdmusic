@@ -5,6 +5,15 @@ package com.ahmedsoliman.asmusic.core
  * the plain JVM (see PlaybackRulesTest). PlayerController only wires them to ExoPlayer.
  */
 object PlaybackRules {
+    enum class CallAction { WAIT, RESUME, STAY_PAUSED }
+
+    fun callAction(elapsedMs: Long, clearSamples: Int, allowed: Boolean, otherAudio: Boolean): CallAction = when {
+        !allowed || elapsedMs >= 7_200_000L -> CallAction.STAY_PAUSED
+        clearSamples < 3 -> CallAction.WAIT
+        otherAudio -> CallAction.STAY_PAUSED
+        else -> CallAction.RESUME
+    }
+
 
     // ------------------------------------------------------------- volume
 

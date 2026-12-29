@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadPolicyTest {
+    @Test fun clearKeepsPausedAndRestartResetsBackoff() {
+        val paused = DownloadTask("id", "", "song", "", null, state = DlState.CANCELLED,
+            message = "Paused", attempt = 3, bytesDone = 42, speedBps = 10)
+        val done = paused.copy(id = "finished", state = DlState.DONE)
+        assertEquals(listOf(paused), DownloadPolicy.clearFinished(listOf(paused, done)))
+        val again = DownloadPolicy.restart(paused)
+        assertEquals(0, again.attempt)
+        assertEquals(0L, again.bytesDone)
+        assertEquals(0L, again.speedBps)
+        assertEquals(DlState.QUEUED, again.state)
+    }
+
 
     private val library = DupMatch.Index(listOf(
         DupMatch.Item("song1", "Tamally Maak", "Amr Diab", "ytA"),

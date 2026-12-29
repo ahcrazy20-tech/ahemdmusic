@@ -211,7 +211,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
                     noteInterruption()
                 } else if (playWhenReady) {
-                    pausedByInterruption = false
+                    cancelInterruption()
                 }
                 if (!playWhenReady) {
                     if (mixing) _isPlaying.value = false     // its "not playing" was held back below
@@ -616,64 +616,42 @@ class PlayerController(private val ctx: Context, private val library: Library, p
      * resumed, stealing playback back and pausing the video. Now the pause is ignored
      * unless the device really is ringing or in a call.
      */
-    private fun noteInterruption() {
-        if (!prefs.resumeAfterCall.value) return
-        scope.launch {
-            var call = inCall()
-            var waited = 0
-            // a call can be signalled a moment after the focus loss
-            while (!call && waited < 2000) {
-                delay(250); waited += 250; call = inCall()
-            }
-            if (!call) {
-                CrashLog.note("focus lost to another app — staying paused (correct)")
-                pausedByInterruption = false
-                return@launch
-            }
-            pausedByInterruption = true
-            CrashLog.note("playback paused by a call — will resume afterwards")
-            startModeWatch()
-        }
+    private fun cancelInterruption() {
+        modeWatcher?.cancel()
+        modeWatcher = null
+        val pending = pausedByInterruption
+        pausedByInterruption = false
+        if (pending && !player.playWhenReady && !casting) scheduleIdleRelease()
     }
 
-    /**
-     * API 31+ gets a real callback; everything else polls the audio mode gently, and
-     * only while an interruption is actually outstanding.
-     */
-    private fun startModeWatch() {
-        if (modeWatcher?.isActive == true) return
-        val pausedAt = System.currentTimeMillis()
+    private fun noteInterruption() {
+        cancelInterruption()
+        if (!prefs.resumeAfterCall.value || casting) return
+        val since = android.os.SystemClock.elapsedRealtime()
+        // Keep detection and monitoring in one cancellable job. A pause during
+        // the two-second focus-loss probe must also revoke the pending resume.
         modeWatcher = scope.launch {
-            var waited = 0
+            var probes = 0
+            while (!inCall() && probes++ < 8) delay(250)
+            if (!inCall() || player.playWhenReady || casting || !prefs.resumeAfterCall.value) return@launch
+            pausedByInterruption = true
+            CrashLog.note("playback paused by a call — will resume afterwards")
             var clearSamples = 0
-            while (pausedByInterruption && waited < 60 * 60) {
+            while (pausedByInterruption) {
                 delay(1500)
-                waited += 2
-
-                if (inCall()) {
-                    clearSamples = 0            // still ringing / talking
-                    continue
+                val onCall = inCall()
+                clearSamples = if (onCall) 0 else clearSamples + 1
+                val action = PlaybackRules.callAction(
+                    android.os.SystemClock.elapsedRealtime() - since, clearSamples,
+                    prefs.resumeAfterCall.value && !casting && !player.playWhenReady,
+                    clearSamples >= 3 && audioManager.isMusicActive
+                )
+                when (action) {
+                    PlaybackRules.CallAction.WAIT -> continue
+                    PlaybackRules.CallAction.RESUME -> resumeAfterInterruption()
+                    PlaybackRules.CallAction.STAY_PAUSED -> pausedByInterruption = false
                 }
-
-                // The mode dips to NORMAL for a moment while a call moves from ringing
-                // to connected, which used to look like "the call ended" and made the
-                // music burst in two seconds into the call. Require it to stay clear.
-                clearSamples++
-                if (clearSamples < 3) continue
-
-                if (audioManager.isMusicActive) {
-                    CrashLog.note("another app is playing — not resuming")
-                    pausedByInterruption = false
-                    return@launch
-                }
-                // A call that lasted for hours should not end with music suddenly
-                // starting in your pocket.
-                if (System.currentTimeMillis() - pausedAt > 2 * 60 * 60 * 1000) {
-                    CrashLog.note("interruption too old — not resuming")
-                    pausedByInterruption = false
-                    return@launch
-                }
-                resumeAfterInterruption()
+                if (!player.playWhenReady && !casting) scheduleIdleRelease()
                 return@launch
             }
         }
@@ -716,9 +694,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
         if (keepPlaying) return false
         runCatching { saveSession() }
         runCatching { sleepJob?.cancel(); _sleepLeft.value = 0 }
+        cancelInterruption()
         idleJob?.cancel()
-        modeWatcher?.cancel()
-        pausedByInterruption = false
         runCatching { player.pause() }
         runCatching { sessionController?.release() }
         sessionController = null
@@ -1354,12 +1331,12 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     }
 
     /** Pause whatever the state is, also while the phone is holding the sound back for a moment. */
-    fun pause() { pausedByInterruption = false; pauseOutput() }
+    fun pause() { pauseOutput() }
 
     fun resume() { if (!_isPlaying.value) toggle() }
 
     fun toggle() {
-        pausedByInterruption = false
+        cancelInterruption()
         if (casting) { cast?.toggle(); return }
         if (player.isPlaying) player.pause()
         else if (_streaming.value && player.mediaItemCount == 0) {
@@ -1611,6 +1588,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     }
 
     fun stopAndClear() {
+        cancelInterruption()
         if (casting) cast?.stopPlayback()
         dropStreamJob()
         player.stop()
@@ -1632,6 +1610,7 @@ class PlayerController(private val ctx: Context, private val library: Library, p
     val casting: Boolean get() = cast?.active == true
 
     private fun pauseOutput() {
+        cancelInterruption()
         if (casting) cast?.pause() else player.pause()
     }
 
