@@ -110,7 +110,7 @@ object VoiceAssistant {
             }
             val q = buildString {
                 append(c.artist)
-                if (c.era == "old") append(" اغاني قديمة old hits") else if (c.era == "new") append(" new songs 2025")
+                if (c.era == "old") append(" اغاني قديمة old hits") else if (c.era == "new") append(" latest songs")
                 if (c.mood.isNotBlank()) append(" ").append(c.mood.substringBefore(','))
             }
             return playOnlineQuery(app, q, run, "Playing ${ArabArtists.shown(c.artist)} online", singer = c.artist)

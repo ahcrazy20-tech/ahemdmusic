@@ -45,7 +45,7 @@ object AskRules {
         }
     }.replace(Regex("\\s+"), " ").trim()
 
-    private val STOPPING = word("وقف", "اقفل", "اقفلها", "نام", "انام", "هنام", "النوم", "مؤقت", "موقت", "stop", "sleep", "timer", "turn off", "pause")
+    private val STOPPING = word("وقف", "طفي", "اطفي", "سكر", "اقفل", "اقفلها", "نام", "انام", "هنام", "النوم", "مؤقت", "موقت", "stop", "sleep", "timer", "turn off", "pause")
     private val OFF = word("الغي", "الغ", "شيل", "cancel", "remove", "disable")
     private val SONG_END = Regex("اخر (الاغنيه|دي)|(الاغنيه|دي) (ما )?تخلص|end of (the )?(song|track)|after this (song|one)")
     private val MINUTES = Regex("(\\d{1,3})\\s*(دقيقه|دقايق|دقائق|دقيقة|د|min|mins|minute|minutes|m)(?![$LETTER])")
@@ -74,9 +74,9 @@ object AskRules {
             "but (?:check|if|first) .*|if (?:it|i) .*|and play it.*|(?:to|in) (?:my|the) library.*)$"
     )
     private val PLAYLIST = Regex("(?:اعمل|اعملي|اعمللي|عايز|عاوز|make|create|build)(?: لي| me)?(?: a)? ?(?:قايمه|قائمه|بلاي ليست|بلايليست|playlist)\\s*(?:فيها|عن|من|for|of|with|about)?\\s*(.*)")
-    private val WHAT = Regex("(ايه|اسم|مين).*(الاغنيه|بيغني|شغال)|^مين (ده|دي)|what('s| is) (this|playing)|who('s| is) (this|singing)")
+    private val WHAT = Regex("^(?:وش|ايش|شنو) (?:اسم )?(?:هالاغنيه|الاغنيه|اللي شغال)|(ايه|اسم|مين).*(الاغنيه|بيغني|شغال)|^مين (ده|دي)|what('s| is) (this|playing)|who('s| is) (this|singing)")
     private val TASTE = Regex("ذوقي|بسمع ايه|my taste|what do i (like|listen)")
-    private val SIMILAR = Regex("(زي|شبه) (دي|ده|الاغنيه|كده|اللي شغال)|(like|similar to) (this|it)|more like this")
+    private val SIMILAR = Regex("(?:زي|مثل|شبه) (?:هذي|هاذي|هالاغنيه|اللي شغاله)|(زي|شبه) (دي|ده|الاغنيه|كده|اللي شغال)|(like|similar to) (this|it)|more like this")
     private val QUESTION = Regex("^(مين|ليه|امتي|فين|كام|ازاي|هل|ايه|احكيلي|قولي عن|عرفني|رشحلي|who|why|when|where|how|what|tell me|recommend)(?![$LETTER])|[?؟]$")
 
     fun parse(raw: String): Ask {
@@ -107,9 +107,9 @@ object AskRules {
 
     /** "بعد نص ساعة", "after 45 minutes", "ساعة وربع" → minutes. */
     fun minutes(folded: String): Int? {
-        MINUTES.find(folded)?.let { return it.groupValues[1].toInt().takeIf { m -> m in 1..600 } }
+        val extra = MINUTES.find(folded)?.groupValues?.get(1)?.toInt() ?: 0
         var total = HOURS.find(folded)?.groupValues?.get(1)?.toInt()?.times(60) ?: 0
-        val half = Regex("نص ساعه|half an? hour").containsMatchIn(folded)
+        val half = Regex("نص(?:ف)? ساعه|half an? hour").containsMatchIn(folded)
         val quarter = Regex("ربع ساعه|quarter of an hour").containsMatchIn(folded)
         if (total == 0) {
             if (half) return 30
@@ -118,9 +118,10 @@ object AskRules {
             if (Regex("ساعتين|two hours").containsMatchIn(folded)) total = 120
             else if (word("ساعه", "an hour", "one hour").containsMatchIn(folded)) total = 60
         }
+        if (extra > 0) return (total + extra).takeIf { it in 1..600 }
         if (total == 0) return null
-        if (Regex("ونص|and a half").containsMatchIn(folded)) total += 30
-        else if (Regex("وربع|and a quarter").containsMatchIn(folded)) total += 15
+        if (Regex("و *نص|and a half").containsMatchIn(folded)) total += 30
+        else if (Regex("و *ربع|and a quarter").containsMatchIn(folded)) total += 15
         return total.takeIf { it in 1..600 }
     }
 }
