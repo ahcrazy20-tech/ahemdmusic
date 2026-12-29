@@ -6,6 +6,14 @@ import org.junit.Test
 import com.ahmedsoliman.asmusic.core.OutputEq.Output
 
 class OutputEqTest {
+    @Test fun adaptiveNeverBoostsOrMutates() {
+        val flat = List(10) { 0 }
+        assertEquals(flat, OutputEq.adapt(flat, null, null))
+        val curve = OutputEq.adapt(flat, 0.9f, 0.9f)
+        assertEquals(-2, curve.last())
+        assertEquals(-1, curve.first())
+        assertEquals(0, flat.last())
+    }
     @Test fun carBeatsBluetoothBeatsWired() {
         assertEquals(Output.CAR, OutputEq.output(car = true, bluetooth = true, wired = true))
         assertEquals(Output.BLUETOOTH, OutputEq.output(car = false, bluetooth = true, wired = true))

@@ -234,6 +234,8 @@ class AsMusicApp : Application() {
     }
 
     /** Re-checks what is playing the sound and applies its preset. Main thread. */
+    val personalOutput = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
+
     fun refreshOutputEq() {
         runCatching {
             val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -252,7 +254,19 @@ class AsMusicApp : Application() {
             // the surround sound is only for headphones, so it follows what is plugged in
             if (prefs.spatial.value) runCatching { player.applyAudioSettings() }
             val out = com.ahmedsoliman.asmusic.core.OutputEq.output(car, bt, wired)
-            val target = com.ahmedsoliman.asmusic.core.OutputEq.pick(out, prefs.carEq.value, prefs.btEq.value, prefs.wiredEq.value)
+            val device = if (!car && bt && Build.VERSION.SDK_INT >= 28) runCatching {
+                outs.filter {
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    (Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                        it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))
+                }.singleOrNull()?.let { d ->
+                    d.address?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" && it != "00:00:00:00:00:00" }
+                        ?.let { it to d.productName.toString() }
+                }
+            }.getOrNull() else null
+            personalOutput.value = device
+            val custom = device?.let { prefs.devicePreset(it.first) }.orEmpty()
+            val target = com.ahmedsoliman.asmusic.core.OutputEq.pick(out, prefs.carEq.value, custom.ifBlank { prefs.btEq.value }, prefs.wiredEq.value)
             val before = prefs.eqBefore
             if (target != null) {
                 if (before.isBlank()) prefs.eqBefore = prefs.eq.value.name

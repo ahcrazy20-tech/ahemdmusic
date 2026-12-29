@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MixPlanTest {
+    @Test fun tempoPair() {
+        val m = MixPlan.Mix(95000L, 5000L)
+        val shorter = MixPlan.pair(m, 120, 165)
+        assertTrue(shorter.fadeMs < m.fadeMs)
+        assertEquals(100000L, shorter.startMs + shorter.fadeMs)
+        assertEquals(m, MixPlan.pair(m, 120, 60))
+        assertEquals(m, MixPlan.pair(m, 120, 0))
+    }
     @Test fun tempoPreservesEnd() {
         val m = MixPlan.Mix(95000, 5100)
         assertEquals(MixPlan.Mix(95100, 5000), MixPlan.onBeat(m, 120))

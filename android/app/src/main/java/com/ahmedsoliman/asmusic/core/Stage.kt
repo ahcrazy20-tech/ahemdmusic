@@ -12,6 +12,7 @@ object Stage {
     val processor = StageProcessor()
     /** The second player used while two songs blend needs its own. */
     val tailProcessor = StageProcessor()
+    @Volatile var depth = 1f
     fun set(on: Boolean) { processor.enabled = on; tailProcessor.enabled = on }
 }
 
@@ -33,15 +34,18 @@ class StageProcessor : BaseAudioProcessor() {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val out = replaceOutputBuffer(size)
-        val on = enabled
+        val depth = Stage.depth
+        val on = enabled && depth > 0f
         if (!on) out.put(inputBuffer)
         else {
             val s = stage ?: Surround(rate).also { stage = it }
             if (!wasOn) s.reset()
             while (inputBuffer.remaining() >= 4) {
-                s.push(inputBuffer.short / 32768f, inputBuffer.short / 32768f)
-                out.putShort((VoiceMix.soft(s.left) * 32767f).toInt().toShort())
-                out.putShort((VoiceMix.soft(s.right) * 32767f).toInt().toShort())
+                val left = inputBuffer.short / 32768f
+                val right = inputBuffer.short / 32768f
+                s.push(left, right)
+                out.putShort(((left + (VoiceMix.soft(s.left) - left) * depth) * 32767f).toInt().toShort())
+                out.putShort(((right + (VoiceMix.soft(s.right) - right) * depth) * 32767f).toInt().toShort())
             }
             while (inputBuffer.hasRemaining()) out.put(inputBuffer.get())
         }
