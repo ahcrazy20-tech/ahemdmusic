@@ -605,7 +605,19 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
     val speed by app.player.speed.collectAsState()
     val smooth = rememberSmooth(app.player.position.collectAsState(), playing, speed)
     val l = lines
-    val idx = remember(position, l) { l?.indexOfLast { it.atMs in 0..position } ?: -1 }
+    val idx by remember(l, smooth) { androidx.compose.runtime.derivedStateOf {
+        val at = smooth.value
+        if (l.isNullOrEmpty() || l.first().atMs < 0L) l?.indexOfLast { it.atMs in 0..at } ?: -1
+        else {
+            var lo = 0
+            var hi = l.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (l[mid].atMs <= at) lo = mid + 1 else hi = mid
+            }
+            lo - 1
+        }
+    } }
     val state = rememberLazyListState()
     LaunchedEffect(idx) { if (idx >= 0) state.animateScrollToItem(maxOf(0, idx - 2)) }
     Column(Modifier.fillMaxSize()) {
@@ -620,7 +632,7 @@ private fun LyricsPane(app: AsMusicApp, s: Song, position: Long, duration: Long,
                             when { active -> Color.White; i < idx -> Color.White.copy(alpha = 0.35f); else -> Color.White.copy(alpha = 0.6f) },
                             tween(300), label = "lc"
                         )
-                        val sc by animateFloatAsState(if (active) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "ls")
+                        val sc by animateFloatAsState(if (active) 1.025f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "ls")
                         Column(Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }.clickable(enabled = line.atMs >= 0) { app.player.seekTo(line.atMs) }) {
                             val look = MaterialTheme.typography.titleLarge.copy(
                                 fontSize = 24.sp, lineHeight = 32.sp, fontWeight = if (active) FontWeight.Black else FontWeight.Bold, textAlign = TextAlign.Start

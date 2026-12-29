@@ -72,6 +72,10 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
     val followed by app.follow.followed.collectAsState()
     val songs by app.library.songs.collectAsState()
     val mine = remember(songs, name) { songs.filter { Catalog.sameName(it.artist, name) || it.artist.equals(name, true) } }
+    val counts by app.library.playCounts.collectAsState()
+    val favouritesHere = remember(mine, counts) {
+        mine.filter { (counts[it.id] ?: 0) > 0 }.sortedByDescending { counts[it.id] ?: 0 }.take(6)
+    }
     val owned = rememberOwned(app, songs)
     val following = followed.any { Catalog.sameName(it, name) }
 
@@ -148,6 +152,23 @@ fun ArtistPage(app: AsMusicApp, name: String, onClose: () -> Unit) {
                         }
                     }
 
+                    if (favouritesHere.isNotEmpty()) item {
+                        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                            Text(if (com.ahmedsoliman.asmusic.core.Tr.arabic) "الأكثر استماعًا عندك" else "Your most played",
+                                modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
+                            LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(favouritesHere) { track ->
+                                    Column(Modifier.width(120.dp).bounceClick { app.player.playSong(track, mine) }) {
+                                        SongArt(song = track, size = 120, rounded = 18)
+                                        RawText(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                        Text(if (com.ahmedsoliman.asmusic.core.Tr.arabic) "${counts[track.id]} مرة" else "${counts[track.id]} plays",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     bio?.let { b -> item { BioCard(b, Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp)) } }
 
                     if (mine.isNotEmpty()) item {

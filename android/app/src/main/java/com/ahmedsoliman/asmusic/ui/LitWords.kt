@@ -69,6 +69,14 @@ internal fun LitText(line: Lyrics.Line, next: Long?, now: State<Long>, lit: Colo
             val n = WordSheet.lit(line, now.value, next)
             val whole = n.toInt().coerceAtMost(spans.size)
             if (whole > 0) clipPath(l.getPathForRange(0, spans[whole - 1].last + 1)) { drawText(l, lit) }
+            if (line.words.isNotEmpty() && whole in spans.indices && n > 0f) {
+                val word = spans[whole]
+                if (word.first >= 0 && word.last < line.text.length) {
+                    val path = l.getPathForRange(word.first, word.last + 1)
+                    drawPath(path, lit.copy(alpha = 0.22f))
+                    clipPath(path) { drawText(l, Color.White) }
+                }
+            }
             val part = n - whole
             if (whole < spans.size && part > 0.02f) {
                 val s = spans[whole]; val r: Rect = l.getPathForRange(s.first, s.last + 1).getBounds()

@@ -8,6 +8,16 @@ package com.ahmedsoliman.asmusic.core
  * minute is and starts when the song is really on its way out.
  */
 object MixPlan {
+    // Round overlap to whole beats while keeping its analysed endpoint.
+    fun onBeat(mix: Mix, bpm: Int): Mix {
+        if (bpm !in 60..200 || mix.fadeMs < 1500L) return mix
+        val beats = (mix.fadeMs * bpm + 30000L) / 60000L
+        val length = (beats * 60000L + bpm / 2) / bpm
+        val delta = mix.fadeMs - length
+        if (kotlin.math.abs(delta) > 300L || mix.startMs + delta < 0) return mix
+        return Mix(mix.startMs + delta, length)
+    }
+
 
     /** Start the next song at [startMs] of this one and blend for [fadeMs]. */
     data class Mix(val startMs: Long, val fadeMs: Long)

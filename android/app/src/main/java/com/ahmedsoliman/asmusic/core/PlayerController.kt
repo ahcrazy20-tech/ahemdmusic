@@ -440,7 +440,8 @@ class PlayerController(private val ctx: Context, private val library: Library, p
                 val shift = AudioEdit.get(song.id)?.startMs ?: 0L      // trimmed songs start later in the file
                 val from = (dur - 30_000L).coerceAtLeast(0L)
                 val lv = withContext(Dispatchers.IO) { AudioEdit.levels(song.path, from + shift, dur + shift) }
-                val best = lv?.let { MixPlan.smart(it, from, dur) }
+                val bpm = withContext(Dispatchers.IO) { SongSense.of(song.id)?.bpm?.toInt() ?: 0 }
+                val best = (lv?.let { MixPlan.smart(it, from, dur) } ?: fallback)?.let { MixPlan.onBeat(it, bpm) }
                 if (mixPlanKey == key && best != null) { mixPlan = best; pokeTicker() }
             }
         }

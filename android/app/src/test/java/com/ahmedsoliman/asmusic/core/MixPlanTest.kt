@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MixPlanTest {
+    @Test fun tempoPreservesEnd() {
+        val m = MixPlan.Mix(95000, 5100)
+        assertEquals(MixPlan.Mix(95100, 5000), MixPlan.onBeat(m, 120))
+        assertEquals(m, MixPlan.onBeat(m, 0))
+        assertEquals(m, MixPlan.onBeat(m, 240))
+    }
+
     private val dur = 200_000L
     private val from = dur - 30_000L
     private fun levels(f: (Int) -> Float) = FloatArray(300, f)

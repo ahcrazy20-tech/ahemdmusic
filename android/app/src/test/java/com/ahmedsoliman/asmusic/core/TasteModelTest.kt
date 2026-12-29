@@ -9,6 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TasteModelTest {
+    @Test fun varietyKeepsAllTracks() {
+        assertEquals(listOf("One","Two","One"), TasteModel.spread(listOf("One","One","Two"), 3) { it })
+        assertEquals(listOf("One","One"), TasteModel.spread(listOf("One","One"), 2) { it })
+    }
+
     @Test fun resultLabelsAndDailyMix() {
         val labels = ResultRules.unrequested("حفله", listOf("حفلة", "live"))
         assertFalse(ResultRules.matches("حفلة", labels))

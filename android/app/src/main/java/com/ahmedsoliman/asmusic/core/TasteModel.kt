@@ -14,6 +14,20 @@ import kotlin.math.tanh
  * the AI prompts) rank their candidates with [score] / [rerank].
  */
 object TasteModel {
+    /** Preserve ranking except when a different artist can break a streak. */
+    fun <T> spread(ranked: List<T>, limit: Int, artist: (T) -> String): List<T> {
+        val pool = ranked.map { it to artistKey(artist(it)) }.toMutableList()
+        val result = ArrayList<T>()
+        var last = ""
+        while (pool.isNotEmpty() && result.size < limit) {
+            val i = if (last.isEmpty()) 0 else pool.indexOfFirst { it.second != last }.coerceAtLeast(0)
+            val next = pool.removeAt(i)
+            result.add(next.first)
+            last = next.second
+        }
+        return result
+    }
+
 
     enum class Outcome { SKIP, PARTIAL, COMPLETE }
 

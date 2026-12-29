@@ -1,6 +1,8 @@
 package com.ahmedsoliman.asmusic.ui
 
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
@@ -336,6 +338,10 @@ private fun TarabRoot(app: AsMusicApp, initialTab: Int) {
             }
         }
     }
+        if (premium && !showPlayer && !safeBanner) {
+            TarabActivityPill(current?.title, isPlaying, downloadBusy && tab != 3,
+                Modifier.align(Alignment.TopCenter), { showPlayer = true }, { tab = 3 })
+        }
         SplashOverlay()
         // back goes Home first, then leaves the app
         androidx.activity.compose.BackHandler(enabled = tab != TAB_HOME && tab != 4) { tab = if (tab == 5) 6 else TAB_HOME }
@@ -738,6 +744,43 @@ private fun GlassNavBar(
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Medium
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TarabActivityPill(title: String?, playing: Boolean, busy: Boolean,
+    modifier: Modifier, open: () -> Unit, downloads: () -> Unit) {
+    var label by remember { mutableStateOf("") }
+    var forDownloads by remember { mutableStateOf(false) }
+    var previousBusy by remember { mutableStateOf(busy) }
+    var previousPlay by remember { mutableStateOf(playing to title) }
+    val ar = com.ahmedsoliman.asmusic.core.Tr.arabic
+    LaunchedEffect(playing, title, busy) {
+        val changed = previousPlay != (playing to title)
+        val started = !previousBusy && busy
+        previousBusy = busy
+        previousPlay = playing to title
+        forDownloads = started
+        label = when {
+            started -> if (ar) "التحميل جارٍ" else "Downloads active"
+            changed && playing && !title.isNullOrBlank() -> title
+            else -> ""
+        }
+        if (label.isNotBlank()) { kotlinx.coroutines.delay(2000); label = "" }
+    }
+    androidx.compose.animation.AnimatedVisibility(visible = label.isNotEmpty(),
+        modifier = modifier.statusBarsPadding().padding(top = 6.dp),
+        enter = androidx.compose.animation.slideInVertically { -it } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.fadeOut()) {
+        Row(Modifier.widthIn(max = 260.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(androidx.compose.ui.graphics.Color(0xF5161520))
+            .clickable { if (forDownloads) downloads() else open() }
+            .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (forDownloads) AsIcons.Download else AsIcons.Play, null,
+                tint = androidx.compose.ui.graphics.Color(0xFFF2B9EB), modifier = Modifier.size(18.dp))
+            RawText(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
