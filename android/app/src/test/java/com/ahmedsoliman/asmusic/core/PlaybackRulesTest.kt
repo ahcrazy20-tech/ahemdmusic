@@ -8,6 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackRulesTest {
+    @Test fun screenOffOverridesStaleVisibilityButKeepsFades() {
+        assertEquals(5000L, PlaybackRules.tickDelayMs(true, true, false, 60000, 200000, 0))
+        assertEquals(250L, PlaybackRules.tickDelayMs(true, true, false, 199000, 200000, 4000))
+    }
+
+    @Test fun coverSamplesUseDimensionsInsteadOfCompressedSize() {
+        assertEquals(1, CoverSizing.sample(600, 600, 1024))
+        assertEquals(1, CoverSizing.sample(1024, 768, 1024))
+        assertEquals(4, CoverSizing.sample(3000, 4000, 1024))
+        assertEquals(8, CoverSizing.sample(8000, 4000, 1536))
+    }
+
     @Test fun callResumeHonorsTimeoutFocusAndStableEnd() {
         fun decide(ms: Long, samples: Int, enabled: Boolean = true, busy: Boolean = false) =
             PlaybackRules.callAction(ms, samples, enabled, busy)

@@ -26,11 +26,39 @@ import org.json.JSONObject
 object Artwork {
 
     private lateinit var dir: File
-    private val memory = LruCache<String, Bitmap>(12 * 1024 * 1024).let { _ ->
-        object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
-            override fun sizeOf(key: String, value: Bitmap) = value.byteCount
-        }
+    private val memory = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+
+    fun trimMemory() = memory.evictAll()
+
+    private fun decodeCover(f: File, edge: Int, preview: Boolean): Bitmap? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.absolutePath, opts)
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+        opts.inSampleSize = CoverSizing.sample(opts.outWidth, opts.outHeight, edge)
+        opts.inJustDecodeBounds = false
+        if (preview) opts.inPreferredConfig = Bitmap.Config.RGB_565
+        return BitmapFactory.decodeFile(f.absolutePath, opts)
+    }
+
+    // Stream compressed input through disk so a full source byte array and a
+    // full-resolution bitmap are never held together. Publish only complete JPEGs.
+    private fun storeCover(input: java.io.InputStream, id: String, quality: Int): Boolean {
+        val source = File.createTempFile("cover-", ".tmp", dir)
+        try {
+            source.outputStream().use { input.copyTo(it) }
+            val bitmap = decodeCover(source, 1536, false) ?: return false
+            try {
+                val target = File.createTempFile("encoded-", ".tmp", dir)
+                try {
+                    val ok = target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+                    return ok && target.length() >= 512 && target.renameTo(file(id))
+                } finally { target.delete() }
+            } finally { bitmap.recycle() }
+        } finally { source.delete() }
+    }
+
     // a Discover screen asks for dozens of covers at once: three workers, not one thread each
     private val pool = java.util.concurrent.Executors.newFixedThreadPool(3) { r ->
         Thread(r, "artwork").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
@@ -66,12 +94,7 @@ object Artwork {
         memory.get(songId)?.let { return it }
         val f = file(songId)
         if (!f.exists() || f.length() < 512) return null
-        val opts = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
-            if (f.length() > 180_000) inSampleSize = 2     // big covers: half size is plenty for cards
-        }
-        val bmp = runCatching { BitmapFactory.decodeFile(f.absolutePath, opts) }.getOrNull()
-            ?: return null
+        val bmp = runCatching { decodeCover(f, 1024, true) }.getOrNull() ?: return null
         memory.put(songId, bmp)
         return bmp
     }
@@ -141,12 +164,7 @@ object Artwork {
             c.readTimeout = 12000
             c.setRequestProperty("User-Agent", Net.MOBILE_UA)
             if (c.responseCode !in 200..299) return false
-            val bytes = c.inputStream.use { it.readBytes() }
-            if (bytes.size < 1024) return false
-            // Re-encode to keep the cache small and uniform.
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
-            file(songId).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-            true
+            c.inputStream.use { storeCover(it, songId, 88) }
         } catch (_: Throwable) {
             false
         } finally {
@@ -156,11 +174,10 @@ object Artwork {
 
     /** Save a cover the user picked from the gallery. */
     fun saveFromUri(ctx: Context, songId: String, uri: android.net.Uri): Boolean = try {
-        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        val bmp = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        if (bmp == null) false else {
-            forget(songId)
-            file(songId).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val saved = ctx.contentResolver.openInputStream(uri)?.use { storeCover(it, songId, 90) } == true
+        if (!saved) false else {
+            memory.remove(songId)
+            missing.remove(songId)
             versionState.intValue++
             true
         }

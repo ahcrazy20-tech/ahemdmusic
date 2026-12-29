@@ -153,7 +153,7 @@ object PlaybackRules {
         if (!playing) return null
         if (sleepFading) return FAST_TICK_MS
         val fading = fadeMs > 0 && durMs > 0 && (posMs < fadeMs || durMs - posMs <= fadeMs)
-        if (fading || appVisible) return FAST_TICK_MS
+        if (fading || (appVisible && screenOn)) return FAST_TICK_MS
         if (screenOn) return SCREEN_ON_TICK_MS
         if (fadeMs > 0 && durMs > 0) {
             val untilFade = durMs - fadeMs - posMs

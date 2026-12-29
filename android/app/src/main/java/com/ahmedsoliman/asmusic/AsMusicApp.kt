@@ -84,6 +84,14 @@ class AsMusicApp : Application() {
         watchBluetooth()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            com.ahmedsoliman.asmusic.core.Artwork.trimMemory()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val t0 = android.os.SystemClock.elapsedRealtime()

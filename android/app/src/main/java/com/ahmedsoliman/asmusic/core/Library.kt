@@ -67,9 +67,9 @@ class Library(private val ctx: Context) {
 
     @Synchronized
     fun rescan() {
-        val files = musicDir.listFiles()?.filter {
+        val files = musicDir.listFiles()?.asSequence()?.filter {
             it.isFile && it.extension.lowercase() in AUDIO && !it.name.endsWith(".part")
-        } ?: emptyList()
+        } ?: emptySequence()
 
         val list = files.map { f ->
             val id = stableId(f.name)
@@ -91,7 +91,7 @@ class Library(private val ctx: Context) {
             )
         }
         // lowercase once per song, not twice per comparison
-        _songs.value = list.map { it to it.title.lowercase() }.sortedBy { it.second }.map { it.first }
+        _songs.value = list.map { it to it.title.lowercase() }.toMutableList().apply { sortBy { it.second } }.map { it.first }
         lastScanAt = android.os.SystemClock.elapsedRealtime()
     }
 
