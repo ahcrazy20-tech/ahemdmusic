@@ -18,6 +18,7 @@ object LiveStats {
         val moods: List<Pair<String, Int>>,
         val topArtistsWeek: List<Pair<String, Int>>,
         val hours: IntArray,
+        val monthMin: Int, val monthPlays: Int, val monthTracks: Int,
         val playsToday: Int
     )
 
@@ -54,7 +55,8 @@ object LiveStats {
     /** Blocking (reads song lengths): call off the main thread. */
     fun build(library: Library): Snapshot {
         val now = System.currentTimeMillis()
-        val from = startOfDay(13)
+        val month = startOfDay(Calendar.getInstance().get(Calendar.DAY_OF_MONTH) - 1)
+        val from = minOf(month, startOfDay(13))
         val all = PlayHistory.all().sortedBy { it.at }
         val recent = all.filter { it.at >= from }
         val listened = LongArray(recent.size)
@@ -90,6 +92,9 @@ object LiveStats {
             hours[h] += (listened[i] / 60_000L).toInt()
         }
         return Snapshot(
+            monthMin = minutesBetween(month, now + 1),
+            monthPlays = recent.count { it.at in month..now },
+            monthTracks = recent.filter { it.at in month..now }.map { it.songId }.distinct().size,
             todayMin = minutesBetween(today0, now + 1),
             weekMin = minutesBetween(week0, now + 1),
             lastWeekMin = minutesBetween(startOfDay(13), week0),

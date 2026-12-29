@@ -73,6 +73,10 @@ fun LiveStatsDialog(app: AsMusicApp, onClose: () -> Unit) {
                     )
                 }
 
+                val ar = com.ahmedsoliman.asmusic.core.Tr.arabic
+                StatTile(if (ar) "الشهر الحالي" else "This month", hm(s.monthMin),
+                    if (ar) "${s.monthPlays} مرة تشغيل · ${s.monthTracks} أغنية مختلفة" else "${s.monthPlays} plays · ${s.monthTracks} distinct tracks",
+                    Modifier.fillMaxWidth())
                 Text("Last 7 days", fontWeight = FontWeight.Bold)
                 val max = (s.days.maxOfOrNull { it.minutes } ?: 0).coerceAtLeast(10)
                 Canvas(Modifier.fillMaxWidth().height(120.dp)) {
