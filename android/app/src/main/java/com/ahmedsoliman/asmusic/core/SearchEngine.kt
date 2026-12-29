@@ -125,9 +125,10 @@ object SearchEngine {
         val seen = LinkedHashMap<String, SearchResult>()
         val hits = HashMap<String, Int>()
         lists.forEach { list ->
+            val counted = HashSet<String>()
             list.forEach { r ->
                 if (!seen.containsKey(r.vid)) seen[r.vid] = r
-                hits[r.vid] = (hits[r.vid] ?: 0) + 1
+                if (counted.add(r.vid)) hits[r.vid] = (hits[r.vid] ?: 0) + 1
             }
         }
         // A song uploaded by several channels shows up under several ids; count those too.
@@ -139,8 +140,7 @@ object SearchEngine {
 
         val nq = Dedupe.normalize(query)
         val words = nq.split(' ').filter { it.length >= 2 }
-        val qLower = query.lowercase()
-        val askedForJunk = junkWords.filter { qLower.contains(it) }.toSet()
+        val unwanted = ResultRules.unrequested(query, junkWords)
 
         val scored = seen.values.mapIndexed { order, r ->
             val hay = Dedupe.normalize(r.title + " " + r.artist)
@@ -161,7 +161,7 @@ object SearchEngine {
             score += 1.5 * ((hits[r.vid] ?: 1) - 1).coerceAtMost(3)
             score += 0.5 * ((keyHits[Dedupe.normalize(r.title)] ?: 1) - 1).coerceAtMost(4)
             val tLower = r.title.lowercase()
-            if (junkWords.any { it !in askedForJunk && tLower.contains(it) }) score -= 3.0
+            if (ResultRules.matches(r.title, unwanted)) score -= 3.0
             if (tLower.contains("official") || r.title.contains("رسمي")) score += 1.0
             // a real catalogue song (right title, singer and cover), not somebody's upload
             if (r.source == DeviceExtractor.SONGS) score += 2.0

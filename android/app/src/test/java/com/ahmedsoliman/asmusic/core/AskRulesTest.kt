@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AskRulesTest {
+    @Test fun dialectAndCombinedDurations() {
+        assertEquals(Ask.Sleep(75), p("طفي بعد ساعة و١٥ دقيقة"))
+        assertEquals(Ask.Sleep(130), p("وقف بعد ساعتين و ١٠ دقايق"))
+        assertEquals(Ask.Sleep(30), p("سكر بعد نصف ساعة"))
+        assertEquals(Ask.Sleep(90), p("اقفل بعد ساعة و نص"))
+        assertEquals(Ask.Sleep(85), p("stop after 1 hour and 25 minutes"))
+        assertEquals(Ask.WhatIsThis, p("وش اسم هالأغنية؟"))
+        assertEquals(Ask.Similar, p("أبي شي مثل هذي"))
+    }
+
     private fun p(s: String) = AskRules.parse(s)
 
     @Test fun `sleep timer in both languages`() {

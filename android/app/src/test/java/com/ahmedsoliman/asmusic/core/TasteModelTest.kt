@@ -9,6 +9,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TasteModelTest {
+    @Test fun resultLabelsAndDailyMix() {
+        val labels = ResultRules.unrequested("حفله", listOf("حفلة", "live"))
+        assertFalse(ResultRules.matches("حفلة", labels))
+        assertFalse(ResultRules.matches("Alive", labels))
+        assertTrue(ResultRules.matches("Concert (Live)", labels))
+        val items = listOf(Triple("1", "أغنية", "أحمد"), Triple("2", "اغنيه", "احمد"),
+            Triple("3", "اغنيه", "محمد"), Triple("1", "other", "other"))
+        assertEquals(listOf(items[0], items[2]), ResultRules.unique(items, { it.first }, { it.second }, { it.third }))
+    }
+
     private val day = 86_400_000L
     private val now = 400 * day
 

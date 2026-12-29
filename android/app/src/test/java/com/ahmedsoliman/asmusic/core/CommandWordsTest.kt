@@ -5,6 +5,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommandWordsTest {
+    @Test fun dialectRequests() {
+        assertEquals(Kind.NEXT, p("يا طرب فوتها").kind)
+        assertEquals(Kind.PREVIOUS, p("اللي قبل دي").kind)
+        assertEquals("calm, relaxed, soft", p("أبغى شي رايق").mood)
+        assertEquals("", p("أبغى شي رايق").artist)
+        assertEquals("محمد عبده", p("يا طرب حط لي محمد عبده").query)
+        assertEquals("عمرو دياب", p("عايزة أسمع عمرو دياب").query)
+    }
+
     private fun p(s: String) = CommandWords.parse(s)
 
     @Test fun `a song by name is a search for just the name`() {

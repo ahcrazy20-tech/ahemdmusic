@@ -270,7 +270,7 @@ object ForYou {
                     (because.flatMap { it.items.take(4) } + discover).shuffled(java.util.Random(day)),
                     taste, part, java.util.Random(day), jitter = 1.2, title = { it.title }, artist = { it.artist }
                 )
-                val mix = (learned(aiPicks) + blend).distinctBy { it.vid.ifBlank { it.title } }.take(25)
+                val mix = ResultRules.unique(learned(aiPicks) + blend, { it.vid }, { it.title }, { it.artist }).take(25)
 
                 val sections = buildList {
                     if (mix.isNotEmpty()) add(Section("mix", "Your daily mix", "", mix))

@@ -23,14 +23,14 @@ object CommandWords {
     )
 
     private val PAUSE = listOf("كفاية", "اقفلها", "سكتها", "وقف", "إيقاف", "ايقاف", "بس كده", "اسكت", "pause", "stop")
-    private val RESUME = listOf("كمل", "استمر", "resume", "continue")
-    private val NEXT = listOf("عديها", "عدّيها", "اللي بعدها", "التالي", "الي بعده", "اللي بعده", "غيرها", "غير الاغنيه", "غير الأغنية", "next", "skip")
-    private val PREV = listOf("السابق", "اللي قبلها", "الي قبلها", "ارجع", "previous", "go back")
+    private val RESUME = listOf("كملها", "كمل تشغيل", "كمل", "استمر", "resume", "continue")
+    private val NEXT = listOf("فوتها", "اللي بعديها", "اللي وراها", "تخطى", "عديها", "عدّيها", "اللي بعدها", "التالي", "الي بعده", "اللي بعده", "غيرها", "غير الاغنيه", "غير الأغنية", "next", "skip")
+    private val PREV = listOf("اللي قبل دي", "السابقة", "السابق", "اللي قبلها", "الي قبلها", "ارجع", "previous", "go back")
     private val SHUFFLE = listOf("شفل", "عشوائي", "shuffle", "random")
     private val FAVS = listOf("المفضل", "المفضلة", "المفضله", "favourite", "favorite", "favourites")
 
     private val MOODS = listOf(
-        "calm, relaxed, soft" to listOf("رايقة", "على رواق", "هادي", "هادئ", "هاديه", "هادية", "هادئة", "رايق", "calm", "chill", "relax", "soft", "quiet"),
+        "calm, relaxed, soft" to listOf("روقان", "روقاني", "رايقة", "على رواق", "هادي", "هادئ", "هاديه", "هادية", "هادئة", "رايق", "calm", "chill", "relax", "soft", "quiet"),
         "sad, emotional, slow" to listOf("حزين", "حزينة", "حزينه", "زعلان", "بكا", "sad", "cry", "heartbreak", "emotional"),
         "energetic, upbeat, workout" to listOf("فرفشة", "شغل عالي", "حماس", "نشيط", "حماسي", "سريع", "جيم", "تمرين", "energetic", "upbeat", "workout", "gym", "hype", "fast"),
         "party, dance" to listOf("حفلة", "رقص", "فرح", "مهرجان", "party", "dance", "club"),
@@ -45,7 +45,7 @@ object CommandWords {
 
     private val FILLER = Regex(
         "(?<![\\p{L}])(?:play|put on|some|songs?|music|of|by|from|please|something|me|the|a|any|i want|i wanna|listen to|to|for|hits?|best|" +
-            "(?:ت|ا)?شغل(?:ي|لي|نا|ها)?|عايز(?:ك)?|عاوز(?:ك)?|ابغي|بدي|ودي|ابي|سمعني|سمعيني|حطلي|حطلنا|ضربلي|هاتلي|اسمع|حاجه|اغاني|اغنيه|" +
+            "(?:ت|ا)?شغل(?:ي|لي|نا|ها)?|عايز(?:ك|ه)?|عاوز(?:ك|ه)?|ابغي|بدي|ودي|ابي|سمعني|سمعيني|حط لي|حطلي|حطلنا|ضربلي|هاتلي|اسمع|حاجه|اغاني|اغنيه|" +
             "طيب|طب|ممكن|من|ل|لي|لو سمحت|بقي|كمان)(?![\\p{L}])"
     )
 
@@ -64,6 +64,8 @@ object CommandWords {
     fun parse(text: String): Command {
         // speech comes with a full stop, and "عمرو دياب." is nobody
         val t = AskRules.fold(text).replace(STOPS, " ").trim()
+            .replace(Regex("^(?:يا طرب +)?(?:ابغي|ابي|ودي|عايز|عاوزه|عايزه|عاوز) +(?:شي|شيء|حاجه) +"), "")
+            .removePrefix("يا طرب ").trim()
         fun has(r: Regex) = r.containsMatchIn(t)
         return when {
             has(next) -> Command(Kind.NEXT, heard = text)
