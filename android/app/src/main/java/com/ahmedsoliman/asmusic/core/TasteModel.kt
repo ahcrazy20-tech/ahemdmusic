@@ -81,7 +81,8 @@ object TasteModel {
         /** artist key -> weight of real listens in each [daypart]. */
         val artistParts: Map<String, DoubleArray>,
         val globalParts: DoubleArray,
-        val likedArtists: Set<String>
+        val likedArtists: Set<String>,
+        val weekdayBoost: Set<String> = emptySet()
     ) {
         /** A song you keep skipping: leave it out of suggestions. */
         fun burned(songKey: String): Boolean {
@@ -128,12 +129,21 @@ object TasteModel {
         val parts = HashMap<String, DoubleArray>()
         val global = DoubleArray(4)
 
+        val calendar = java.util.Calendar.getInstance()
+        calendar.timeInMillis = now
+        val weekday = calendar.get(java.util.Calendar.DAY_OF_WEEK)
+        val sameDays = HashMap<String, MutableSet<Int>>()
         for (l in listens) {
             val ak = artistKey(l.artist)
             val w = exp(-((now - l.at).coerceAtLeast(0L) / 86_400_000.0) / DECAY_DAYS)
             if (ak.isNotBlank()) { names.putIfAbsent(ak, l.artist.trim()); songArtist[l.key] = ak }
             when (l.outcome) {
                 Outcome.COMPLETE -> {
+                    if (ak.isNotBlank() && now - l.at in 1L..90L * 86_400_000L) {
+                        calendar.timeInMillis = l.at
+                        if (calendar.get(java.util.Calendar.DAY_OF_WEEK) == weekday)
+                            sameDays.getOrPut(ak) { mutableSetOf() }.add(calendar.get(java.util.Calendar.DAY_OF_YEAR))
+                    }
                     songScore.merge(l.key, 1.0 * w, Double::plus)
                     completes.merge(l.key, 1, Int::plus)
                     completeDays.getOrPut(l.key) { HashSet() }.add(l.at / 86_400_000L)
@@ -185,7 +195,7 @@ object TasteModel {
         val songs = keys.associateWith { k ->
             SongTaste(songScore[k] ?: 0.0, skips[k] ?: 0, completes[k] ?: 0, repeats[k] ?: 0, k in likes)
         }
-        return Profile(songs, artists, artistSkips, names, parts, global, likedArtists)
+        return Profile(songs, artists, artistSkips, names, parts, global, likedArtists, sameDays.filterValues { it.size >= 2 }.keys.toSet())
     }
 
     /**
@@ -195,7 +205,7 @@ object TasteModel {
     fun score(p: Profile, songKey: String, artistKey: String, part: Int): Double {
         val a = p.artists[artistKey] ?: 0.0
         val s = p.songs[songKey]?.score ?: 0.0
-        return 2.0 * tanh(a / 6.0) + tanh(s / 3.0) + 0.8 * ln(p.partLift(artistKey, part))
+        return 2.0 * tanh(a / 6.0) + tanh(s / 3.0) + 0.8 * ln(p.partLift(artistKey, part)) + (if (artistKey in p.weekdayBoost) 0.35 else 0.0)
     }
 
     /**
