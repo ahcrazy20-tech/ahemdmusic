@@ -219,14 +219,15 @@ fun AudioBars(
     colors: List<Color> = LocalBrand.current
 ) {
     val ctx = LocalContext.current
-    val levels = remember { FloatArray(bars) }
+    val modernBars = TarabStyle.current.value
+    val levels = remember(bars) { FloatArray(bars) }
     var frame by remember { mutableStateOf(0) }
     val allowed = remember {
         androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
     var real by remember { mutableStateOf(false) }
-    DisposableEffect(sessionId, allowed, playing) {
+    DisposableEffect(sessionId, allowed, playing, bars) {
         var v: android.media.audiofx.Visualizer? = null
         if (allowed && playing && sessionId > 0) runCatching {
             v = android.media.audiofx.Visualizer(sessionId).apply {
@@ -253,7 +254,7 @@ fun AudioBars(
         onDispose { runCatching { v?.enabled = false; v?.release() }; real = false }
     }
     // paused: the bars rest, and so does the processor
-    val phase = if (!playing) 0.6f else {
+    val phase = if (!playing || real) 0.6f else {
         val t = rememberInfiniteTransition(label = "bars")
         t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "p").value
     }
@@ -261,12 +262,17 @@ fun AudioBars(
     Canvas(modifier) {
         if (frame < 0) return@Canvas
         val gap = size.width / bars
-        val w = gap * 0.55f
+        val w = gap * (if (modernBars) 0.48f else 0.55f)
         val brush = Brush.verticalGradient(colors.reversed())
         for (i in 0 until bars) {
             val sim = 0.25f + 0.75f * abs(sin(phase * (1 + i % 3) + i * 0.6f)) * (0.5f + 0.5f * abs(sin(phase * 0.5f + i)))
             val lv = if (real) levels[i].coerceAtLeast(0.06f) else sim * energy
-            val h = (size.height * lv).coerceAtLeast(w)
+            val heightFactor = when {
+                !modernBars -> lv
+                !playing -> 0.09f + 0.32f * abs(sin(i * 0.51f)) * abs(sin(i * 0.14f))
+                else -> kotlin.math.sqrt(lv.coerceIn(0f, 1f))
+            }
+            val h = (size.height * heightFactor).coerceAtLeast(w)
             drawRoundRect(
                 brush = brush,
                 topLeft = Offset(i * gap + (gap - w) / 2, (size.height - h) / 2),

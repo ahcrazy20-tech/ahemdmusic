@@ -360,7 +360,19 @@ fun SettingsScreen(app: AsMusicApp) {
             FilterChip(selected = lang != "en", onClick = { app.prefs.setLang("ar") }, label = { RawText("العربية") })
             FilterChip(selected = lang == "en", onClick = { app.prefs.setLang("en") }, label = { RawText("English") })
         }
-        SectionHeader("Themes")
+        val style = TarabStyle.current
+            val arabicUi = com.ahmedsoliman.asmusic.core.Tr.arabic
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(if (arabicUi) "تصميم طرب الجديد" else "Tarab Premium UI", fontWeight = FontWeight.Bold)
+                    Text(if (arabicUi) "ألوان الغلاف وبطاقة التشغيل الذكية. عطّله للرجوع للتصميم السابق." else "Artwork colours and smart playback card. Turn off for classic layout.", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = style.value, onCheckedChange = { enabled ->
+                    ctx.getSharedPreferences("tarab_ui", 0).edit().putBoolean("premium", enabled).apply()
+                    style.value = enabled
+                })
+            }
+            SectionHeader("Themes")
         ThemePresets(app)
         SectionHeader("Size & density")
         SizeSettings(app)

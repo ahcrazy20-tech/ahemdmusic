@@ -61,7 +61,8 @@ import kotlinx.coroutines.withContext
  * daily mix, followed artists), so it opens instantly and works offline.
  */
 @Composable
-fun HomeScreen(app: AsMusicApp, go: (Int) -> Unit) {
+fun HomeScreen(app: AsMusicApp, state: androidx.compose.foundation.lazy.LazyListState, openPlayer: () -> Unit, openQueue: () -> Unit, go: (Int) -> Unit) {
+    val modern = TarabStyle.current.value
     val songs by app.library.songs.collectAsState()
     val current by app.player.current.collectAsState()
     val feed by ForYou.feed.collectAsState()
@@ -114,9 +115,20 @@ fun HomeScreen(app: AsMusicApp, go: (Int) -> Unit) {
         in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..21 -> "Good evening"; else -> "Late night"
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
+    val mode by app.prefs.themeMode.collectAsState()
+    val base = if (mode == ThemeMode.AMOLED.name) Color.Black else MaterialTheme.colorScheme.background
+    val shade by animateColorAsState(if (modern) current?.let { rememberArtAccent(it) } ?: MaterialTheme.colorScheme.primary else base, tween(650), label = "homeWash")
+    LazyColumn(Modifier.fillMaxSize().then(if (modern) Modifier.background(Brush.verticalGradient(
+        0f to lerp(base, shade, 0.21f), 0.48f to lerp(base, shade, 0.045f), 1f to base
+    )) else Modifier), state = state) {
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (modern) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(brandBrush()), contentAlignment = Alignment.Center) {
+                        RawText("طرب", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
                 BrandTitle(greeting, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = { go(TAB_DISCOVER) }) { Icon(AsIcons.Search, contentDescription = "Search") }
                 IconButton(onClick = { go(TAB_SETTINGS) }) { Icon(AsIcons.Settings, contentDescription = "Settings") }
@@ -124,7 +136,7 @@ fun HomeScreen(app: AsMusicApp, go: (Int) -> Unit) {
         }
         val featured = current ?: recent.firstOrNull()
         if (featured != null) item(key = "resume") {
-            ResumeCard(app, featured, playing = current != null)
+            ResumeCard(app, featured, current != null, openPlayer, openQueue) { go(3) }
         }
         item(key = "listen") {
             LazyRow(
@@ -244,7 +256,10 @@ private fun PlayAll(onClick: () -> Unit) = IconButton(onClick = onClick) {
 
 /** The last song, one tap to carry on. */
 @Composable
-private fun ResumeCard(app: AsMusicApp, s: Song, playing: Boolean) {
+private fun ResumeCard(app: AsMusicApp, s: Song, playing: Boolean, openPlayer: () -> Unit, openQueue: () -> Unit, showDownloads: () -> Unit) {
+    val modern = TarabStyle.current.value
+    val streaming by app.player.streaming.collectAsState()
+    val toggle: () -> Unit = { if (playing) app.player.toggle() else app.player.playSong(s, app.library.songs.value) }
     val isPlaying by app.player.isPlaying.collectAsState()
     val accent by animateColorAsState(rememberArtAccent(s), tween(550), label = "homeAccent")
     val ink = Color(0xFF10121B)
@@ -254,9 +269,8 @@ private fun ResumeCard(app: AsMusicApp, s: Song, playing: Boolean) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
         .clip(shape).background(Brush.linearGradient(listOf(lerp(ink, accent, 0.38f), ink)))
         .border(1.dp, tint.copy(alpha = 0.23f), shape)
-        .bounceClick {
-            if (playing) app.player.toggle() else app.player.playSong(s, app.library.songs.value)
-        }.padding(16.dp)) {
+        .then(if (modern) Modifier.background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent))) else Modifier)
+        .bounceClick { if (modern && playing) openPlayer() else toggle() }.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.animation.Crossfade(targetState = s, animationSpec = tween(320), label = "homeCover") { track ->
                 SongArt(song = track, size = 84, rounded = 18)
@@ -270,12 +284,20 @@ private fun ResumeCard(app: AsMusicApp, s: Song, playing: Boolean) {
                 RawText(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.78f),
                     style = MaterialTheme.typography.bodyMedium)
             }
-            Box(Modifier.size(48.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(tint).bounceClick { toggle() }, contentAlignment = Alignment.Center) {
                 Icon(if (active) AsIcons.Pause else AsIcons.Play, if (active) "Pause" else "Resume",
                     tint = ink, modifier = Modifier.size(26.dp))
             }
         }
-        if (playing) HomeProgress(app, tint)
+        if (playing && modern) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { HomeProgress(app, tint) }
+                if (streaming) IconButton(onClick = { if (app.player.saveCurrentStream(app.downloads)) showDownloads() }) {
+                    Icon(AsIcons.Download, "Download", tint = tint)
+                }
+                IconButton(onClick = openQueue) { Icon(AsIcons.Playlist, "Queue", tint = tint) }
+            }
+        } else if (playing) HomeProgress(app, tint)
     }
 }
 
@@ -299,6 +321,19 @@ private fun HomeProgress(app: AsMusicApp, tint: Color) {
 /** Two columns of small tiles: the songs played lately. */
 @Composable
 private fun RecentGrid(list: List<Song>, playingId: String?, onPlay: (Song) -> Unit) {
+    if (TarabStyle.current.value) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(list, key = { it.id }) { song ->
+                Column(Modifier.width(132.dp).bounceClick { onPlay(song) }.glass(RoundedCornerShape(18.dp)).padding(8.dp)) {
+                    SongArt(song = song, size = 116, rounded = 13)
+                    Spacer(Modifier.height(8.dp))
+                    RawText(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    RawText(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         list.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
