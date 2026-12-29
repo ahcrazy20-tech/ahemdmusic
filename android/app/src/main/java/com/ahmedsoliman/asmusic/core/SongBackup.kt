@@ -62,6 +62,16 @@ object SongBackup {
         }.getOrNull()
     }
 
+    private fun mimeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "mp3", "mpga" -> "audio/mpeg"
+        "m4a", "aac", "mp4" -> "audio/mp4"
+        "opus", "ogg" -> "audio/ogg"
+        "webm" -> "audio/webm"
+        "flac" -> "audio/flac"
+        "wav" -> "audio/wav"
+        else -> "application/octet-stream"
+    }
+
     /** Runs [work] on a background thread unless a backup or restore is already running. */
     private fun launch(work: () -> String): Boolean {
         synchronized(this) {
@@ -138,6 +148,8 @@ object SongBackup {
                             size: Long, write: (DocumentFile) -> Boolean): Boolean = runCatching {
         val id = java.util.UUID.randomUUID()
         val out = dir.createFile("application/octet-stream", if (old == null) name else "$id.part")
+            ?: (if (old == null && name != LIBRARY_FILE)
+                dir.createFile(mimeFor(name), name.substringBeforeLast('.')) else null)
             ?: return false
         var committed = false
         try {
@@ -180,7 +192,8 @@ object SongBackup {
         var failed = 0
         todo.forEachIndexed { i, f ->
             val dest = File(library.musicDir, f.name!!)
-            val part = File(library.musicDir, f.name!! + ".part")
+            val part = runCatching { File.createTempFile("restore-", ".part", library.musicDir) }
+                .getOrNull() ?: run { failed++; return@forEachIndexed }
             val ok = runCatching {
                 ctx.contentResolver.openInputStream(f.uri)?.use { input ->
                     part.outputStream().use { input.copyTo(it, 256 * 1024) }

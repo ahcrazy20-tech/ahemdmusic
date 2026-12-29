@@ -6,14 +6,19 @@ internal object SafeMove {
     @Synchronized
     fun into(source: File, folder: File): Boolean = runCatching {
         if (!source.isFile || !folder.isDirectory) return false
+        val dest = available(source, folder)
+        if (source.renameTo(dest)) true else copyThenRemove(source, dest)
+    }.getOrDefault(false)
+
+    fun available(source: File, folder: File): File {
         var dest = File(folder, source.name)
         var i = 1
         while (dest.exists()) {
             dest = File(folder, source.nameWithoutExtension + " (" + i++ + ")" +
                 source.extension.let { if (it.isEmpty()) "" else ".$it" })
         }
-        if (source.renameTo(dest)) true else copyThenRemove(source, dest)
-    }.getOrDefault(false)
+        return dest
+    }
 
     fun copyThenRemove(source: File, dest: File, copy: (File, File) -> Unit = { from, to ->
         from.inputStream().use { input ->

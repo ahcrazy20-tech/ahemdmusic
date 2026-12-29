@@ -288,7 +288,7 @@ class Library(private val ctx: Context) {
     }
 
     fun trashed(): List<File> =
-        trashDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        trashDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedByDescending { it.lastModified() } ?: emptyList()
 
     @Synchronized
     fun restoreTrashed(file: File) {
@@ -305,9 +305,9 @@ class Library(private val ctx: Context) {
         val was = File(song.path)
         val dest = File(musicDir, was.nameWithoutExtension + "." + ext.lowercase())
         if (!was.exists() || dest != was && dest.exists()) return null
-        val bin = File(trashDir, was.name)
+        val bin = SafeMove.available(was, trashDir)
         val time = was.lastModified()
-        val safe = runCatching { was.copyTo(bin, overwrite = true).length() == was.length() }.getOrDefault(false)
+        val safe = runCatching { was.copyTo(bin, overwrite = false).length() == was.length() }.getOrDefault(false)
         if (!safe) { bin.delete(); return null }
         if (!fresh.renameTo(dest)) return null
         if (dest != was) was.delete()
