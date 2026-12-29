@@ -248,21 +248,10 @@ class Library(private val ctx: Context) {
 
     @Synchronized
     fun deleteSong(song: Song, permanently: Boolean = false, dismiss: Boolean = true) {
-        if (dismiss) Dismissed.add(song.title, song.artist, song.sourceVid)
         val f = File(song.path)
-        if (permanently) {
-            f.delete()
-        } else {
-            val dest = File(trashDir, f.name)
-            if (dest.exists()) dest.delete()
-            // The music folder is on external storage and Trash is internal, so a
-            // rename usually fails across the two; copy first so "Recently deleted"
-            // really can restore it instead of the file being lost.
-            if (!f.renameTo(dest)) {
-                runCatching { f.copyTo(dest, overwrite = true) }
-                f.delete()
-            }
-        }
+        val removed = if (permanently) f.delete() else SafeMove.into(f, trashDir)
+        if (!removed) return
+        if (dismiss) Dismissed.add(song.title, song.artist, song.sourceVid)
         _playlists.value = _playlists.value.map { p -> p.copy(songIds = p.songIds - song.id) }
         savePlaylists()
         rescan()
@@ -303,8 +292,7 @@ class Library(private val ctx: Context) {
 
     @Synchronized
     fun restoreTrashed(file: File) {
-        val dest = File(musicDir, file.name)
-        if (!file.renameTo(dest)) file.copyTo(dest, overwrite = true).also { file.delete() }
+        if (!SafeMove.into(file, musicDir)) return
         rescan()
     }
 

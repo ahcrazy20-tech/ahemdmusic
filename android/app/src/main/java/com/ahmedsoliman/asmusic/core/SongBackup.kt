@@ -62,16 +62,6 @@ object SongBackup {
         }.getOrNull()
     }
 
-    private fun mimeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-        "mp3", "mpga" -> "audio/mpeg"
-        "m4a", "aac", "mp4" -> "audio/mp4"
-        "opus", "ogg" -> "audio/ogg"
-        "webm" -> "audio/webm"
-        "flac" -> "audio/flac"
-        "wav" -> "audio/wav"
-        else -> "application/octet-stream"
-    }
-
     /** Runs [work] on a background thread unless a backup or restore is already running. */
     private fun launch(work: () -> String): Boolean {
         synchronized(this) {
@@ -117,20 +107,23 @@ object SongBackup {
         var copied = 0
         var failed = 0
         todo.forEachIndexed { i, f ->
-            // a smaller copy with the same name is a run that was cut off: replace it
-            existing[f.name]?.let { runCatching { it.delete() } }
-            val ok = copyOut(ctx, f, dir)
+            val ok = stagedWrite(dir, f.name, existing[f.name], f.length()) { out ->
+                ctx.contentResolver.openOutputStream(out.uri, "w")?.use { os ->
+                    f.inputStream().use { it.copyTo(os, 256 * 1024) }
+                } == f.length()
+            }
             if (ok) copied++ else failed++
             _state.value = State(running = true, done = i + 1, total = todo.size, message = "Backing up songs… ${i + 1} / ${todo.size}")
         }
 
         val metaOk = runCatching {
             val json = Backup.export(ctx, library, prefs, ai)
-            val target = existing[LIBRARY_FILE] ?: dir.createFile("application/octet-stream", LIBRARY_FILE)
-            target != null && Backup.writeTo(ctx, target.uri, json)
+            stagedWrite(dir, LIBRARY_FILE, existing[LIBRARY_FILE], json.toByteArray().size.toLong()) {
+                Backup.writeTo(ctx, it.uri, json)
+            }
         }.getOrDefault(false)
 
-        sp(ctx).edit().putLong("last", System.currentTimeMillis()).apply()
+        if (failed == 0 && metaOk) sp(ctx).edit().putLong("last", System.currentTimeMillis()).apply()
         val total = songs.size - failed
         return buildString {
             append(if (copied == 0 && failed == 0) "All $total songs are already backed up" else "Backed up $copied new songs ($total in the folder)")
@@ -139,19 +132,32 @@ object SongBackup {
         }
     }
 
-    private fun copyOut(ctx: Context, src: File, dir: DocumentFile): Boolean {
-        // octet-stream keeps the exact file name (audio/* types can get an extra extension)
-        val out = dir.createFile("application/octet-stream", src.name)
-            ?: dir.createFile(mimeFor(src.name), src.nameWithoutExtension)
+    // Providers without rename support can still create new backups. Never
+    // truncate an existing document, even when the provider cannot replace it.
+    private fun stagedWrite(dir: DocumentFile, name: String, old: DocumentFile?,
+                            size: Long, write: (DocumentFile) -> Boolean): Boolean = runCatching {
+        val id = java.util.UUID.randomUUID()
+        val out = dir.createFile("application/octet-stream", if (old == null) name else "$id.part")
             ?: return false
-        val ok = runCatching {
-            ctx.contentResolver.openOutputStream(out.uri, "w")?.use { os ->
-                src.inputStream().use { it.copyTo(os, 256 * 1024) }
-            } != null
-        }.getOrDefault(false)
-        if (!ok) runCatching { out.delete() }
-        return ok
-    }
+        var committed = false
+        try {
+            if (!write(out) || out.length() != size) return false
+            if (old == null) {
+                committed = out.name == name
+            } else {
+                if (!old.renameTo("$id.previous")) return false
+                try {
+                    committed = out.renameTo(name) && out.name == name
+                } finally {
+                    if (!committed) runCatching { old.renameTo(name) }
+                }
+                if (committed) runCatching { old.delete() }
+            }
+            committed
+        } finally {
+            if (!committed) runCatching { out.delete() }
+        }
+    }.getOrDefault(false)
 
     /** Blocking. Copies the songs in [tree] into the library, then restores playlists etc. */
     fun restore(ctx: Context, tree: Uri, library: Library, prefs: Prefs): String {
@@ -180,7 +186,7 @@ object SongBackup {
                     part.outputStream().use { input.copyTo(it, 256 * 1024) }
                 } != null && part.length() == f.length()
             }.getOrDefault(false)
-            if (ok && (dest.delete() || !dest.exists()) && part.renameTo(dest)) restored++
+            if (ok && part.renameTo(dest)) restored++
             else { part.delete(); failed++ }
             _state.value = State(running = true, done = i + 1, total = todo.size, message = "Restoring songs… ${i + 1} / ${todo.size}")
         }

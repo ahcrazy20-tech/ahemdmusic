@@ -59,8 +59,7 @@ object Backup {
     }
 
     fun writeTo(ctx: Context, uri: Uri, content: String): Boolean = runCatching {
-        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray()) }
-        true
+        ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(content.toByteArray()) } != null
     }.getOrDefault(false)
 
     /** Returns a human-readable summary of what came back. */
@@ -173,7 +172,10 @@ object Backup {
         val dir = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, Uri.parse(tree)) ?: return "Backup folder not available"
         val name = "tarab-auto-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".json"
         val f = dir.createFile("application/octet-stream", name) ?: return "Could not create the backup file"
-        if (!writeTo(ctx, f.uri, export(ctx, library, prefs, ai))) return "Could not write the backup"
+        if (!writeTo(ctx, f.uri, export(ctx, library, prefs, ai))) {
+            runCatching { f.delete() }
+            return "Could not write the backup"
+        }
         dir.listFiles().filter { it.name?.startsWith("tarab-auto-") == true }
             .sortedByDescending { it.lastModified() }.drop(7).forEach { runCatching { it.delete() } }
         sp(ctx).edit().putLong("last", now).apply()
