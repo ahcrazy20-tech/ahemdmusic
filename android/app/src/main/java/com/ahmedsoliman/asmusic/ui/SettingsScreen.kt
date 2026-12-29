@@ -148,10 +148,11 @@ fun SettingsScreen(app: AsMusicApp) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     // the rarely used half of a page stays folded, unless a search led here
     var more by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var settingsQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val settingsScroll = rememberScrollState()
     val askedPage by com.ahmedsoliman.asmusic.core.AppNav.settings.collectAsState()
     androidx.compose.runtime.LaunchedEffect(askedPage) {
-        askedPage?.let { page = it.ifEmpty { null }; more = false; com.ahmedsoliman.asmusic.core.AppNav.settings.value = null }
+        askedPage?.let { settingsQuery = ""; page = it.ifEmpty { null }; more = false; com.ahmedsoliman.asmusic.core.AppNav.settings.value = null }
     }
     androidx.compose.runtime.LaunchedEffect(page) { settingsScroll.scrollTo(0) }
     var showCar by remember { mutableStateOf(false) }
@@ -183,7 +184,9 @@ fun SettingsScreen(app: AsMusicApp) {
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
             )
-            SettingsSearch { more = true; page = it }
+            androidx.activity.compose.BackHandler(enabled = settingsQuery.isNotBlank()) { settingsQuery = "" }
+            SettingsSearch(settingsQuery, { settingsQuery = it }) { more = true; page = it }
+            if (settingsQuery.isBlank()) {
             QuickSettings(app) { more = false; page = it }
             SettingsHome(
                 songCount = songs.size,
@@ -191,6 +194,7 @@ fun SettingsScreen(app: AsMusicApp) {
                 themeLabel = com.ahmedsoliman.asmusic.ui.ThemeMode.from(themeMode).label,
                 onOpen = { more = false; page = it }
             )
+            }
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
