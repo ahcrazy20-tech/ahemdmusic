@@ -338,7 +338,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     fun retry(task: DownloadTask) {
         cancelled.remove(task.id)
-        update(task.id) { it.copy(state = DlState.QUEUED, progress = 0f, message = "Queued", bytesDone = 0) }
+        update(task.id) { DownloadPolicy.restart(it) }
         start(task.id)
     }
 
@@ -352,11 +352,11 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
 
     fun remove(task: DownloadTask) {
         halt(task.id)
-        _tasks.value = _tasks.value.filterNot { it.id == task.id }
+        _tasks.flowUpdate { list -> list.filterNot { it.id == task.id } }
     }
 
     fun clearCompleted() {
-        _tasks.value = _tasks.value.filterNot { it.state == DlState.DONE || it.state == DlState.CANCELLED }
+        _tasks.flowUpdate { list -> DownloadPolicy.clearFinished(list) }
     }
 
     /** Builds the "already have it" index off the main thread so the first tap is instant. */
@@ -457,7 +457,7 @@ class DownloadCenter(private val ctx: Context, private val library: Library, pri
         val wait = DownloadPolicy.retryDelaySec(task.attempt)
         if (wait == null) {
             update(taskId) {
-                it.copy(state = DlState.FAILED, message = "Gave up after ${it.attempt} tries — tap ↻")
+                it.copy(state = DlState.FAILED, message = "Gave up after ${it.attempt + 1} tries — tap ↻")
             }
             return
         }

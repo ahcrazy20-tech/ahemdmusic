@@ -39,6 +39,11 @@ object DownloadPolicy {
 
     const val PAUSED_PREFIX = "Paused"
 
+    fun restart(task: DownloadTask) = task.copy(state = DlState.QUEUED, progress = 0f,
+        message = "Queued", bytesDone = 0, bytesTotal = 0, speedBps = 0, attempt = 0)
+
+    fun clearFinished(tasks: List<DownloadTask>) = tasks.filterNot { it.state == DlState.DONE }
+
     enum class Slot { ACTIVE, RETRYABLE, FINISHED, GONE }
 
     /** How an existing task counts against a new request for the same song. */

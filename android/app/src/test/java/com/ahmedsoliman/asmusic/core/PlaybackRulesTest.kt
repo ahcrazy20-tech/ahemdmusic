@@ -8,6 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackRulesTest {
+    @Test fun callResumeHonorsTimeoutFocusAndStableEnd() {
+        fun decide(ms: Long, samples: Int, enabled: Boolean = true, busy: Boolean = false) =
+            PlaybackRules.callAction(ms, samples, enabled, busy)
+        assertEquals(PlaybackRules.CallAction.WAIT, decide(3_600_000L, 2))
+        assertEquals(PlaybackRules.CallAction.RESUME, decide(3_600_000L, 3))
+        assertEquals(PlaybackRules.CallAction.STAY_PAUSED, decide(7_200_000L, 0))
+        assertEquals(PlaybackRules.CallAction.STAY_PAUSED, decide(7_200_001L, 3))
+        assertEquals(PlaybackRules.CallAction.STAY_PAUSED, decide(5000L, 3, busy = true))
+        assertEquals(PlaybackRules.CallAction.STAY_PAUSED, decide(5000L, 3, enabled = false))
+    }
+
 
     // ------------------------------------------------------------- crossfade
 
