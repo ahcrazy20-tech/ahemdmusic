@@ -248,21 +248,10 @@ class Library(private val ctx: Context) {
 
     @Synchronized
     fun deleteSong(song: Song, permanently: Boolean = false, dismiss: Boolean = true) {
-        if (dismiss) Dismissed.add(song.title, song.artist, song.sourceVid)
         val f = File(song.path)
-        if (permanently) {
-            f.delete()
-        } else {
-            val dest = File(trashDir, f.name)
-            if (dest.exists()) dest.delete()
-            // The music folder is on external storage and Trash is internal, so a
-            // rename usually fails across the two; copy first so "Recently deleted"
-            // really can restore it instead of the file being lost.
-            if (!f.renameTo(dest)) {
-                runCatching { f.copyTo(dest, overwrite = true) }
-                f.delete()
-            }
-        }
+        val removed = if (permanently) f.delete() else SafeMove.into(f, trashDir)
+        if (!removed) return
+        if (dismiss) Dismissed.add(song.title, song.artist, song.sourceVid)
         _playlists.value = _playlists.value.map { p -> p.copy(songIds = p.songIds - song.id) }
         savePlaylists()
         rescan()
@@ -299,12 +288,11 @@ class Library(private val ctx: Context) {
     }
 
     fun trashed(): List<File> =
-        trashDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        trashDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedByDescending { it.lastModified() } ?: emptyList()
 
     @Synchronized
     fun restoreTrashed(file: File) {
-        val dest = File(musicDir, file.name)
-        if (!file.renameTo(dest)) file.copyTo(dest, overwrite = true).also { file.delete() }
+        if (!SafeMove.into(file, musicDir)) return
         rescan()
     }
 
@@ -317,9 +305,9 @@ class Library(private val ctx: Context) {
         val was = File(song.path)
         val dest = File(musicDir, was.nameWithoutExtension + "." + ext.lowercase())
         if (!was.exists() || dest != was && dest.exists()) return null
-        val bin = File(trashDir, was.name)
+        val bin = SafeMove.available(was, trashDir)
         val time = was.lastModified()
-        val safe = runCatching { was.copyTo(bin, overwrite = true).length() == was.length() }.getOrDefault(false)
+        val safe = runCatching { was.copyTo(bin, overwrite = false).length() == was.length() }.getOrDefault(false)
         if (!safe) { bin.delete(); return null }
         if (!fresh.renameTo(dest)) return null
         if (dest != was) was.delete()
